@@ -93,6 +93,38 @@ const STATUS_TEXT = {
   cancelled: '已取消',
 };
 
+/**
+ * 给每个 chip 预计算「选中没选中」
+ * ---------------------------------------------------------------------------
+ * 【为什么不直接写 filter[grp.key] === opt.val】
+ *   ① WXML 里 `filter[grp.key]` 这种「对象动态取值」在预览器的表达式
+ *      求值器里不支持，嵌套下标会被当成 undefined —— 预览里 chip 全是灰的。
+ *   ② 就算预览支持，动态下标在小程序里也是每次渲染都要重新求值。
+ *   所以在 JS 里算好 `on: true/false`，WXML 直接用。
+ *
+ * ⚠️【为什么这个函数必须在模块顶层，不能写成 Page 的方法】
+ *   Page({ data: {...} }) 里的 data 是在【文件被 require 的那一刻】求值的。
+ *   那时 `this` 还是 CommonJS 的模块上下文，**不是页面实例** ——
+ *   页面方法要等 Page() 内部构造完实例后才挂上去。
+ *   所以在 data 里写 `this.decorateFilterGroups(...)` 会直接抛
+ *   「this.decorateFilterGroups is not a function」，
+ *   页面在【注册阶段】就崩了 —— 白屏，连 onLoad 都进不去。
+ *
+ *   同理，模块级函数里也不能用 this.data（页面还不存在），
+ *   所以它必须是【纯函数】：只吃 filter、只吐结果。
+ */
+function decorateFilterGroups(filter) {
+  return FILTER_GROUPS.map(grp => ({
+    key: grp.key,
+    title: grp.title,
+    options: grp.options.map(opt => ({
+      val: opt.val,
+      label: opt.label,
+      on: filter[grp.key] === opt.val,
+    })),
+  }));
+}
+
 Page({
   data: {
     /* ---- 视图 ---- */
@@ -109,7 +141,7 @@ Page({
 
     /* ---- 筛选 ---- */
     showFilter: false,
-    filterGroups: this.decorateFilterGroups({ status: 'all', days: 'all', tier: 'all' }),
+    filterGroups: decorateFilterGroups({ status: 'all', days: 'all', tier: 'all' }),
     filter: { status: 'all', days: 'all', tier: 'all' },
     filterLabel: '',
     filterCount: 0,
@@ -269,36 +301,15 @@ Page({
     if (!key) return;
     const filter = Object.assign({}, this.data.filter);
     filter[key] = val;
-    this.setData({ filter: filter, filterGroups: this.decorateFilterGroups(filter) });
+    this.setData({ filter: filter, filterGroups: decorateFilterGroups(filter) });
     this.applyFilter();
   },
 
   /** 清除条件 */
   clearFilter() {
     const filter = { status: 'all', days: 'all', tier: 'all' };
-    this.setData({ filter: filter, filterGroups: this.decorateFilterGroups(filter) });
+    this.setData({ filter: filter, filterGroups: decorateFilterGroups(filter) });
     this.applyFilter();
-  },
-
-  /**
-   * 给每个 chip 预计算「选中没选中」
-   * ---------------------------------------------------------------------------
-   * 【为什么不直接写 filter[grp.key] === opt.val】
-   *   ① WXML 里 `filter[grp.key]` 这种「对象动态取值」在预览器的表达式
-   *      求值器里不支持，嵌套下标会被当成 undefined —— 预览里 chip 全是灰的。
-   *   ② 就算预览支持，动态下标在小程序里也是每次渲染都要重新求值。
-   *   所以在 JS 里算好 `on: true/false`，WXML 直接用。
-   */
-  decorateFilterGroups(filter) {
-    return FILTER_GROUPS.map(grp => ({
-      key: grp.key,
-      title: grp.title,
-      options: grp.options.map(opt => ({
-        val: opt.val,
-        label: opt.label,
-        on: filter[grp.key] === opt.val,
-      })),
-    }));
   },
 
   /** 应用筛选（重新拉列表 + 刷新条件标签） */

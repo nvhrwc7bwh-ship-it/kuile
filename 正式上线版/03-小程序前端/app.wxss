@@ -7324,6 +7324,22 @@ swiper-item {
   }
 }
 
+/* 半屏抽屉里的副标题与段落 */
+.sheet-sub {
+  display: block;
+  margin-top: 10rpx;
+  font-size: 25rpx;
+  color: #857A6F;
+}
+
+.sheet-p {
+  display: block;
+  margin-top: 20rpx;
+  font-size: 27rpx;
+  line-height: 1.75;
+  color: #4A423B;
+}
+
 .sheet-handle {
   width: 72rpx;
   height: 8rpx;
