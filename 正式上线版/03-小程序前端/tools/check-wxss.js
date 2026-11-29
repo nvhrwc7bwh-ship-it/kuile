@@ -89,6 +89,16 @@ const CHECKS = [
     re: /(^|[\s;])float\s*:/m,
     hint: '小程序建议用 flex',
   },
+  {
+    name: '@keyframes 动画名格式',
+    re: /@keyframes\s+[0-9]/m,
+    hint: '@keyframes 后面必须是【动画名】，不能是百分比 —— 说明构建脚本把帧选择器（0%/from/to）当成了动画名',
+  },
+  {
+    name: '@keyframes 缺少数组块',
+    re: /@keyframes\s+([\w-]+)\s*\{[^{}]*\}/m,
+    hint: '@keyframes 块里必须有帧（0%/from/to），不能是空壳',
+  },
 ];
 
 /* 收集所有 wxss 文件 */
@@ -158,8 +168,58 @@ for (const f of files) {
   }
 }
 
+/* --- 动画引用 vs 定义 ---
+ * ⚠️ 这是本项目踩过的另一个坑：
+ *   构建脚本一度把 @keyframes 的【帧选择器】当成了动画名，
+ *   于是生成了 `@keyframes 0% {...}`（WXSS 直接编译报错），
+ *   同时真正该有的动画名（feedNumPop / pulse）反而没有定义，
+ *   结果所有 animation 引用全部失效，而且【不报任何错】——
+ *   因为「引用了一个不存在的动画」在 CSS 里是合法的。
+ *   所以这里额外查一遍：引用的动画必须都有定义。
+ */
+const definedAnims = new Set();
+const usedAnims = new Set();
+
+for (const f of files) {
+  const src = fs.readFileSync(f, 'utf8');
+  const body = src.replace(/\/\*[\s\S]*?\*\//g, '');
+
+  /* 定义：@keyframes 名字 { ... } */
+  let dm;
+  const defRe = /@keyframes\s+([\w-]+)\s*\{/g;
+  while ((dm = defRe.exec(body)) !== null) {
+    definedAnims.add(dm[1]);
+  }
+
+  /* 引用：animation / animation-name: 名字 */
+  let um;
+  const useRe = /animation(?:-name)?\s*:\s*([\w-]+)/g;
+  while ((um = useRe.exec(body)) !== null) {
+    usedAnims.add(um[1]);
+  }
+}
+
+/* 排除关键字（不是动画名） */
+const ANIM_KEYWORDS = new Set(['none', 'infinite', 'both', 'initial', 'unset']);
+
+const undefinedAnims = [...usedAnims].filter(
+  a => !ANIM_KEYWORDS.has(a) && !definedAnims.has(a)
+);
+
 console.log('检查了 ' + files.length + ' 个 WXSS 文件');
 console.log('');
+
+if (undefinedAnims.length) {
+  total += undefinedAnims.length;
+  report.push({
+    file: '(全局)',
+    check: '动画引用了但没有定义',
+    lines: [],
+    hint: '这些 animation 引用找不到对应的 @keyframes：' +
+      undefinedAnims.join(', ') +
+      '（动画不会生效，而且不报错，只能靠这个检查发现）',
+  });
+}
 
 if (!report.length) {
   console.log('✅ 全部通过 —— 没发现小程序不支持的语法');

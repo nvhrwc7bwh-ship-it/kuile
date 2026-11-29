@@ -816,19 +816,43 @@ function main() {
   console.log('【5】转换后规则：' + finalOut.length + ' 条（别名展开 ' + aliasCount + ' 处）');
 
   // --- keyframes ---
+  /* ⚠️ 结构要点（踩过的坑）：
+   *   demo 的写法是
+   *     @keyframes feedNumPop{ 0%{...} 40%{...} 100%{...} }
+   *   —— 一个动画一块，里面是【多个帧选择器】。
+   *
+   *   但这里收集的时候，把每一帧当成一条独立记录存了下来，
+   *   输出时又拿「帧选择器」当动画名去拼 @keyframes，
+   *   于是生成了这种东西：
+   *     @keyframes 0% { transform:scale(1); }
+   *     @keyframes 40% { transform:scale(1.22); }
+   *   —— WXSS 解析器读到 `@keyframes 0%` 直接报
+   *     unexpected token（它把 0 当成动画名，遇到 % 就炸）。
+   *
+   *   所以这里必须【按动画分组】：一个动画一条记录，
+   *   里面装 frames 数组，输出时一个 @keyframes 块里写多帧。 */
   const kfOut = [];
   for (const kf of keyframes) {
     const name = (kf.params.match(/@keyframes\s+([\w-]+)/) || [, ''])[1];
-    if (!usedKeyframes.has(name)) continue;
+    if (!name || !usedKeyframes.has(name)) continue;
+
     const inner = parseBlocks(kf.body, 0, kf.body.length);
+    const frames = [];
     for (const n of inner) {
       if (n.type !== 'rule') continue;
       const decls = splitDecls(n.body).map(d => cleanDecl(d, warnings)).filter(Boolean);
       if (!decls.length) continue;
-      kfOut.push({ sel: n.sel.trim(), decls });
+      frames.push({ sel: n.sel.trim(), decls });
+    }
+    if (frames.length) kfOut.push({ name, frames });
+  }
+  console.log('【6】@keyframes：' + kfOut.length + ' 个动画（引用了 ' + usedKeyframes.size + ' 个）');
+  if (usedKeyframes.size) {
+    const missing = [...usedKeyframes].filter(n => !kfOut.some(k => k.name === n));
+    if (missing.length) {
+      console.log('⚠️  引用了但没找到定义的动画：' + missing.join(', '));
     }
   }
-  console.log('【6】@keyframes：' + kfOut.length + ' 条（用到 ' + usedKeyframes.size + ' 个动画）');
 
   /* ========================================================================
    * 七、生成输出
@@ -893,9 +917,16 @@ function main() {
   }
 
   // keyframes 放最后
+  /* 一个动画 = 一个 @keyframes 块，里面写多个帧
+   * ⚠️ 不能把帧选择器（0% / 40% / from / to）当动画名 ——
+   *    那样生成 `@keyframes 0% {...}`，WXSS 直接编译报错。 */
   for (const r of kfOut) {
-    L.push('@keyframes ' + r.sel + ' {');
-    r.decls.forEach(d => L.push('  ' + d + ';'));
+    L.push('@keyframes ' + r.name + ' {');
+    for (const fr of r.frames) {
+      L.push('  ' + fr.sel + ' {');
+      fr.decls.forEach(d => L.push('    ' + d + ';'));
+      L.push('  }');
+    }
     L.push('}');
     L.push('');
   }
