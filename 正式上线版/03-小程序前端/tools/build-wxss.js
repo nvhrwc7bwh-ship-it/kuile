@@ -118,7 +118,10 @@ const FAMILIES = [
   'v-invite', 'v-invite-t', 'v-invite-d', 'v-qr', 'v-qr-img', 'v-qr-cap', 'v-foot',
   /* ---- 打卡页（ci-*）---- */
   'ci-hero', 'ci-hero-tag', 'ci-hero-word',
+  'ci-shot*',
   'ci-guide', 'ci-guide-row', 'ci-guide-ico', 'ci-guide-t', 'ci-guide-s',
+  /* ---- 补充照片 / 生活照（ex-*）---- */
+  'ex-grid', 'ex-cell', 'ex-badge', 'ex-del', 'ex-set', 'ex-add',
   /* ---- 打卡日历（cal-*）---- */
   'cal', 'cal-h', 'cal-d', 'cal-legend', 'cal-fold-btn', 'cal-brk',
   'cal-lite', 'cal-dot-mark',
@@ -694,8 +697,9 @@ const ALIAS_ROOTS = [
   'info-dot', 'list', 'field', 'input', 'textarea', 'hero', 'feed-card',
   /* ---- 第二阶段新增：这些组件也有「根类 + 修饰类」的写法 ---- */
   'dep-pick', 'wiz-dot', 'wiz-bar', 'vault', 'note', 'fold', 'tile',
-  'chip', 'st-banner', 'cal', 'ci-hero', 'wf-step', 'sq-seg', 'notif-row',
+  'chip', 'st-banner', 'cal', 'ci-hero', 'ci-shot', 'wf-step', 'sq-seg', 'notif-row',
   'me-card', 'rc-poster', 'opt-grid', 'wiz-step', 'feed-card', 'brand',
+  'ex-cell',
 ];
 
 /* 这些类由 adapter.wxss 负责，tokens 不生成（避免两边打架） */

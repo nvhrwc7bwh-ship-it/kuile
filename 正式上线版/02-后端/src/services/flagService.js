@@ -78,9 +78,9 @@ async function createFlag(p) {
 
   /* 第 1 天 = 生效日，起始称重当天必须打卡 */
   await db.execute(
-    `INSERT INTO checkin (id, flag_id, user_id, day_index, check_date, weight, handwrite, status, is_node_day)
-     VALUES (?, ?, ?, 1, ?, ?, '', 'pending', 1)`,
-    [newId('cki'), flagId, userId, startDate, startWeight]
+    `INSERT INTO checkin (id, flag_id, user_id, day_index, check_date, weight, handwrite, random_word, note, status, is_node_day)
+     VALUES (?, ?, ?, 1, ?, ?, '', ?, '', 'pending', 1)`,
+    [newId('cki'), flagId, userId, startDate, startWeight, R.randomCheckinWord()]
   );
 
   /* 累计发起数 +1 —— 新人保护「第 1 个 Flag 免费」靠这个字段判断。
@@ -119,10 +119,29 @@ async function getFlag(flagId, viewerId) {
   );
 
   const checkins = await db.query(
-    `SELECT day_index, check_date, weight, handwrite, status, is_makeup, is_node_day
+    `SELECT day_index, check_date, weight, handwrite, random_word, note, status, is_makeup, is_node_day
        FROM checkin WHERE flag_id = ? ORDER BY day_index ASC`,
     [flagId]
   );
+
+  /* 补充照片（生活照）：一次查完，按打卡日分组 */
+  const photoRows = await db.query(
+    `SELECT cp.checkin_id, cp.slot, cp.photo_url, cp.is_cover, c.day_index
+       FROM checkin_photo cp JOIN checkin c ON c.id = cp.checkin_id
+      WHERE c.flag_id = ?
+      ORDER BY cp.slot ASC`,
+    [flagId]
+  );
+  const photosByDay = new Map();
+  photoRows.forEach(p => {
+    const key = p.day_index;
+    if (!photosByDay.has(key)) photosByDay.set(key, []);
+    photosByDay.get(key).push({
+      slot: p.slot,
+      url: p.photo_url,
+      isCover: !!p.is_cover,
+    });
+  });
 
   const msgs = await db.query(
     `SELECT m.id, m.content, m.is_anonymous, m.reply_content, m.reply_at, m.is_owner_reply,
@@ -195,9 +214,12 @@ async function getFlag(flagId, viewerId) {
       date: c.check_date,
       weight: c.weight === null ? null : Number(c.weight),
       handwrite: c.handwrite,
+      randomWord: c.random_word || '',
+      note: c.note || '',
       status: c.status,
       isMakeup: !!c.is_makeup,
       isNodeDay: !!c.is_node_day,
+      photos: photosByDay.get(c.day_index) || [],
     })),
     messages: msgs.map(m => ({
       id: m.id,
@@ -333,7 +355,17 @@ async function ensureCheckin(f, day) {
     'SELECT * FROM checkin WHERE flag_id = ? AND day_index = ?',
     [f.id, day]
   );
-  if (existing) return existing;
+  if (existing) {
+    /* ⚠️ 老数据没有随机词（迁移前建的记录）→ 补一个并写回。
+     *   必须写回而不是每次现算 ——
+     *   否则同一天每次进来看到的词都不一样，用户会拍错。 */
+    if (!existing.random_word) {
+      const w = R.randomCheckinWord();
+      await db.execute('UPDATE checkin SET random_word = ? WHERE id = ?', [w, existing.id]);
+      existing.random_word = w;
+    }
+    return existing;
+  }
 
   /* 第 1 天由 createFlag 预生成，走到这里说明数据异常 */
   if (day === 1) {
@@ -351,11 +383,16 @@ async function ensureCheckin(f, day) {
   const nodeDay = R.isNodeDay(f.period_days, day) ? 1 : 0;
 
   const id = newId('cki');
+  /* ⚠️ 随机词在【记录生成的那一刻】就定下来，并写进库里 ——
+   *   目的：同一天的词必须【稳定】，
+   *   用户中途退出再进来，看到的词不能变（否则会手忙脚乱）。
+   *   同时不同的一天词不一样 → 旧照片不能复用。 */
+  const randomWord = R.randomCheckinWord();
   await db.execute(
     `INSERT INTO checkin
-       (id, flag_id, user_id, day_index, check_date, weight, handwrite, status, is_makeup, is_node_day)
-     VALUES (?, ?, ?, ?, ?, 0, '', 'pending', ?, ?)`,
-    [id, f.id, f.user_id, day, checkDate, isMakeup, nodeDay]
+       (id, flag_id, user_id, day_index, check_date, weight, handwrite, random_word, note, status, is_makeup, is_node_day)
+     VALUES (?, ?, ?, ?, ?, 0, '', ?, '', 'pending', ?, ?)`,
+    [id, f.id, f.user_id, day, checkDate, randomWord, isMakeup, nodeDay]
   );
 
   logger.info('按需补生成打卡记录', { flagId: f.id, day, checkDate, isMakeup: !!isMakeup });
@@ -365,8 +402,15 @@ async function ensureCheckin(f, day) {
 
 /**
  * 提交打卡
+ * ---------------------------------------------------------------------------
+ * 【参数】
+ *   userId / flagId / dayIndex / weight —— 必填
+ *   photoUrl   打卡照（物证，必填）
+ *   handwrite  用户手写的词（可选）—— 不填就默认用服务端下发的随机词
+ *   note       心情 / 体悟（可选，最多 15 字）
+ *   photos     补充照片 URL 数组（可选，最多 3 张，第 1 张为封面）
  */
-async function submitCheckin({ userId, flagId, dayIndex, weight, handwrite, photoUrl }) {
+async function submitCheckin({ userId, flagId, dayIndex, weight, handwrite, photoUrl, note, photos }) {
   const f = await db.queryOne('SELECT * FROM flag WHERE id = ?', [flagId]);
   if (!f) throw new BizError(ERR.NOT_FOUND, '这个 Flag 不存在');
   if (f.user_id !== userId) throw new BizError(ERR.FORBIDDEN, '这不是你的 Flag');
@@ -385,26 +429,49 @@ async function submitCheckin({ userId, flagId, dayIndex, weight, handwrite, phot
     throw new BizError(ERR.CONFLICT, '还没到这一天，不能提前打卡');
   }
   if (!(Number(weight) > 0)) throw new BizError(ERR.PARAM, '请填写体重秤读数');
-  if (!handwrite || !handwrite.trim()) {
-    throw new BizError(ERR.PARAM, '请写一个手写词');
+
+  /* 心情 / 体悟：最多 15 字，超了直接拒收（需求规格 R2.11） */
+  const noteText = String(note || '').trim();
+  if (noteText.length > R.CHECKIN_NOTE_MAX) {
+    throw new BizError(ERR.PARAM, `心情最多 ${R.CHECKIN_NOTE_MAX} 字`);
   }
-  if (handwrite.length > 200) throw new BizError(ERR.PARAM, '手写词最多 200 字');
+
+  /* 补充照片：最多 3 张 */
+  const photoList = Array.isArray(photos) ? photos.filter(Boolean).slice(0, R.MAX_EXTRA_PHOTOS) : [];
 
   const ck = await ensureCheckin(f, day);
   if (ck.status === 'ok') throw new BizError(ERR.CONFLICT, '这天已经打过卡了');
   if (ck.status === 'rejected') throw new BizError(ERR.CONFLICT, '这天已经错过补卡窗口');
 
+  /* ⚠️ 手写词以【服务端下发的随机词】为准 ——
+   *   用户在页面上看到的是哪个词，库里就得是哪个词。
+   *   AI 判定时会拿照片里的手写词跟这个比对，
+   *   所以这里不能信任前端传回来的值 —— 前端传错了就以服务端为准。 */
+  const randomWord = ck.random_word || R.randomCheckinWord();
+  const handwriteText = String(handwrite || '').trim() || randomWord;
+  if (handwriteText.length > 200) throw new BizError(ERR.PARAM, '手写词最多 200 字');
+
   await db.execute(
     `UPDATE checkin
-        SET weight = ?, handwrite = ?, photo_url = ?, status = 'pending',
+        SET weight = ?, handwrite = ?, photo_url = ?, note = ?, status = 'pending',
             is_node_day = ?, updated_at = NOW()
       WHERE id = ?`,
-    [weight, handwrite.trim(), photoUrl || '', R.isNodeDay(f.period_days, day) ? 1 : 0, ck.id]
+    [weight, handwriteText, photoUrl || '', noteText, R.isNodeDay(f.period_days, day) ? 1 : 0, ck.id]
   );
+
+  /* 补充照片：整份替换（重拍后重新提交时不会留下旧图） */
+  await db.execute('DELETE FROM checkin_photo WHERE checkin_id = ?', [ck.id]);
+  for (let i = 0; i < photoList.length; i++) {
+    await db.execute(
+      `INSERT INTO checkin_photo (id, checkin_id, slot, photo_url, is_cover)
+       VALUES (?, ?, ?, ?, ?)`,
+      [newId('pho'), ck.id, i, photoList[i], i === 0 ? 1 : 0]
+    );
+  }
 
   await db.execute('UPDATE flag SET cur_weight = ? WHERE id = ?', [weight, flagId]);
 
-  logger.info('打卡已提交，等待 AI 判定', { flagId, day, weight });
+  logger.info('打卡已提交，等待 AI 判定', { flagId, day, weight, randomWord, extraPhotos: photoList.length });
 
   /* ---- 触发 AI 判定（异步，不阻塞接口返回）----
    * 前端提交后立刻返回「已提交」，然后轮询 GET /api/flags/:id/checkins 看结果。
@@ -415,13 +482,14 @@ async function submitCheckin({ userId, flagId, dayIndex, weight, handwrite, phot
     flagId,
     day,
     weight,
-    handwrite: handwrite.trim(),
+    handwrite: handwriteText,
+    randomWord,
     photoUrl: photoUrl || '',
   }).catch((e) => {
     logger.error('AI 判定调度失败', { checkinId: ck.id, err: e.message });
   });
 
-  return { checkinId: ck.id, status: 'pending' };
+  return { checkinId: ck.id, status: 'pending', randomWord };
 }
 
 /**
@@ -431,7 +499,7 @@ async function submitCheckin({ userId, flagId, dayIndex, weight, handwrite, phot
  *   AI 调用要几秒到几十秒。放在接口里同步等，用户会以为卡死了；
  *   抛错还会让「打卡」直接失败。所以拆成异步任务，由前端轮询结果。
  */
-async function runAiReview({ checkinId, flagId, day, weight, handwrite, photoUrl }) {
+async function runAiReview({ checkinId, flagId, day, weight, handwrite, randomWord, photoUrl }) {
   /* 没有照片没法判 —— 直接置为通过，交给人工复核 */
   if (!photoUrl) {
     await applyVerdict({ checkinId, flagId, day, verdict: 'pass', score: null, reason: '未上传照片，转人工复核' });
@@ -440,7 +508,13 @@ async function runAiReview({ checkinId, flagId, day, weight, handwrite, photoUrl
 
   let r;
   try {
-    r = await aiReview.reviewCheckin({ photoUrl, userWeight: weight, userHandwrite: handwrite, checkinId });
+    r = await aiReview.reviewCheckin({
+      photoUrl,
+      userWeight: weight,
+      userHandwrite: handwrite,
+      randomWord: randomWord || handwrite,
+      checkinId,
+    });
   } catch (e) {
     logger.error('AI 判定异常，转人工复核', { checkinId, err: e.message });
     /* 模型故障不能直接驳回用户 —— 一律「存疑」转人工 */
@@ -732,4 +806,5 @@ module.exports = {
   syncLifecycles,
   runAiReview,
   applyVerdict,
+  ensureCheckin,
 };

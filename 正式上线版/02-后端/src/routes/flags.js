@@ -68,7 +68,8 @@ router.get('/config', requireAuth, async (req, res, next) => {
       constants: {
         prepHours: 24,
         makeupWindowHours: R.MAKEUP_WINDOW_HOURS,
-        maxExtraPhotos: 3,
+        maxExtraPhotos: R.MAX_EXTRA_PHOTOS,
+        checkinNoteMax: R.CHECKIN_NOTE_MAX,
         witnessMaxConcurrent: 3,
         witnessApplyMaxFlags: 3,
         recruitWindowHours: 24,
@@ -266,7 +267,7 @@ router.post('/:id/cancel', requireAuth, async (req, res, next) => {
 
 router.post('/:id/checkin', requireAuth, async (req, res, next) => {
   try {
-    const { dayIndex, weight, handwrite, photoUrl } = req.body || {};
+    const { dayIndex, weight, handwrite, photoUrl, note, photos } = req.body || {};
     const r = await flagService.submitCheckin({
       userId: req.userId,
       flagId: req.params.id,
@@ -274,6 +275,8 @@ router.post('/:id/checkin', requireAuth, async (req, res, next) => {
       weight: Number(weight),
       handwrite,
       photoUrl,
+      note,
+      photos,
     });
     res.json(ok(r, '打卡已提交'));
   } catch (e) {
@@ -288,21 +291,42 @@ router.post('/:id/checkin', requireAuth, async (req, res, next) => {
 router.get('/:id/checkins', optionalAuth, async (req, res, next) => {
   try {
     const rows = await db.query(
-      `SELECT day_index, check_date, weight, handwrite, photo_url, status, is_makeup, is_node_day, ai_verdict
+      `SELECT day_index, check_date, weight, handwrite, random_word, note, photo_url, status, is_makeup, is_node_day, ai_verdict
          FROM checkin WHERE flag_id = ? ORDER BY day_index ASC`,
       [req.params.id]
     );
+    /* 补充照片（生活照）：按打卡日分组 */
+    const photoRows = await db.query(
+      `SELECT cp.slot, cp.photo_url, cp.is_cover, c.day_index
+         FROM checkin_photo cp JOIN checkin c ON c.id = cp.checkin_id
+        WHERE c.flag_id = ?
+        ORDER BY cp.slot ASC`,
+      [req.params.id]
+    );
+    const photosByDay = new Map();
+    photoRows.forEach(p => {
+      if (!photosByDay.has(p.day_index)) photosByDay.set(p.day_index, []);
+      photosByDay.get(p.day_index).push({
+        slot: p.slot,
+        url: p.photo_url,
+        isCover: !!p.is_cover,
+      });
+    });
+
     res.json(ok({
       list: rows.map(c => ({
         day: c.day_index,
         date: c.check_date,
         weight: c.weight === null ? null : Number(c.weight),
         handwrite: c.handwrite,
+        randomWord: c.random_word || '',
+        note: c.note || '',
         photoUrl: c.photo_url,
         status: c.status,
         isMakeup: !!c.is_makeup,
         isNodeDay: !!c.is_node_day,
         aiVerdict: c.ai_verdict,
+        photos: photosByDay.get(c.day_index) || [],
       })),
     }));
   } catch (e) {

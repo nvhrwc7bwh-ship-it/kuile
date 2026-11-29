@@ -219,10 +219,9 @@ async function main() {
     );
   });
 
-  await test('手写词不能为空', async () => {
+  await test('手写词可以不填 —— 服务端会自动补上当日随机词', async () => {
     /* 把生效日再往前挪 1 天，模拟「今天是第 3 天」，
-     * 这样 dayIndex=3 才不会被「不能提前打卡」抢先拦下，
-     * 才能真正走到「手写词」那一步的参数校验。 */
+     * 这样 dayIndex=3 才不会被「不能提前打卡」抢先拦下。 */
     await memDb.execute(
       'UPDATE flag SET start_date = ?, end_date = ? WHERE id = ?',
       [
@@ -231,13 +230,55 @@ async function main() {
         flagId,
       ]
     );
+    /* 不传 handwrite → 不该报错 */
+    const r = await flagService.submitCheckin({
+      userId: 'usr_test', flagId, dayIndex: 3,
+      weight: 69.0, handwrite: '', photoUrl: '',
+    });
+    assert.strictEqual(r.status, 'pending', '不填手写词也应该能提交');
+
+    /* 库里必须落了一个随机词 —— 而且是这一天的那个 */
+    const ck = await memDb.queryOne(
+      'SELECT * FROM checkin WHERE flag_id = ? AND day_index = ?', [flagId, 3]
+    );
+    assert.ok(ck.random_word, '打卡记录里应该有 random_word');
+    assert.strictEqual(ck.handwrite, ck.random_word, '手写词应默认等于服务端随机词');
+  });
+
+  await test('心情 / 体悟超过 15 字直接拒收', async () => {
+    /* 把生效日往前挪到「今天是第 4 天」，这样 dayIndex=4 不会被
+     * 「不能提前打卡」抢先拦下，才能真正走到心情字数的校验。 */
+    await memDb.execute(
+      'UPDATE flag SET start_date = ?, end_date = ? WHERE id = ?',
+      [
+        new Date(Date.now() - 3 * 86400000).toISOString().slice(0, 10),
+        new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10),
+        flagId,
+      ]
+    );
     await assert.rejects(
       () => flagService.submitCheckin({
-        userId: 'usr_test', flagId, dayIndex: 3,
-        weight: 69.0, handwrite: '  ', photoUrl: '',
+        userId: 'usr_test', flagId, dayIndex: 4,
+        weight: 69.0, handwrite: 'x', photoUrl: '', note: '一二三四五六七八九十一二三四五六七八九十',
       }),
-      /手写词/
+      /心情最多 15 字/
     );
+  });
+
+  await test('补充照片最多存 3 张，第 1 张是封面', async () => {
+    await flagService.submitCheckin({
+      userId: 'usr_test', flagId, dayIndex: 4,
+      weight: 69.0, handwrite: 'x', photoUrl: 'https://x/shot.jpg',
+      photos: ['https://x/a.jpg', 'https://x/b.jpg', 'https://x/c.jpg', 'https://x/d.jpg'],
+    });
+    const ck = await memDb.queryOne(
+      'SELECT * FROM checkin WHERE flag_id = ? AND day_index = ?', [flagId, 4]
+    );
+    const ph = await memDb.query(
+      'SELECT * FROM checkin_photo WHERE checkin_id = ?', [ck.id]
+    );
+    assert.strictEqual(ph.length, 3, '最多只能存 3 张');
+    assert.strictEqual(Number(ph[0].is_cover), 1, '第 1 张应为封面');
   });
 
   /* ---- 4. 判定与结算 ---- */

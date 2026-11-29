@@ -1,63 +1,57 @@
-/* 亏了 · 打卡页专属样式 */
+/* ============================================================================
+ * 亏了 · 打卡页专属样式
+ * ---------------------------------------------------------------------------
+ * 【分工】
+ *   通用组件（.ci-hero / .ci-shot / .ci-guide / .fold / .note-input /
+ *   .note-count / .ex-grid / .ex-cell / .card / .section / .field / .btn ...）
+ *   全部由 styles/tokens.wxss 从 demo/css/app.css 转换而来 —— 那边是唯一出处。
+ *   这一页只写【demo 里没有、只有小程序才有的结构】：
+ *     · demo 的 <div> 是浏览器标签，小程序是 <view> / <text>
+ *     · demo 的图标是内联 <svg>，小程序用 <k-icon>
+ *     · demo 的 .sticky-cta 在页面流里，小程序用固定底栏
+ *
+ * ⚠️【不要在这里重复定义 tokens 里已有的类】
+ *   重复定义 = 同一份样式有两个出处，改 demo 时这边不会跟着变，早晚走形。
+ * ========================================================================== */
 
-.day-card {
+/* --------------------------------------------------------------------------
+ * 一、说明块 / 折叠区 / 打卡说明的内容容器
+ *   demo 里这些位置是裸 <div> / <span>，小程序需要能撑开布局的容器。
+ * ------------------------------------------------------------------------- */
+
+/* 顶部补卡提示行 */
+.alert-row {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
+  gap: 16rpx;
+}
+
+.alert-body {
+  flex: 1;
+  min-width: 0;
+  font-size: 25rpx;
+  line-height: 1.6;
+}
+
+/* 打卡说明折叠按钮：图标在右 */
+.fold-btn {
   justify-content: space-between;
 }
 
-.day-label {
-  font-size: 26rpx;
-  color: #857A6F;
+/* 打卡说明的每一行 */
+.ci-guide-body {
+  flex: 1;
+  min-width: 0;
 }
 
-.day-num {
-  font-size: 44rpx;
-  font-weight: 700;
-  color: #FF6B00;
-  margin: 0 8rpx;
-}
+/* --------------------------------------------------------------------------
+ * 二、判定结果卡
+ *   demo 没有这个组件（小程序因为要轮询 AI 结果，自己长出来的）。
+ * ------------------------------------------------------------------------- */
 
-.tip {
-  display: block;
-  margin: 8rpx 0 20rpx;
-}
-
-/* 照片框 */
-.photo-box {
-  width: 100%;
-  height: 480rpx;
-  border-radius: 20rpx;
-  background: #F0E9E1;
-  overflow: hidden;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.photo-img {
-  width: 100%;
-  height: 100%;
-}
-
-.photo-placeholder {
-  text-align: center;
-}
-
-.photo-icon {
-  display: block;
-  font-size: 72rpx;
-  margin-bottom: 12rpx;
-}
-
-.photo-text {
-  font-size: 28rpx;
-  color: #857A6F;
-}
-
-/* 判定结果 */
 .result-card {
   text-align: center;
+  padding: 36rpx 32rpx;
 }
 
 .result-icon {
@@ -65,19 +59,23 @@
   height: 88rpx;
   border-radius: 44rpx;
   margin: 0 auto 20rpx;
-  font-size: 48rpx;
-  line-height: 88rpx;
-  font-weight: 700;
-  color: #FFFFFF;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
-.result-icon.ok { background: #FF6B00; }
-.result-icon.no { background: #E85A00; }
+.result-ok {
+  background: #0FBE7E;
+}
+
+.result-no {
+  background: #F0413E;
+}
 
 .result-title {
   display: block;
   font-size: 32rpx;
-  font-weight: 600;
+  font-weight: 680;
   margin-bottom: 10rpx;
 }
 

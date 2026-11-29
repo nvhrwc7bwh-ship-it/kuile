@@ -829,6 +829,70 @@ const MOCKS = {
     showAbout: false,
   },
   /* ==================================================================
+   * 打卡页（Phase 2）
+   * ------------------------------------------------------------------
+   * 【为什么要拆成 2 个 mock】
+   *   打卡页有两种模式：
+   *     · checkin      —— 打今天的卡
+   *     · checkin-makeup —— 补昨天（漏掉的那天）的卡
+   *   两种模式的页面结构【完全一样】，唯一差别是：
+   *     ① 导航栏标题 ② 顶部一行提示 ③ 底部按钮文案
+   *   只给一个 mock 的话，预览看不到补卡模式长什么样 ——
+   *   而「补卡复用今日打卡页」正是这一版的关键设计。
+   * ================================================================== */
+  'checkin': {
+    flagId: 'flg_demo',
+    flag: {
+      id: 'flg_demo',
+      title: '婚礼前瘦到能穿回那件西装',
+      days: 30,
+      dayNow: 12,
+      status: 'running',
+    },
+    dayIndex: 12,
+    isMakeup: false,
+    targetDateText: '',
+    pageTitle: '今日打卡',
+    randomWord: '青柑',
+    weight: '63.5',
+    photoPath: '',
+    note: '',
+    noteLength: 0,
+    noteMax: 15,
+    extraPhotos: [],
+    maxExtraPhotos: 3,
+    guideOpen: true,
+    shotReady: false,
+    submitting: false,
+    result: null,
+  },
+  'checkin-makeup': {
+    flagId: 'flg_demo',
+    flag: {
+      id: 'flg_demo',
+      title: '婚礼前瘦到能穿回那件西装',
+      days: 30,
+      dayNow: 12,
+      status: 'running',
+    },
+    dayIndex: 11,
+    isMakeup: true,
+    targetDateText: '2026-11-28',
+    pageTitle: '补昨天的卡',
+    randomWord: '白芷',
+    weight: '63.8',
+    photoPath: '',
+    note: '今天没吃夜宵',
+    noteLength: 6,
+    noteMax: 15,
+    extraPhotos: [],
+    maxExtraPhotos: 3,
+    guideOpen: false,
+    shotReady: false,
+    submitting: false,
+    result: null,
+  },
+  /* ==================================================================
    * 立 Flag 三步向导（Phase 2）
    * ------------------------------------------------------------------
    * 【为什么要拆成 3 个 mock】

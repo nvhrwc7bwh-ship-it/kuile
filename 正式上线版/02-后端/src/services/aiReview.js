@@ -40,7 +40,7 @@ const CHECKIN_PROMPT = `你是一个严谨的打卡审核员。用户提交了�
 
 1. 是否包含体重秤：照片中必须能清楚看到一台体重秤或秤面读数。如果没有体重秤，读数为 null。
 2. 秤面读数：从照片中读出体重秤显示的数字（单位千克）。读不出来则为 null。
-3. 手写词：照片中是否有一张手写的纸条/卡片，上面写着一个词。读出这个词；没有则为 null。
+3. 手写随机词：照片中是否有一张手写的纸条/卡片，上面写着一个词。读出这个词；没有则为 null。
 4. 照片质量与真实性：照片是否清晰、是否是翻拍屏幕或照片、是否有明显 PS 痕迹、是否与减肥打卡场景无关。
 
 判定口径：
@@ -49,6 +49,8 @@ const CHECKIN_PROMPT = `你是一个严谨的打卡审核员。用户提交了�
 - verdict = "rejected"：完全没有体重秤、照片严重模糊、与打卡场景无关、明显翻拍屏幕或有明显 PS 痕迹。
 - 手写词写错别字但有手写内容，算 "pass"，不要因为错别字驳回。
 - 秤面读数与用户自己填的数字对不上，不要在这里驳回（对账在后端做），只如实读出你看到的数字。
+- 手写词与服务端下发的目标词不一致时，把 verdict 设为 "doubt"（不要直接 rejected）——
+  因为可能是用户写错别字或 AI 识别偏差，需要人工复核。
 
 只输出 JSON，不要任何解释文字、不要 markdown 代码块。格式：
 {"verdict":"pass|doubt|rejected","scale_reading":数字或null,"handwrite":"词或null","has_scale":true或false,"photo_ok":true或false,"reason":"一句中文理由，不超过40字","confidence":0到1之间的小数}`;
@@ -143,7 +145,7 @@ function parseJsonLoose(text) {
  * @returns {Promise<{verdict:string, score:number, reason:string, scaleReading:number|null,
  *                    handwrite:string, aiEnabled:boolean}>}
  */
-async function reviewCheckin({ photoUrl, userWeight, userHandwrite, checkinId }) {
+async function reviewCheckin({ photoUrl, userWeight, userHandwrite, randomWord, checkinId }) {
   /* AI 没开 → 直接放行，交给人工 */
   if (!config.ai.enabled) {
     logger.info('AI 判定未启用，跳过', { checkinId });
@@ -157,13 +159,22 @@ async function reviewCheckin({ photoUrl, userWeight, userHandwrite, checkinId })
     };
   }
 
+  const targetWord = String(randomWord || userHandwrite || '').trim();
+
   const started = Date.now();
   const messages = [
     { role: 'system', content: CHECKIN_PROMPT },
     {
       role: 'user',
       content: [
-        { type: 'text', text: `这是用户提交的打卡照片。用户自报体重 ${userWeight} 千克，自报手写词「${userHandwrite || '未填写'}」。请审核这张照片。` },
+        {
+          type: 'text',
+          text: '这是用户提交的打卡照片。\n'
+            + '用户自报体重 ' + userWeight + ' 千克。\n'
+            + '服务端今日下发的随机词是「' + (targetWord || '未下发') + '」—— '
+            + '请核对照片里的手写词是不是这个词；不一致时 verdict 用 "doubt"。\n'
+            + '用户自己填的手写词是「' + (userHandwrite || '未填写') + '」。请审核这张照片。',
+        },
         { type: 'image_url', image_url: { url: photoUrl } },
       ],
     },

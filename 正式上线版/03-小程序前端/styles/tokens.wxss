@@ -4962,6 +4962,65 @@ image.avatar {
   text-indent:26rpx;
 }
 
+.ci-shot {
+  position:relative;
+  z-index:1;
+}
+
+.ci-shot-empty {
+  width:100%;
+  border:4rpx dashed rgba(255,255,255,.3);
+  border-radius:40rpx;
+  padding:52rpx 32rpx;
+  background:rgba(255,255,255,.05);
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  gap:8rpx;
+  color:#fff;
+  font-family:inherit;
+}
+
+.ci-shot-ico {
+  display:block;
+  margin-bottom:12rpx;
+}
+
+.ci-shot-t {
+  font-size:28rpx;
+  font-weight:600;
+}
+
+.ci-shot-s {
+  font-size:23rpx;
+  opacity:.6;
+}
+
+.ci-shot-img {
+  width:100%;
+  object-fit:cover;
+  display:block;
+  border-radius:40rpx;
+  background:rgba(255,255,255,.08);
+}
+
+.ci-shot-retake {
+  position:absolute;
+  right:18rpx;
+  bottom:18rpx;
+  display:flex;
+  align-items:center;
+  gap:10rpx;
+  padding:12rpx 24rpx;
+  border-radius:200rpx;
+  border:none;
+  background:rgba(0,0,0,.52);
+  color:#fff;
+  font-size:24rpx;
+  font-weight:600;
+  font-family:inherit;
+}
+
 .ci-hero .fold {
   border-top:2rpx solid rgba(255,255,255,.18);
   margin-top:28rpx;
@@ -5022,6 +5081,110 @@ image.avatar {
   color:rgba(255,255,255,.72);
   margin-top:2rpx;
   line-height:1.5;
+}
+
+.ex-grid {
+  display:flex;
+  gap:18rpx;
+  flex-wrap:wrap;
+  margin-top:24rpx;
+}
+
+.ex-cell {
+  position:relative;
+  width:176rpx;
+  height:176rpx;
+  border-radius:24rpx;
+  overflow:hidden;
+  background:#FDFAF7;
+  flex:0 0 176rpx;
+}
+
+.ex-cell image {
+  width:100%;
+  height:100%;
+  object-fit:cover;
+  display:block;
+}
+
+.ex-cell.cover,.ex-cell-cover {
+  box-shadow:0 0 0 4rpx #FF6B00,0 4rpx 16rpx rgba(169,79,12,.22);
+}
+
+.ex-cell-cover {
+  position:relative;
+  width:176rpx;
+  height:176rpx;
+  border-radius:24rpx;
+  overflow:hidden;
+  background:#FDFAF7;
+  flex:0 0 176rpx;
+  box-shadow:0 0 0 4rpx #FF6B00,0 4rpx 16rpx rgba(169,79,12,.22);
+}
+
+.ex-badge {
+  position:absolute;
+  left:0;
+  bottom:0;
+  right:0;
+  background:rgba(255,107,0,.92);
+  color:#fff;
+  font-size:18rpx;
+  font-weight:700;
+  line-height:1;
+  padding:6rpx 0;
+  text-align:center;
+  font-style:normal;
+  letter-spacing:1rpx;
+}
+
+.ex-del {
+  position:absolute;
+  top:6rpx;
+  right:6rpx;
+  width:40rpx;
+  height:40rpx;
+  border-radius:50%;
+  background:rgba(0,0,0,.52);
+  color:#fff;
+  border:none;
+  padding:0;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+}
+
+.ex-set {
+  position:absolute;
+  left:0;
+  right:0;
+  bottom:0;
+  background:rgba(0,0,0,.52);
+  color:#fff;
+  border:none;
+  padding:8rpx 0;
+  font-size:19rpx;
+  font-weight:650;
+  font-family:inherit;
+  letter-spacing:0.6rpx;
+}
+
+.ex-add {
+  width:176rpx;
+  height:176rpx;
+  flex:0 0 176rpx;
+  border-radius:24rpx;
+  border:3rpx dashed #E6DACF;
+  background:#FDFAF7;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  color:#857A6F;
+  font-family:inherit;
+}
+
+.ex-add:active {
+  background:#F0E9E1;
 }
 
 .wiz-steps {
