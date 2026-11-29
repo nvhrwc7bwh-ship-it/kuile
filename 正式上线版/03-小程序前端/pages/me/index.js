@@ -2,7 +2,20 @@
  * 亏了 · 正式上线版 · 我的
  * ---------------------------------------------------------------------------
  * 【这个页面回答什么】
- *   「我的信用分多少、我立的 Flag、我当见证席的情况」
+ *   「我是谁、我的信用分多少、我立的局、我当见证席的情况」
+ *
+ * 【结构对齐 demo: PAGES.profile】
+ *   ① 资料卡（.me-card）—— 与「Ta 的主页」完全同款
+ *   ② 信用分面板（.credit-panel）
+ *   ③ 我的记录（.list + .row）
+ *   ④ 功能区（我关注的人 / 我监督的局 / 见证席面板）
+ *   ⑤ 法律与安全
+ *
+ * 【⚠️ 关于数据来源】
+ *   资料卡的数据全部来自 GET /api/auth/profile
+ *   （后端 services/profileService.js 组装，与「Ta 的主页」共用一套逻辑）。
+ *   —— 这里【不再自己拼】头像首字母、加入天数这些，
+ *      否则两个页面的口径迟早会不一样。
  */
 const api = require('../../utils/api');
 const store = require('../../utils/store');
@@ -11,7 +24,19 @@ Page({
   data: {
     user: null,
     flags: [],
+    credit: {
+      score: 60,
+      tierName: '普通',
+      tierCls: 'lv-normal',
+      atTop: false,
+      gap: 0,
+      percent: 0,
+      scale: [{ text: '60' }, { text: '80 优秀' }, { text: '90 卓越' }],
+    },
     witnessCount: 0,
+    witnessPending: 0,
+    followingCount: 0,
+    supervisedCount: 0,
     loading: true,
   },
 
@@ -25,15 +50,28 @@ Page({
       api.get('/api/auth/profile'),
       api.get('/api/flags/my'),
       api.get('/api/witness/tasks'),
+      api.get('/api/social/following'),
     ]).then(function (res) {
       const u = res[0] && res[0].code === 0 ? res[0].data : null;
-      const f = res[1] && res[1].code === 0 ? res[1].data.list : [];
-      const w = res[2] && res[2].code === 0 ? res[2].data.list : [];
+      const f = res[1] && res[1].code === 0 ? res[1].data.list || [] : [];
+      const w = res[2] && res[2].code === 0 ? res[2].data : null;
+      const fo = res[3] && res[3].code === 0 ? res[3].data.list || [] : [];
+
       if (u) store.set('user', u);
+
+      /* 头像首字母 —— 没有头像图片时用名字的第一个字占位。
+       * ⚠️ 中文取第一个字，英文取首字母大写。 */
+      const name = (u && u.name) || '';
+      if (u) u.initial = name ? name.slice(0, 1).toUpperCase() : '？';
+
       that.setData({
         user: u,
-        flags: f,
-        witnessCount: w.length,
+        flags: that.decorateFlags(f),
+        credit: (u && u.creditPanel) || that.data.credit,
+        /* 见证席：局数 + 待判定的节点数 */
+        witnessCount: w && w.summary ? w.summary.flags : 0,
+        witnessPending: w && w.summary ? w.summary.pending : 0,
+        followingCount: fo.length,
         loading: false,
       });
     }).catch(function () {
@@ -41,32 +79,80 @@ Page({
     });
   },
 
+  /**
+   * 给「我的记录」的每一行补上状态文案
+   * ---------------------------------------------------------------------------
+   * ⚠️ 口径与 demo 一致（myRecordRows）：
+   *   success → 挣了（mint）
+   *   failed / broken → 亏了（中性）
+   *   其他 → 进行中（brand）
+   *   —— 断卡（broken）也算「没做成」，不是「进行中」。
+   */
+  decorateFlags(list) {
+    const map = {
+      prep: { text: '筹备中', cls: 'tag-outline' },
+      running: { text: '进行中', cls: 'tag-brand' },
+      settling: { text: '结算中', cls: 'tag-amber' },
+      success: { text: '挣了', cls: 'tag-mint' },
+      failed: { text: '亏了', cls: 'tag-gray' },
+      broken: { text: '亏了', cls: 'tag-gray' },
+      cancelled: { text: '已取消', cls: 'tag-gray' },
+    };
+    return (list || []).map(function (f) {
+      const m = map[f.status] || map.running;
+      return Object.assign({}, f, {
+        statusText: f.statusText || m.text,
+        tagText: m.text,
+        tagCls: m.cls,
+      });
+    });
+  },
+
+  /* ---------------- 跳转 ---------------- */
+
   goCreate() {
     wx.navigateTo({ url: '/pages/create/index' });
+  },
+
+  goFlag(e) {
+    const id = e.currentTarget.dataset.id;
+    if (id) wx.navigateTo({ url: '/pages/flag/index?id=' + id });
+  },
+
+  goAllFlags() {
+    wx.showToast({ title: '全部记录将在下一版开放', icon: 'none' });
   },
 
   goWitness() {
     wx.navigateTo({ url: '/pages/witness/index' });
   },
 
-  goFlag(e) {
-    wx.navigateTo({ url: '/pages/flag/index?id=' + e.currentTarget.dataset.id });
+  goFollowing() {
+    wx.showToast({ title: '「我关注的人」列表将在下一版开放', icon: 'none' });
   },
 
-  goProfile() {
-    const u = this.data.user;
-    if (u) wx.navigateTo({ url: '/pages/profile/index?id=' + u.id });
+  goSupervised() {
+    wx.showToast({ title: '「我监督的局」列表将在下一版开放', icon: 'none' });
   },
 
-  goRecord(e) {
-    wx.navigateTo({ url: '/pages/record/index?id=' + e.currentTarget.dataset.id });
+  goEditProfile() {
+    wx.showToast({ title: '编辑资料页将在下一版开放', icon: 'none' });
   },
 
-  goCreditLogs() {
-    wx.showToast({ title: '信用分明细即将上线', icon: 'none' });
+  /** 点头像 → 更换头像的入口（demo: .me-ava-cam 小相机徽标） */
+  pickAvatar() {
+    wx.showToast({ title: '更换头像将在下一版开放', icon: 'none' });
   },
 
   goAgreement() {
-    wx.showToast({ title: '用户协议与隐私政策已内置在提审材料中', icon: 'none' });
+    wx.showToast({ title: '用户协议已内置在提审材料中', icon: 'none' });
+  },
+
+  goPrivacy() {
+    wx.showToast({ title: '隐私政策已内置在提审材料中', icon: 'none' });
+  },
+
+  goAppeal() {
+    wx.showToast({ title: '客服邮箱：support@kuile.app', icon: 'none' });
   },
 });

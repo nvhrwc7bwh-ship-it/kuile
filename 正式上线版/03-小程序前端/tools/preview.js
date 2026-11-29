@@ -1724,6 +1724,253 @@ const MOCKS = {
     showApply: false,
     applyText: '',
   },
+
+  /* ==================================================================
+   * 我的（Phase 2 · pages/me）
+   * ------------------------------------------------------------------
+   * 【为什么要单独造】
+   *   资料卡（.me-card）+ 信用分面板（.credit-panel）+ 我的记录 + 功能区，
+   *   这四块是这一版新做的 —— 没有 mock 就没法肉眼验收。
+   * ================================================================== */
+  me: {
+    user: {
+      id: 'usr_me',
+      name: '林小满',
+      initial: '林',
+      userCode: 'A7K3M9',
+      gender: '男',
+      age: 29,
+      province: '浙江',
+      bio: '去年立的 Flag 全黄了，这次认真一点。',
+      daysInApp: 128,
+      likeCount: 138,
+      followerCount: 24,
+      witnessCount: 7,
+      flagCount: 5,
+      witnessRate: 86,
+      creditPanel: {
+        score: 82,
+        tierName: '优秀',
+        tierCls: 'lv-good',
+        atTop: false,
+        gap: 8,
+        percent: 55,
+        scale: [{ text: '60' }, { text: '80 优秀' }, { text: '90 卓越' }],
+      },
+    },
+    flags: [
+      { id: 'flg_a', title: '婚礼前瘦到能穿回那件西装', status: 'running', statusText: '进行中', checkedDays: 12, totalDays: 30, tagText: '进行中', tagCls: 'tag-brand' },
+      { id: 'flg_b', title: '90 天，把体脂率压到 18% 以内', status: 'success', statusText: '挣了', checkedDays: 90, totalDays: 90, tagText: '挣了', tagCls: 'tag-mint' },
+      { id: 'flg_c', title: '14 天，把体脂秤上的数字甩掉 2 斤', status: 'prep', statusText: '筹备中', checkedDays: 0, totalDays: 14, tagText: '筹备中', tagCls: 'tag-outline' },
+      { id: 'flg_d', title: '30 天不吃夜宵', status: 'broken', statusText: '亏了', checkedDays: 21, totalDays: 30, tagText: '亏了', tagCls: 'tag-gray' },
+    ],
+    credit: {
+      score: 82,
+      tierName: '优秀',
+      tierCls: 'lv-good',
+      atTop: false,
+      gap: 8,
+      percent: 55,
+      scale: [{ text: '60' }, { text: '80 优秀' }, { text: '90 卓越' }],
+    },
+    witnessCount: 7,
+    witnessPending: 2,
+    followingCount: 13,
+    supervisedCount: 6,
+    loading: false,
+  },
+
+  /* ==================================================================
+   * 用户主页（Phase 2 · pages/profile）
+   * ================================================================== */
+  profile: {
+    user: {
+      id: 'usr_other',
+      name: '周野',
+      initial: '周',
+      userCode: 'B3F8T2',
+      gender: '男',
+      age: 31,
+      province: '广东',
+      bio: '90 天体脂率实验，失败了也记录。',
+      daysInApp: 210,
+      likeCount: 402,
+      followerCount: 61,
+      witnessCount: 24,
+      flagCount: 4,
+      witnessRate: 96,
+      isMe: false,
+      isFollowing: false,
+      creditPanel: {
+        score: 92,
+        tierName: '卓越',
+        tierCls: 'lv-excellent',
+        atTop: false,
+        gap: 0,
+        percent: 80,
+        scale: [{ text: '60' }, { text: '80 优秀' }, { text: '90 卓越' }],
+      },
+    },
+    flags: [
+      { id: 'flg_b', title: '90 天，把体脂率压到 18% 以内', status: 'running', totalDays: 90, checkedDays: 52, tierName: '强见证', tagText: '进行中', tagCls: 'tag-brand' },
+      { id: 'flg_f', title: '60 天，把引体向上从 0 做到 12 个', status: 'success', totalDays: 60, checkedDays: 60, tierName: '标准见证', tagText: '挣了', tagCls: 'tag-mint' },
+    ],
+    credit: {
+      score: 92,
+      tierName: '卓越',
+      tierCls: 'lv-excellent',
+      atTop: false,
+      gap: 0,
+      percent: 80,
+      scale: [{ text: '60' }, { text: '80 优秀' }, { text: '90 卓越' }],
+    },
+    loading: false,
+  },
+
+  /* ==================================================================
+   * 通知（Phase 2 · pages/notifs）
+   * ------------------------------------------------------------------
+   * 【为什么要拆成 2 个 mock】
+   *   通知页有两栏，视觉完全不同：
+   *     · notifs        —— 全部（含「我提的异议」区块）
+   *     · notifs-action —— 判定·邀请（有动作按钮、没异议区块）
+   * ================================================================== */
+  notifs: {
+    tab: 'all',
+    tabs: [
+      { key: 'all', label: '全部', n: 3 },
+      { key: 'action', label: '判定·邀请', n: 2 },
+    ],
+    list: [
+      { id: 'n1', key: 'n1', title: '周野 请你当见证席', body: '「90 天，把体脂率压到 18% 以内」还差 2 位见证席', tsText: '3 分钟前', icon: 'users', unread: true, done: false, act: 'replyInvite', actLabel: '接受', go: '', goId: '' },
+      { id: 'n2', key: 'n2', title: '今天该打卡了', body: '「婚礼前瘦到能穿回那件西装」第 13 天，带物证上传', tsText: '2 小时前', icon: 'bell', unread: true, done: false, act: '', actLabel: '', go: 'flag', goId: 'flg_a' },
+      { id: 'n3', key: 'n3', title: '断卡提醒', body: '「30 天不吃夜宵」已经断卡 1 次，还剩 2 次容错', tsText: '昨天', icon: 'alert', unread: true, done: false, act: '', actLabel: '', go: 'flag', goId: 'flg_d' },
+      { id: 'n4', key: 'n4', title: '你当见证席的那一局判定完了', body: '第 10 天「中期称重」：4 位见证席，3 人通过', tsText: '2 天前', icon: 'checkCircle', unread: false, done: true, act: '', actLabel: '', go: '', goId: '' },
+    ],
+    objections: [
+      { id: 'obj1', flagId: 'flg_b', flagUser: '周野', flagTitle: '90 天，把体脂率压到 18% 以内', reason: '体重造假：第 30 天和第 29 天差距过大', ts: '2026-11-28', status: 'pending', statusText: '等待投票', tagCls: 'tag-outline' },
+    ],
+    unreadCount: 3,
+    loading: false,
+  },
+  'notifs-action': {
+    tab: 'action',
+    tabs: [
+      { key: 'all', label: '全部', n: 3 },
+      { key: 'action', label: '判定·邀请', n: 2 },
+    ],
+    list: [
+      { id: 'n5', key: 'n5', title: '轮到你判定：中期称重', body: '「婚礼前瘦到能穿回那件西装」第 10 天，还剩 6 小时', tsText: '3 分钟前', icon: 'gavel', unread: true, done: false, act: 'judge', actLabel: '去判定', go: 'witness', goId: 'flg_a' },
+      { id: 'n1', key: 'n1', title: '周野 请你当见证席', body: '「90 天，把体脂率压到 18% 以内」还差 2 位见证席', tsText: '5 分钟前', icon: 'users', unread: true, done: false, act: 'replyInvite', actLabel: '接受', go: '', goId: '' },
+    ],
+    objections: [],
+    unreadCount: 3,
+    loading: false,
+  },
+
+  /* ==================================================================
+   * 记录卡（Phase 2 · pages/record）
+   * ------------------------------------------------------------------
+   * 【为什么要拆成 2 个 mock】
+   *   记录卡有两种结局，文字口径完全不同：
+   *     · record         —— 挣了（绿色标签 + 三行「拿到了什么」）
+   *     · record-failed  —— 没成（中性标签 + 三行「坚持了什么」）
+   *   押金按【实收】口径 —— 内测阶段实收 0，写「未收押金」，不能写成已退。
+   * ================================================================== */
+  record: {
+    flagId: 'flg_b',
+    card: {
+      id: 'rc_b',
+      flagId: 'flg_b',
+      outcome: 'success',
+      tier: 'T2',
+      tierName: '标准见证',
+      showTier: true,
+      badge: '记录卡',
+      cardTitle: '我说到做到',
+      cardSub: '周野 的 90 天 · 挣了 2000 元（押金全额拿回）',
+      result: '挣回了全部押金',
+      resultCls: 'mint',
+      tierTagCls: 'tag-brand',
+      resultTagCls: 'tag-mint',
+      proud: [
+        { k: '押金', v: '2000 元', d: '一分没少，全部退回' },
+        { k: '目标', v: '72.5 → 63.2 kg', d: '说到做到，达成目标' },
+        { k: '见证', v: '5 位见证席', d: '有人盯着的 90 天' },
+      ],
+      cardStats: [
+        { v: '90', l: '坚持天数' },
+        { v: '90', l: '打卡天数' },
+        { v: '9.3', l: '减重 kg' },
+      ],
+      quote: '九十天，一天没断。',
+      startWeight: 72.5,
+      finalWeight: 63.2,
+      targetWeight: 63.2,
+      days: 90,
+      startDate: '2026-09-01',
+      startDateText: '2026-09-01',
+      user: { id: 'usr_b', name: '周野', avatar: '' },
+      title: '90 天，把体脂率压到 18% 以内',
+      likeCount: 402,
+      msgCount: 86,
+      superviseCount: 64,
+      witnessCount: 5,
+      depositPaid: 2000,
+      depositAmount: 2000,
+      depositEnabled: true,
+      lostAmount: 0,
+    },
+    loading: false,
+    showRule: false,
+  },
+  'record-failed': {
+    flagId: 'flg_d',
+    card: {
+      id: 'rc_d',
+      flagId: 'flg_d',
+      outcome: 'failed',
+      tier: 'T1',
+      tierName: '轻见证',
+      showTier: false,
+      badge: '记录卡',
+      cardTitle: '我按自己的方式记录了这些天',
+      cardSub: '林小满 的 30 天 · 亏了 150 元',
+      result: '差 1.8 kg 没到目标',
+      resultCls: 'outline',
+      tierTagCls: 'tag-outline',
+      resultTagCls: 'tag-outline',
+      proud: [
+        { k: '押金', v: '亏了 150 元', d: '认账，下一局再来' },
+        { k: '体重', v: '62.8 → 61.4 kg', d: '减了 1.4 kg' },
+        { k: '坚持', v: '21 / 30 天', d: '没到终点，但没停' },
+      ],
+      cardStats: [
+        { v: '21', l: '坚持天数' },
+        { v: '21', l: '打卡天数' },
+        { v: '1.4', l: '减重 kg' },
+      ],
+      quote: '',
+      startWeight: 62.8,
+      finalWeight: 61.4,
+      targetWeight: 60,
+      days: 30,
+      startDate: '2026-11-01',
+      startDateText: '2026-11-01',
+      user: { id: 'usr_me', name: '林小满', avatar: '' },
+      title: '30 天不吃夜宵',
+      likeCount: 91,
+      msgCount: 24,
+      superviseCount: 33,
+      witnessCount: 4,
+      depositPaid: 500,
+      depositAmount: 500,
+      depositEnabled: true,
+      lostAmount: 150,
+    },
+    loading: false,
+    showRule: false,
+  },
 };
 
 /* -------------------------------------------------------------------------- */

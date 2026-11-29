@@ -40,11 +40,14 @@ swiper-item {
 /* 数字等宽，避免数字跳动 */
 .num,
 .hero-weight,
-.me-stat-v,
 .tile-v,
 .metric-v {
   font-variant-numeric: tabular-nums;
 }
+/* ⚠️ .me-stat-v 原来在这里定义 —— 现在由 tokens.wxss 从 demo 转换过来了
+ *   （第二阶段补进了 build-wxss.js 的白名单）。
+ *   两边都定义会被 check-styles.js 判为「打架」，所以这里【删掉】。
+ *   —— tokens 里的 .me-stat-v 已经带了 font-variant-numeric:tabular-nums。 */
 
 /* --------------------------------------------------------------------------
  * 二、布局
@@ -216,6 +219,22 @@ swiper-item {
   to {
     transform: translateY(0);
   }
+}
+
+/* 半屏抽屉里的副标题与段落 */
+.sheet-sub {
+  display: block;
+  margin-top: 10rpx;
+  font-size: 25rpx;
+  color: #857A6F;
+}
+
+.sheet-p {
+  display: block;
+  margin-top: 20rpx;
+  font-size: 27rpx;
+  line-height: 1.75;
+  color: #4A423B;
 }
 
 .sheet-handle {

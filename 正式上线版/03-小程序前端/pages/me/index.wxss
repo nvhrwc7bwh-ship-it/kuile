@@ -1,156 +1,118 @@
-/* 亏了 · 我的页专属样式 */
+/* ============================================================================
+ * 亏了 · 我的页专属样式
+ * ---------------------------------------------------------------------------
+ * 【定位】
+ *   这一层【只放 demo 里没有的样式】。
+ *   demo 有的（.me-card / .me-top / .credit-panel / .row / .list …）
+ *   全部由 styles/tokens.wxss 负责 —— 这里不重复定义，避免两边打架。
+ *
+ * 【与「Ta 的主页」的关系】
+ *   两个页面用【同一套类名】（.me-card / .me-top / .me-ava / .me-info …），
+ *   所以这两个页面长得一模一样 —— 这是 demo 的要求
+ *   （用户口径：「Ta 的主页也是这个卡片的形式」）。
+ *   —— 所以【不要】在这一页另起一套（比如 .user-card / .u-avatar），
+ *      那会让两个页面看起来像两个不同的产品。
+ * ========================================================================== */
 
-.user-card {
+/* ---------------------------------------------------------------------------
+ * 一、资料卡
+ *   tokens.wxss 里已经有 .me-card（padding:36rpx 36rpx 0）——
+ *   和「Ta 的主页」完全一样 —— 这里【不需要】再覆盖。
+ *   （第一版这里写了 padding-left/right:36rpx，是多余的：
+ *     跟 tokens 的值一样，白写一份，两处以后改起来还会打架。）
+ *
+ *   真正需要在这里处理的只有一处：头像右下角的【小相机徽标】。
+ *   demo 的 .me-ava-cam 里放的是 svg，小程序放的是 <k-icon>，
+ *   k-icon 是 image 标签 —— 需要居中对齐，所以补一条 flex。
+ * ------------------------------------------------------------------------- */
+
+.me-ava-cam {
   display: flex;
   align-items: center;
-  gap: 20rpx;
+  justify-content: center;
 }
 
-.u-avatar {
-  width: 96rpx;
-  height: 96rpx;
-  border-radius: 48rpx;
-  background: #FF6B00;
-  color: #FFFFFF;
-  font-size: 40rpx;
+/* ---------------------------------------------------------------------------
+ * 三、三格社交数据
+ *   demo 的 .me-stats 是 grid（4 列 / 3 列两版）。
+ *   .me-stat-v 在第一版里漏了白名单，这一版由 build-wxss 补上。
+ *   —— 这里【不需要】再补一遍（重复定义会跟 tokens 打架）。
+ * ------------------------------------------------------------------------- */
+
+/* ---------------------------------------------------------------------------
+ * 四、信用分面板
+ *   demo 的 .credit-panel 是一张独立的卡（有自己的背景和阴影）。
+ *   ⚠️ 这里【不要】再套一层 .card —— .credit-panel 自己就是卡面，
+ *      套两层会出现双层阴影和双层圆角。
+ * ------------------------------------------------------------------------- */
+
+.credit-panel {
+  /* 让「信用分」四个区块之间有呼吸 */
+  margin-bottom: 0;
+}
+
+/* ---------------------------------------------------------------------------
+ * 五、我的记录 · 空态
+ *   demo 的空态是 .empty-hero（插画 + 一句话 + 一句解释 + 一个按钮）。
+ *   这里叫 .empty-record —— 因为它在一张 .card 里面，
+ *   .empty-hero 自带背景色，套在白卡里会打架。
+ * ------------------------------------------------------------------------- */
+
+.empty-record {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   text-align: center;
-  line-height: 96rpx;
-  flex-shrink: 0;
+  padding: 52rpx 40rpx 44rpx;
 }
 
-.u-info {
-  flex: 1;
-  min-width: 0;
-}
-
-.u-name {
-  display: block;
-  font-size: 34rpx;
-  font-weight: 700;
-}
-
-.u-bio {
-  display: block;
-  font-size: 23rpx;
-  color: #857A6F;
-  margin: 4rpx 0;
-}
-
-.credit-row {
-  display: flex;
-  align-items: baseline;
-  gap: 10rpx;
-}
-
-.credit-num {
-  font-size: 32rpx;
-  font-weight: 700;
+.empty-record .empty-ico {
+  width: 100rpx;
+  height: 100rpx;
+  border-radius: 32rpx;
+  background: #FFF1E4;
   color: #FF6B00;
-}
-
-.credit-tier {
-  font-size: 23rpx;
-  color: #857A6F;
-}
-
-.u-arrow {
-  font-size: 36rpx;
-  color: #C9C4BD;
-}
-
-/* 键值 */
-.kv {
   display: flex;
-  justify-content: space-between;
-  padding: 14rpx 0;
-  border-bottom: 2rpx solid #F0EDE8;
-  font-size: 26rpx;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 24rpx;
 }
 
-.kv:last-child {
-  border-bottom: none;
+.empty-record .empty-t {
+  display: block;
+  font-size: 30rpx;
+  font-weight: 680;
+  color: #1C1613;
 }
 
-.k { color: #857A6F; }
-.v { font-weight: 500; }
-
-/* 卡片头 */
-.card-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-}
-
-.link {
+.empty-record .empty-s {
+  display: block;
   font-size: 25rpx;
-  color: #FF6B00;
-}
-
-/* 我的 Flag */
-.my-flag {
-  display: flex;
-  align-items: center;
-  gap: 16rpx;
-  padding: 20rpx 0;
-  border-bottom: 2rpx solid #F0EDE8;
-}
-
-.my-flag:last-child {
-  border-bottom: none;
-}
-
-.mf-left {
-  flex: 1;
-  min-width: 0;
-}
-
-.mf-title {
-  display: block;
-  font-size: 27rpx;
-  font-weight: 500;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.mf-sub {
-  display: block;
-  font-size: 22rpx;
   color: #857A6F;
-  margin-top: 4rpx;
+  margin-top: 12rpx;
+  line-height: 1.7;
 }
 
-/* 功能行 */
-.func {
-  display: flex;
-  align-items: center;
-  gap: 16rpx;
-  padding: 24rpx 0;
-  border-bottom: 2rpx solid #F0EDE8;
+.empty-record .empty-cta {
+  margin-top: 32rpx;
 }
 
-.func:last-child {
-  border-bottom: none;
+/* ---------------------------------------------------------------------------
+ * 六、列表里的图标底色
+ *   demo 的「我的记录」行图标是「目标」图标 + 品牌橙底
+ *   （background:var(--brand-tint);color:var(--brand)）。
+ *   tokens 的 .row-icon 默认是中性灰底 —— 这里加一个品牌橙的变体。
+ * ------------------------------------------------------------------------- */
+
+.row-icon-brand {
+  background: #FFF1E4;
 }
 
-.func-icon {
-  font-size: 34rpx;
-  width: 48rpx;
-}
+/* ---------------------------------------------------------------------------
+ * 七、「全部 ›」入口
+ *   demo 的 section-sub 在点击时变成品牌橙。
+ * ------------------------------------------------------------------------- */
 
-.func-label {
-  flex: 1;
-  font-size: 28rpx;
-}
-
-.func-badge {
-  min-width: 36rpx;
-  height: 36rpx;
-  padding: 0 10rpx;
-  border-radius: 18rpx;
-  background: #C9302D;
-  color: #FFFFFF;
-  font-size: 21rpx;
-  line-height: 36rpx;
-  text-align: center;
+.section-sub.brand {
+  color: #FF6B00;
 }

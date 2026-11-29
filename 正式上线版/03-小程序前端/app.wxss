@@ -434,6 +434,15 @@ page {
   background:#F0E8E0;
 }
 
+.me-stat-v {
+  font-family:SF Pro Display,-apple-system,Helvetica Neue,Inter,system-ui,sans-serif;
+  font-size:38rpx;
+  font-weight:750;
+  letter-spacing:-1.2rpx;
+  line-height:1.1;
+  color:#1C1613;
+}
+
 .me-stat-l {
   font-size:23rpx;
   color:#857A6F;
@@ -477,6 +486,47 @@ page {
   display:flex;
   flex-direction:column;
   gap:12rpx;
+}
+
+.swipe {
+  position:relative;
+  overflow:hidden;
+  border-radius:24rpx;
+  touch-action:pan-y;
+}
+
+.swipe-del {
+  position:absolute;
+  top:0;
+  right:0;
+  bottom:0;
+  width:152rpx;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  gap:6rpx;
+  background:#D9403F;
+  color:#fff;
+  font-size:22rpx;
+  font-weight:650;
+  border:0;
+  padding:0;
+}
+
+.swipe-content {
+  position:relative;
+  z-index:1;
+  transition:transform .24s cubic-bezier(.32,.72,0,1);
+  will-change:transform;
+}
+
+.swipe-content.dragging {
+  transition:none;
+}
+
+.swipe.open .swipe-content {
+  transform:translateX(-152rpx);
 }
 
 .notif-row {
@@ -3569,6 +3619,147 @@ image.avatar {
   overflow:hidden;
   box-shadow:0 32rpx 96rpx rgba(74,52,32,.16), 0 8rpx 24rpx rgba(74,52,32,.07);
   background:linear-gradient(160deg,#fff 0%,#FAF8F5 100%);
+  position:relative;
+}
+
+.receipt-head {
+  background:linear-gradient(150deg,#FFA04D,#E85A00);
+  color:#fff;
+  padding:48rpx 44rpx 44rpx;
+  position:relative;
+  overflow:hidden;
+}
+
+.receipt-head::after {
+  content:"";
+  position:absolute;
+  right:-100rpx;
+  top:-100rpx;
+  width:340rpx;
+  height:340rpx;
+  border-radius:50%;
+  background:rgba(255,255,255,.07);
+}
+
+.receipt-head .rc-kicker {
+  font-size:23rpx;
+  opacity:.75;
+  letter-spacing:2.4rpx;
+  font-weight:600;
+  position:relative;
+  z-index:1;
+}
+
+.receipt-head .rc-title {
+  font-size:44rpx;
+  font-weight:730;
+  margin:16rpx 0 10rpx;
+  letter-spacing:-1rpx;
+  line-height:1.3;
+  position:relative;
+  z-index:1;
+}
+
+.receipt-head .rc-sub {
+  font-size:25rpx;
+  opacity:.78;
+  position:relative;
+  z-index:1;
+}
+
+.receipt-body {
+  padding:40rpx 44rpx 44rpx;
+}
+
+.receipt-weight {
+  display:flex;
+  align-items:baseline;
+  gap:18rpx;
+  justify-content:center;
+  margin-bottom:32rpx;
+}
+
+.receipt-weight .w-from {
+  font-family:SF Pro Display,-apple-system,Helvetica Neue,Inter,system-ui,sans-serif;
+  font-size:34rpx;
+  color:#B3A79A;
+  text-decoration:line-through;
+}
+
+.receipt-weight .w-arrow {
+  color:#B3A79A;
+  font-size:30rpx;
+}
+
+.receipt-weight .w-to {
+  font-family:SF Pro Display,-apple-system,Helvetica Neue,Inter,system-ui,sans-serif;
+  font-size:76rpx;
+  font-weight:780;
+  letter-spacing:-4rpx;
+  color:#FF6B00;
+}
+
+.receipt-weight .w-unit {
+  font-size:28rpx;
+  color:#857A6F;
+  font-weight:500;
+}
+
+.receipt-stats {
+  display:flex;
+  gap:16rpx;
+}
+
+.receipt-stat {
+  text-align:center;
+  padding:22rpx 8rpx;
+  background:#FDFAF7;
+  border-radius:16rpx;
+}
+
+.receipt-stat .rs-v {
+  font-family:SF Pro Display,-apple-system,Helvetica Neue,Inter,system-ui,sans-serif;
+  font-size:38rpx;
+  font-weight:750;
+  letter-spacing:-1.4rpx;
+}
+
+.receipt-stat .rs-l {
+  font-size:21rpx;
+  color:#857A6F;
+  margin-top:6rpx;
+}
+
+.receipt-foot {
+  padding:28rpx 44rpx 40rpx;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  border-top:2rpx solid #F0E8E0;
+}
+
+.receipt-quote {
+  margin:0 44rpx 36rpx;
+  padding:24rpx 28rpx;
+  background:#FFF1E4;
+  border-radius:16rpx;
+  font-size:26rpx;
+  line-height:1.65;
+  color:#FF6B00;
+  position:relative;
+}
+
+.receipt-quote::before {
+  content:“;
+  position:absolute;
+  left:12rpx;
+  top:-4rpx;
+  font-size:48rpx;
+  opacity:.3;
+  font-family:Georgia,serif;
+}
+
+.receipt-quote text {
   position:relative;
 }
 
@@ -6750,6 +6941,9 @@ image.avatar {
 .me-stat {
   display:block;
 }
+.me-stat-v {
+  display:block;
+}
 .me-stat-l {
   display:block;
 }
@@ -6762,10 +6956,43 @@ image.avatar {
 .receipt {
   display:block;
 }
+.receipt-head {
+  display:block;
+}
+.rc-kicker {
+  display:block;
+}
+.rc-title {
+  display:block;
+}
+.rc-sub {
+  display:block;
+}
+.receipt-body {
+  display:block;
+}
+.receipt-stat {
+  display:block;
+}
+.rs-v {
+  display:block;
+}
+.rs-l {
+  display:block;
+}
 .rc-proud {
   display:block;
 }
+.receipt-quote {
+  display:block;
+}
 .switch {
+  display:block;
+}
+.swipe {
+  display:block;
+}
+.swipe-content {
   display:block;
 }
 .notif-main {
@@ -6818,6 +7045,22 @@ image.avatar {
 }
 
 .share-channels > view {
+  flex:1;min-width:0;
+}
+
+.dep-grid > view {
+  flex:1;min-width:0;
+}
+
+.wiz-2col > view {
+  flex:1;min-width:0;
+}
+
+.ex-grid > view {
+  flex:1;min-width:0;
+}
+
+.ava-pick-grid > view {
   flex:1;min-width:0;
 }
 
@@ -6900,11 +7143,14 @@ swiper-item {
 /* 数字等宽，避免数字跳动 */
 .num,
 .hero-weight,
-.me-stat-v,
 .tile-v,
 .metric-v {
   font-variant-numeric: tabular-nums;
 }
+/* ⚠️ .me-stat-v 原来在这里定义 —— 现在由 tokens.wxss 从 demo 转换过来了
+ *   （第二阶段补进了 build-wxss.js 的白名单）。
+ *   两边都定义会被 check-styles.js 判为「打架」，所以这里【删掉】。
+ *   —— tokens 里的 .me-stat-v 已经带了 font-variant-numeric:tabular-nums。 */
 
 /* --------------------------------------------------------------------------
  * 二、布局

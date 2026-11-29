@@ -245,6 +245,11 @@ const FAMILIES = [
   /* ---- 「我的」/「Ta 的主页」（me / credit 系列）---- */
   'me-card', 'me-top', 'me-ava', 'me-ava-cam', 'me-info', 'me-name',
   'me-id', 'me-sub', 'me-bio', 'me-stats', 'me-stat', 'me-stat-l',
+  /* ⚠️ .me-stat-v 之前漏了 —— demo 里它是 .me-stat 的【子元素】样式，
+   *   但 demo 写的是独立规则 `.me-stat-v{...}`（不是后代选择器），
+   *   所以「靠第一遍家族命中带出后代类名」这条路走不通，必须单独列出来。
+   *   漏了的表现是：三个大数字没有字号，挤成一行小字。 */
+  'me-stat-v',
   'me-follow',
   'credit-panel', 'credit-v', 'credit-v-tier', 'credit-lv', 'credit-scale',
   /* ---- 通知（notif-*）---- */
@@ -253,6 +258,27 @@ const FAMILIES = [
   /* ---- 记录卡（rc-*）---- */
   'rc-poster', 'rc-badge', 'rc-kicker', 'rc-title', 'rc-sub',
   'rc-proud', 'rc-proud-row', 'rc-counts', 'rc-count', 'rc-brand',
+  /* ⚠️ 【Phase 2 修复】receipt-* 这一族之前【漏了】——
+   *   记录卡的海报主体（.receipt）虽然在白名单里，
+   *   但它的子元素（.receipt-head / .receipt-body / .receipt-weight /
+   *   .receipt-stat / .receipt-foot / .receipt-quote）不是任何家族的后代，
+   *   没列出来就整组丢失 —— 表现是「记录卡只有一张白底板，什么都没有」。
+   *   —— 现在把这一族全部补齐（demo 里是独立定义的组件）。 */
+  'receipt', 'receipt-head', 'receipt-body', 'receipt-weight',
+  'receipt-stats', 'receipt-stat', 'receipt-foot', 'receipt-quote',
+  'w-from', 'w-arrow', 'w-to', 'w-unit',
+  'rs-v', 'rs-l',
+  'rpp-k', 'rpp-v', 'rpp-d',
+  'rcb-dog', 'rcb-word', 'rcb-name', 'rcb-sep', 'rcb-slogan',
+  'rcc-ico', 'rcc-v', 'rcc-l',
+  /* ---- 左滑删除（swipe-*）----
+   * ⚠️ 通知条目要支持左滑删除（demo: R2.30⑥）。
+   *   结构：.swipe（定位容器，裁掉滑出去的部分）
+   *         .swipe-del（底层删除按钮，红色，靠右）
+   *         .swipe-content（上层内容，可以左右拖）
+   *   小程序没有「按住拖动」的原生手势，用 touch 事件自己实现，
+   *   所以这三个类必须进白名单，否则通知行的位移没有依据。 */
+  'swipe', 'swipe-del', 'swipe-content',
   /* ---- 主力数字（lead / metric 系列）---- */
   'lead', 'lead-range', 'lead-sub', 'l-v', 'l-u', 'l-arrow',
   'metric', 'metrics', 'metric-tap', 'm-v', 'm-l',
@@ -1363,6 +1389,17 @@ function main() {
     ['.tiles', '> view', 'flex:1;min-width:0;'],
     /* 分享渠道 4 格 */
     ['.share-channels', '> view', 'flex:1;min-width:0;'],
+    /* ⚠️ 【Phase 2 新增】以下是 demo 里用 grid 实现、这一阶段才用上的容器。
+     *   不补 flex:1 的话，子项宽度还是内容宽度 —— N 个格子会挤在左边，
+     *   右边空一大块（这是第一阶段在 .feed-grid 上踩过的同一个坑）。 */
+    /* 押金档位：4~5 列 */
+    ['.dep-grid', '> view', 'flex:1;min-width:0;'],
+    /* 立 Flag 的两列布局 */
+    ['.wiz-2col', '> view', 'flex:1;min-width:0;'],
+    /* 补充照片网格 */
+    ['.ex-grid', '> view', 'flex:1;min-width:0;'],
+    /* 候选头像网格 */
+    ['.ava-pick-grid', '> view', 'flex:1;min-width:0;'],
   ];
   L.push('/* ---------------------------------------------------------------------------');
   L.push(' * Grid → Flex 配套规则（小程序不支持 CSS Grid，列宽要靠 flex:1 平分）');

@@ -67,14 +67,14 @@ for (const f of files) {
 
   /* ---- 1. 标签栈：检查闭合与交叉 ---- */
   const stack = [];
-  // 逐字符扫描，识别标签
-  const tagRe = /<\/?([a-zA-Z][\w-]*)([^>]*?)(\/?)>/g;
+  // 逐字符扫描，识别标签（属性值内允许出现 '>'，需引号感知）
+  const tagRe = /<(\/?)([a-zA-Z][\w-]*)((?:"[^"]*"|'[^']*'|[^>"'])*?)(\/?)>/g;
   let m;
   while ((m = tagRe.exec(src)) !== null) {
     const whole = m[0];
-    const name = m[1];
-    const attrs = m[2];
-    const selfClosed = m[3] === '/';
+    const name = m[2];
+    const attrs = m[3] || '';
+    const selfClosed = m[4] === '/';
     const line = src.slice(0, m.index).split('\n').length;
 
     // 注释里的内容跳过
