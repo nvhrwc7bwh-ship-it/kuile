@@ -22,71 +22,328 @@ const R = require('../domain/rules');
 
 const router = express.Router();
 
+/* ===========================================================================
+ * 见证席分组（demo: witnessFlagCard / witnessNodeTrack / witnessShotRow）
+ * ===========================================================================
+ * 【一个 Flag 一张卡】
+ *   卡头：谁的局 + 目标 + 押金 + 周期
+ *   进度：走到哪了
+ *   节点条：我判到第几步 / 现在该判哪一步
+ *   聚焦点：待判那一步 + 物证照片行 + 「去判定」按钮
+ *
+ * 【为什么全部在后端算】
+ *   demo 里这些是从 STATE 派生的，小程序这边没有全局 STATE，
+ *   如果让前端自己拼，就得把「节点 / 判定 / 打卡照」三张表都拉到前端 ——
+ *   既费流量又容易和 demo 算得不一样。
+ *   后端算一次，前端只显示，结构跟 demo 一一对应。
+ * =========================================================================== */
+
+/* ---------------------------------------------------------------------------
+ * 判定窗口（参数表 4.1 / 4.3 / 第 13 章）
+ * ---------------------------------------------------------------------------
+ * 【为什么节点有「截止时间」】
+ *   见证席的判定窗口是【节点日之后的 48 小时】——
+ *   过了这 48 小时还没表态，就算「未响应」（不算已判定，也不加分）。
+ *   见证席面板上要显示「还剩 6 小时」这种倒计时 ——
+ *   因为「还剩多久」是【行动压力】，必须一眼看到、不能藏进副标题。
+ * ------------------------------------------------------------------------- */
+const JUDGE_WINDOW_HOURS = 48;
+
+/**
+ * 节点的判定截止时间（ISO 字符串）
+ * @param {string} nodeDate 节点日（YYYY-MM-DD）
+ */
+function judgeDeadline(nodeDate) {
+  const d = new Date(nodeDate + 'T00:00:00Z');
+  d.setUTCHours(d.getUTCHours() + JUDGE_WINDOW_HOURS);
+  return d.toISOString();
+}
+
+/**
+ * 把截止时间算成人话
+ * @param {string} deadlineAt ISO 时间
+ * @param {boolean} done       我是不是已经判过了
+ * @returns {string}
+ */
+function judgeDeadlineText(deadlineAt, done) {
+  if (done) return '已判定';
+  const left = new Date(deadlineAt).getTime() - Date.now();
+  if (left <= 0) return '窗口已关闭';
+  const hours = Math.floor(left / 3600000);
+  if (hours >= 24) return '还剩 ' + Math.floor(hours / 24) + ' 天';
+  if (hours >= 1) return '还剩 ' + hours + ' 小时';
+  return '还剩 ' + Math.max(1, Math.floor(left / 60000)) + ' 分钟';
+}
+
+/**
+ * 组装一个局的见证席视图
+ * @param {string} flagId
+ * @param {string} viewerId  当前用户（要算「我判到哪一步」）
+ * @returns {Promise<object|null>}
+ */
+async function buildWitnessGroup(flagId, viewerId) {
+  const f = await db.queryOne(
+    `SELECT f.*, u.nickname AS owner_name, u.avatar_url AS owner_avatar
+       FROM flag f JOIN user u ON u.id = f.user_id
+      WHERE f.id = ?`,
+    [flagId]
+  );
+  if (!f) return null;
+
+  const period = R.PERIODS[f.period_days];
+  const names = R.nodeNames(f.period_days);
+
+  /* ---- 我在这个局的全部判定 ---- */
+  const myVerdicts = await db.query(
+    'SELECT node_index, decision, reason, decided_at FROM verdict WHERE flag_id = ? AND witness_id = ?',
+    [flagId, viewerId]
+  );
+  const myMap = {};
+  myVerdicts.forEach(v => { myMap[v.node_index] = v; });
+
+  /* ---- 这个局的全部判定（做节点条状态）---- */
+  const allVerdicts = await db.query(
+    `SELECT v.*, u.nickname, u.avatar_url
+       FROM verdict v JOIN user u ON u.id = v.witness_id
+      WHERE v.flag_id = ? ORDER BY v.node_index ASC`,
+    [flagId]
+  );
+
+  /* ---- 打卡照（物证）：待判那一步要看的照片 ---- */
+  const checkins = await db.query(
+    `SELECT day_index, weight, photo_url, status, is_makeup, random_word
+       FROM checkin WHERE flag_id = ? ORDER BY day_index ASC`,
+    [flagId]
+  );
+  const photoRows = await db.query(
+    `SELECT cp.checkin_id, cp.slot, cp.photo_url, cp.is_cover, c.day_index
+       FROM checkin_photo cp JOIN checkin c ON c.id = cp.checkin_id
+      WHERE c.flag_id = ? ORDER BY cp.slot ASC`,
+    [flagId]
+  );
+  const photosByDay = new Map();
+  photoRows.forEach(p => {
+    if (!photosByDay.has(p.day_index)) photosByDay.set(p.day_index, []);
+    photosByDay.get(p.day_index).push({ url: p.photo_url, isCover: !!p.is_cover });
+  });
+
+  const nodes = period.nodeDays.map((day, i) => {
+    const idx = i + 1;
+    const nv = allVerdicts.filter(v => v.node_index === idx);
+    const agg = R.aggregateVerdict(nv);
+    const ck = checkins.find(c => c.day_index === day);
+    const mine = myMap[idx];
+
+    /* 节点状态：done=已打卡通过 / now=打卡了但还没判 / future=还没到 */
+    let state = 'future';
+    if (ck) {
+      if (ck.status === 'ok') state = agg.total > 0 ? 'done' : 'now';
+      else if (ck.status === 'pending') state = 'now';
+      else state = 'fail';
+    }
+
+    /* 节点日 + 判定窗口（48h）*/
+    const nodeDate = addDays(f.start_date, day - 1);
+    const deadlineAt = judgeDeadline(nodeDate);
+
+    /* ⚠️【延迟公示】（参数表 4.3）
+     *   判定窗口内（48h）只看见【自己的】判定 + 见证门槛进度，
+     *   看不见别人判了什么 —— 否则大家会互相抄。
+     *   窗口关闭之后，才一次性公示全员判定。
+     *   所以这里先算「窗口是否已关闭」，前端据此决定要不要展示 votes。 */
+    const closed = new Date(deadlineAt).getTime() <= Date.now();
+
+    return {
+      index: idx,
+      day,
+      name: names[i],
+      date: nodeDate,
+      state,
+      deadlineAt,
+      deadlineText: judgeDeadlineText(deadlineAt, !!mine),
+      closed,
+      /* 我在这一步的判定（pass / cheat / doubt / null）*/
+      mine: mine ? mine.decision : null,
+      myReason: mine ? mine.reason : '',
+      myAt: mine ? mine.decided_at : '',
+      /* 全员的判定汇总 */
+      agg: {
+        pass: agg.pass,
+        cheat: agg.cheatVotes,
+        doubt: agg.doubt,
+        none: agg.none,
+        total: agg.total,
+        outcome: agg.outcome,
+      },
+      /* ⚠️ 窗口没关闭时只回传【我自己的】那一票（延迟公示）*/
+      votes: closed
+        ? nv.map(v => ({
+          witnessId: v.witness_id,
+          name: v.nickname,
+          avatar: v.avatar_url,
+          decision: v.decision,
+          reason: v.reason,
+          at: v.decided_at,
+        }))
+        : (mine ? [{
+          witnessId: mine.witness_id,
+          name: '',
+          avatar: '',
+          decision: mine.decision,
+          reason: mine.reason,
+          at: mine.decided_at,
+          mine: true,
+        }] : []),
+      /* 该节点的物证 */
+      weight: ck && ck.weight !== null ? Number(ck.weight) : null,
+      randomWord: ck ? ck.random_word || '' : '',
+      photoUrl: ck ? ck.photo_url || '' : '',
+    };
+  });
+
+  /* ---- 待判的那一步：唯一需要聚焦的地方 ----
+   * 规则：还没走到（future）的不算；走到但我没判的，才是「轮到你判」。 */
+  let pending = null;
+  for (const n of nodes) {
+    if (n.state === 'future') continue;
+    if (!n.mine) { pending = n; break; }
+  }
+
+  /* ---- 待判那一步的物证照片行（固定 4 格，不足补空位）----
+   * 【照片从哪来】
+   *   打卡主图（checkin.photo_url）+ 补充照片（checkin_photo）都算物证。
+   *   demo 的口径是「本次节点对应的打卡照，从新到旧取 4 张」。
+   *   见证席判的是「称重有没有被糊弄」，
+   *   所以要看的正是那几天的称重打卡照。 */
+  let shots = [];
+  if (pending) {
+    const day = pending.day;
+    /* 按天倒序收集照片（新的在前） */
+    const byDay = [];
+    for (let d = day; d >= 1; d--) {
+      const ck = checkins.find(c => c.day_index === d);
+      if (!ck) continue;
+      const list = [];
+      if (ck.photo_url) list.push(ck.photo_url);
+      (photosByDay.get(d) || []).forEach(p => {
+        if (p.url && list.indexOf(p.url) < 0) list.push(p.url);
+      });
+      if (list.length) byDay.push({ day: d, urls: list });
+    }
+    /* 摊平后取前 4 张 */
+    byDay.forEach(g => {
+      g.urls.forEach(u => {
+        if (shots.length >= 4) return;
+        shots.push({ day: g.day, src: u });
+      });
+    });
+  }
+  const shotSlots = [];
+  for (let i = shots.length; i < 4; i++) shotSlots.push({ index: i });
+
+  const doneCount = nodes.filter(n => n.mine).length;
+
+  /* 状态徽章文案（demo: statusPill）*/
+  const statusText = {
+    running: '进行中',
+    broken: '已断卡',
+    ending: '即将结算',
+    failed: '亏了',
+    success: '挣了',
+    prep: '筹备中',
+  }[f.status] || f.status;
+
+  return {
+    flagId,
+    owner: { id: f.user_id, name: f.owner_name, avatar: f.owner_avatar },
+    title: f.title,
+    days: f.period_days,
+    totalDays: f.period_days,
+    startDate: f.start_date,
+    endDate: f.end_date,
+    status: f.status,
+    statusText,
+    tier: f.tier,
+    tierName: R.tierNameOf(f.tier),
+    deposit: Number(f.deposit_amount),
+    startWeight: Number(f.start_weight),
+    targetWeight: Number(f.target_weight),
+    curWeight: f.cur_weight === null ? null : Number(f.cur_weight),
+    checkedDays: f.checked_days,
+    progress: f.period_days > 0
+      ? Math.round((f.checked_days || 0) / f.period_days * 100)
+      : 0,
+    nodes,
+    /* 我判到第几步 */
+    done: doneCount,
+    total: nodes.length,
+    /* 待判那一步（null = 这一局我判完了）*/
+    pending,
+    pendingId: pending ? pending.index : 0,
+    /* 待判那一步的物证照片行 */
+    shots,
+    shotSlots,
+    /* 生活照（如果有）*/
+    lifePhotos: Array.from(photosByDay.values())
+      .flat()
+      .slice(0, 12)
+      .map(p => ({ url: p.url })),
+  };
+}
+
 /* ---------------------------------------------------------------------------
  * 我的见证任务
+ * ---------------------------------------------------------------------------
+ * 【为什么改成「按局分组」的结构】
+ *   demo 的见证席面板是「一个 Flag 一张卡」：
+ *     卡头（谁的局 + 目标 + 押金 + 周期）
+ *     进度条（走到哪了）
+ *     节点条（我判到第几步 / 现在要判哪一步）
+ *     聚焦点（待判那一步 + 物证照片行 + 「去判定」按钮）
+ *   原来小程序这边给的是「扁平的节点数组」，前端自己拼 ——
+ *   结果拼出来的结构和 demo 对不上，而且「待判那一步」没有物证照片。
+ *   所以后端直接把面板需要的数据一次算好，前端只负责显示。
  * ------------------------------------------------------------------------ */
 
 router.get('/tasks', requireAuth, async (req, res, next) => {
   try {
     const rows = await db.query(
-      `SELECT v.*, f.title AS flag_title, f.target_weight, f.start_weight,
-              f.start_date, f.period_days,
+      `SELECT fw.flag_id, f.title AS flag_title, f.target_weight, f.start_weight,
+              f.start_date, f.period_days, f.deposit_amount, f.tier, f.status AS flag_status,
+              f.checked_days, f.user_id,
               u.nickname AS owner_name, u.avatar_url AS owner_avatar
          FROM flag_witness fw
          JOIN flag f ON f.id = fw.flag_id
          JOIN user u ON u.id = f.user_id
-         LEFT JOIN verdict v
-           ON v.flag_id = fw.flag_id AND v.witness_id = fw.user_id
         WHERE fw.user_id = ? AND fw.status = 'accepted'
         ORDER BY f.end_date ASC`,
       [req.userId]
     );
 
-    const tasks = [];
+    const groups = [];
     for (const r of rows) {
-      const f = {
-        id: r.flag_id,
-        title: r.flag_title,
-        owner: { name: r.owner_name, avatar: r.owner_avatar },
-        days: r.period_days,
-        targetWeight: Number(r.target_weight),
-        startWeight: Number(r.start_weight),
-        endDate: r.end_date,
-      };
-      const nodeDays = R.PERIODS[r.period_days].nodeDays;
-      const verdicts = await db.query(
-        'SELECT node_index, decision FROM verdict WHERE flag_id = ? AND witness_id = ?',
-        [r.flag_id, req.userId]
-      );
-      const doneMap = {};
-      verdicts.forEach(v => { doneMap[v.node_index] = v.decision; });
-
-      const nodes = nodeDays.map((day, i) => ({
-        index: i + 1,
-        day,
-        name: R.nodeNames(r.period_days)[i],
-        /* 节点日期 = 生效日 + (第几天 - 1) */
-        date: addDays(r.start_date, day - 1),
-        decision: doneMap[i + 1] === undefined ? null : doneMap[i + 1],
-      }));
-
-      tasks.push({
-        flag: f,
-        nodes,
-        pending: nodes.filter(n => n.decision === null).length,
-        done: nodes.filter(n => n.decision !== null).length,
-        total: nodes.length,
-      });
+      const g = await buildWitnessGroup(r.flag_id, req.userId);
+      if (g) groups.push(g);
     }
 
-    res.json(ok({ list: tasks }));
+    /* 待判的排前面 —— 聚焦点在「现在要判的那一步」 */
+    groups.sort((a, b) => (b.pending ? 1 : 0) - (a.pending ? 1 : 0));
+
+    res.json(ok({
+      list: groups,
+      summary: {
+        flags: groups.length,
+        pending: groups.filter(g => g.pending).length,
+        done: groups.reduce((n, g) => n + g.done, 0),
+      },
+    }));
   } catch (e) {
     next(e);
   }
 });
 
 /* ---------------------------------------------------------------------------
- * 见证席面板
+ * 见证席面板（某个局）
  * ------------------------------------------------------------------------ */
 
 router.get('/panel/:flagId', requireAuth, async (req, res, next) => {
@@ -99,53 +356,24 @@ router.get('/panel/:flagId', requireAuth, async (req, res, next) => {
       `SELECT * FROM flag_witness WHERE flag_id = ? AND user_id = ?`,
       [flagId, req.userId]
     );
-    const isWitness = mine && mine.status === 'accepted';
+    const isWitness = !!(mine && mine.status === 'accepted');
 
-    const verdicts = await db.query(
-      `SELECT v.*, u.nickname, u.avatar_url
-         FROM verdict v JOIN user u ON u.id = v.witness_id
-        WHERE v.flag_id = ? ORDER BY v.node_index ASC`,
-      [flagId]
+    const g = await buildWitnessGroup(flagId, req.userId);
+    if (!g) throw new BizError(ERR.NOT_FOUND, 'Flag 不存在');
+
+    const accepted = Number(
+      (await db.queryOne(
+        `SELECT COUNT(*) AS c FROM flag_witness WHERE flag_id = ? AND status = 'accepted'`,
+        [flagId]
+      )).c
     );
 
-    const period = R.PERIODS[f.period_days];
-    const nodes = period.nodeDays.map((day, i) => {
-      const nv = verdicts.filter(v => v.node_index === i + 1);
-      const agg = R.aggregateVerdict(nv);
-      return {
-        index: i + 1,
-        day,
-        name: R.nodeNames(f.period_days)[i],
-        /* 节点日期 = 生效日 + (第几天 - 1)，
-         * ⚠️ 原来直接写 f.start_date，导致所有节点的日期都显示成同一天。 */
-        date: addDays(f.start_date, day - 1),
-        agg,
-        votes: nv.map(v => ({
-          witnessId: v.witness_id,
-          name: v.nickname,
-          avatar: v.avatar_url,
-          decision: v.decision,
-          reason: v.reason,
-          at: v.decided_at,
-        })),
-      };
-    });
-
-    res.json(ok({
-      flagId,
+    res.json(ok(Object.assign({}, g, {
       isWitness,
       myStatus: mine ? mine.status : 'none',
-      days: f.period_days,
-      nodes,
-      judgeCount: period.judgeCount,
-      quorum: R.witnessQuorum(
-        (await db.queryOne(
-          `SELECT COUNT(*) AS c FROM flag_witness WHERE flag_id = ? AND status = 'accepted'`,
-          [flagId]
-        )).c,
-        period.judgeCount
-      ),
-    }));
+      judgeCount: R.PERIODS[f.period_days].judgeCount,
+      quorum: R.witnessQuorum(accepted, R.PERIODS[f.period_days].judgeCount),
+    })));
   } catch (e) {
     next(e);
   }
@@ -286,8 +514,19 @@ router.post('/verdict', requireAuth, async (req, res, next) => {
 
 router.get('/pool', requireAuth, async (req, res, next) => {
   try {
+    /* ⚠️ 排序维度（demo: POOL_SORTS）
+     *   用户口径：「按关联度 · 信用分 · 成立率排序，点击以后，能对候选人进行排序，
+     *     之前只是文字，点不了。」
+     *   —— 所以这里接受一个 sort 参数，前端用分段控件切换。
+     *   小程序这边没有「共同好友」数据（数据库里没有好友表），
+     *   所以默认维度退化成【信用分 → 成立率】，其余两个维度照常。 */
+    const sort = ['credit', 'rate', 'relation'].indexOf(req.query.sort) >= 0
+      ? req.query.sort
+      : 'relation';
+
     const rows = await db.query(
-      `SELECT p.*, u.nickname, u.avatar_url, u.credit_score, s.interaction_count, s.witness_rate
+      `SELECT p.*, u.nickname, u.avatar_url, u.credit_score,
+              s.interaction_count, s.witness_rate, s.witness_done
          FROM witness_pool p
          JOIN user u ON u.id = p.user_id
          LEFT JOIN user_stat s ON s.user_id = p.user_id
@@ -295,17 +534,40 @@ router.get('/pool', requireAuth, async (req, res, next) => {
         ORDER BY u.credit_score DESC, p.created_at ASC
         LIMIT 100`
     );
+
+    const list = rows.map(p => ({
+      userId: p.user_id,
+      name: p.nickname,
+      avatar: p.avatar_url,
+      creditScore: Number(p.credit_score),
+      creditTier: R.creditTierOf(p.credit_score),
+      interactionCount: Number(p.interaction_count) || 0,
+      witnessRate: Number(p.witness_rate),
+      witnessDone: Number(p.witness_done) || 0,
+      invited: false,
+    }));
+
+    /* 排序（三个维度）—— relation 维度在数据库没有好友关系，
+     * 用「互动次数」当作关联度的近似（互动多 = 跟平台关系更近）。 */
+    if (sort === 'rate') {
+      list.sort((a, b) => (b.witnessRate - a.witnessRate) || (b.creditScore - a.creditScore));
+    } else if (sort === 'credit') {
+      list.sort((a, b) => (b.creditScore - a.creditScore) || (b.witnessRate - a.witnessRate));
+    } else {
+      list.sort((a, b) =>
+        (b.interactionCount - a.interactionCount) ||
+        (b.creditScore - a.creditScore) ||
+        (b.witnessRate - a.witnessRate));
+    }
+
     res.json(ok({
-      list: rows.map(p => ({
-        userId: p.user_id,
-        name: p.nickname,
-        avatar: p.avatar_url,
-        creditScore: p.credit_score,
-        creditTier: R.creditTierOf(p.credit_score),
-        interactionCount: Number(p.interaction_count) || 0,
-        witnessRate: Number(p.witness_rate),
-        invited: false,
-      })),
+      list,
+      sort,
+      sorts: [
+        { key: 'relation', label: '关联度', desc: '互动次数多的优先' },
+        { key: 'credit', label: '信用分', desc: '信用分从高到低' },
+        { key: 'rate', label: '成立率', desc: '见证席成立率从高到低' },
+      ],
     }));
   } catch (e) {
     next(e);

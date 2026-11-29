@@ -4,9 +4,14 @@
  * 【这个页面回答什么】
  *   「我要见证的这一局，现在该我判什么」
  *
- * 【两种进入方式】
- *   · 带 flagId → 只看这一个局
- *   · 不带 flagId → 看我所有待判定的任务
+ * 【三种进入方式】
+ *   · 不带参数        → 见证席面板（我所有的见证任务）
+ *   · 带 flagId       → 某个局的见证席面板（从目标详情页跳过来）
+ *   · 带 tab=pool     → 见证席候选池（给别人挑见证席）
+ *
+ * 【卡片结构（demo: witnessFlagCard）】
+ *   卡头 → 进度条 → 节点条 → 聚焦点（待判那一步）
+ *   一个 Flag 一张卡，节点条标出「我判到第几步」。
  *
  * 【判定只有三个选项】
  *   通过 —— 打卡照和体重读数看着没问题
@@ -21,96 +26,240 @@ const api = require('../../utils/api');
 Page({
   data: {
     flagId: '',
-    panel: null,        /* 带 flagId 时的面板数据 */
-    tasks: [],          /* 我的全部任务 */
-    mode: 'panel',      /* panel / tasks */
-    showJudge: false,
-    judgeNode: null,
-    judgeDecision: '',
-    judgeReason: '',
+    mode: 'panel',        /* panel / single / pool */
+    loading: true,
+
+    /* ---- 见证席面板 ---- */
+    groups: [],           /* 一个 Flag 一张卡 */
+    summary: { flags: 0, pending: 0, done: 0 },
+
+    /* ---- 候选池 ---- */
+    poolList: [],
+    poolSort: 'relation',
+    poolSorts: [],
+    poolSortDesc: '',
+
+    /* ---- 判定弹层 ---- */
+    showPick: false,
+    pickFlagId: '',
+    pickNode: 0,
+    pickNodeName: '',
+    pickDecision: '',
+    pickReason: '',
     submitting: false,
+
+    /* ---- 申请成为见证席 ---- */
+    showApply: false,
+    applyText: '',
   },
 
   onLoad(options) {
-    if (options.flagId) {
-      this.setData({ flagId: options.flagId, mode: 'panel' });
-      this.loadPanel();
-    } else {
-      this.setData({ mode: 'tasks' });
-      this.loadTasks();
+    const flagId = options.flagId || '';
+    const tab = options.tab || '';
+
+    if (tab === 'pool') {
+      this.setData({ mode: 'pool', flagId: flagId });
+      this.loadPool();
+      return;
     }
+
+    this.setData({
+      flagId: flagId,
+      mode: flagId ? 'single' : 'panel',
+    });
   },
 
   onShow() {
-    if (this.data.mode === 'panel' && this.data.flagId) this.loadPanel();
-    else this.loadTasks();
+    if (this.data.mode === 'pool') {
+      this.loadPool();
+      return;
+    }
+    this.loadTasks();
   },
 
-  loadPanel() {
+  onPullDownRefresh() {
     const that = this;
-    api.get('/api/witness/panel/' + this.data.flagId).then(function (res) {
-      if (res && res.code === 0) {
-        that.setData({ panel: res.data });
-      }
-    });
+    if (this.data.mode === 'pool') {
+      this.loadPool().then(function () { wx.stopPullDownRefresh(); });
+      return;
+    }
+    this.loadTasks().then(function () { wx.stopPullDownRefresh(); });
   },
 
+  /* =======================================================================
+   * 一、见证席面板
+   * ==================================================================== */
   loadTasks() {
     const that = this;
-    api.get('/api/witness/tasks').then(function (res) {
-      if (res && res.code === 0) {
-        that.setData({ tasks: res.data.list || [] });
+    const url = this.data.flagId
+      ? '/api/witness/panel/' + this.data.flagId
+      : '/api/witness/tasks';
+
+    return api.get(url).then(function (res) {
+      if (!res || res.code !== 0) {
+        that.setData({ loading: false });
+        return;
       }
+      const d = res.data || {};
+
+      /* 带 flagId 时后端返回的是【单个局】，
+       * 不带时返回的是【列表 + 摘要】—— 两种结构要归一。 */
+      const groups = this.data.flagId ? [d] : (d.list || []);
+
+      that.setData({
+        loading: false,
+        groups: groups.map(function (g) { return that.decorate(g); }),
+        summary: d.summary || {
+          flags: groups.length,
+          pending: groups.filter(function (g) { return !!g.pending; }).length,
+          done: groups.reduce(function (n, g) { return n + (g.done || 0); }, 0),
+        },
+      });
+    }.bind(this)).catch(function () {
+      that.setData({ loading: false });
     });
   },
 
-  /* ---------------- 判定 ---------------- */
+  /**
+   * 补上前端要用的派生字段
+   * ① 节点条上的标记：✓ / ? / ! / 序号
+   * ② 节点状态类名：wf-step-now（轮到你判）/ wf-step-done（我判过）/ wf-step-future
+   *
+   * ⚠️【为什么状态类名在 JS 里算，不在 WXML 里写三元】
+   *   WXML 里写 `{{cond ? 'wf-step-now' : (cond2 ? 'wf-step-done' : 'wf-step-future')}}`
+   *   是【嵌套三元】—— 预览工具解析不了，真机上虽然能跑但极难读。
+   *   更重要的是：这里有【三态】，在 JS 里一次算清楚，
+   *   WXML 只负责「贴上去」，跟第一阶段的教训一致（页面只显示，不做判断）。
+   */
+  decorate(g) {
+    const pendingId = g.pendingId || 0;
+    const nodes = (g.nodes || []).map(function (n) {
+      let mark = '';
+      if (n.mine === 'pass') mark = '✓';
+      else if (n.mine === 'doubt') mark = '?';
+      else if (n.mine === 'cheat') mark = '!';
+      else if (n.state === 'fail') mark = '×';
 
-  openJudge(e) {
+      /* 状态类名 */
+      let uiState = 'wf-step-future';
+      if (n.index === pendingId) uiState = 'wf-step-now';
+      else if (n.mine) uiState = 'wf-step-done';
+
+      return Object.assign({}, n, { mark: mark, uiState: uiState });
+    });
+
+    return Object.assign({}, g, {
+      nodes: nodes,
+      shots: g.shots || [],
+      shotSlots: g.shotSlots || [],
+    });
+  },
+
+  /* =======================================================================
+   * 二、候选池
+   * ==================================================================== */
+  loadPool() {
+    const that = this;
+    return api.get('/api/witness/pool?sort=' + this.data.poolSort).then(function (res) {
+      if (!res || res.code !== 0) {
+        that.setData({ loading: false });
+        return;
+      }
+      const d = res.data || {};
+      const list = (d.list || []).map(function (p) {
+        return Object.assign({}, p, {
+          witnessRatePct: Math.round((Number(p.witnessRate) || 0) * 100),
+        });
+      });
+      const sorts = d.sorts || [];
+      const cur = sorts.filter(function (s) { return s.key === (d.sort || that.data.poolSort); })[0];
+
+      that.setData({
+        loading: false,
+        poolList: list,
+        poolSorts: sorts,
+        poolSort: d.sort || that.data.poolSort,
+        poolSortDesc: cur ? cur.desc : '',
+      });
+    }).catch(function () {
+      that.setData({ loading: false });
+    });
+  },
+
+  setPoolSort(e) {
+    const key = e.currentTarget.dataset.key;
+    if (!key || key === this.data.poolSort) return;
+    this.setData({ poolSort: key });
+    this.loadPool();
+  },
+
+  /* =======================================================================
+   * 三、判定
+   * ==================================================================== */
+  openPick(e) {
+    const flagId = e.currentTarget.dataset.flag;
     const nodeIndex = Number(e.currentTarget.dataset.node);
-    const node = (this.data.panel ? this.data.panel.nodes : []).filter(function (n) {
-      return n.index === nodeIndex;
-    })[0];
-    if (!node) return;
+
+    /* 找到这一步的名字（弹层标题要显示「第 N 天「节点名」」）*/
+    let nodeName = '';
+    for (let i = 0; i < this.data.groups.length; i++) {
+      const g = this.data.groups[i];
+      if (g.flagId !== flagId) continue;
+      const n = (g.nodes || []).filter(function (x) { return x.index === nodeIndex; })[0];
+      if (n) nodeName = n.name;
+      break;
+    }
+
     this.setData({
-      showJudge: true,
-      judgeNode: node,
-      judgeDecision: '',
-      judgeReason: '',
+      showPick: true,
+      pickFlagId: flagId,
+      pickNode: nodeIndex,
+      pickNodeName: nodeName,
+      pickDecision: '',
+      pickReason: '',
     });
   },
 
-  closeJudge() {
-    this.setData({ showJudge: false, judgeNode: null, judgeDecision: '', judgeReason: '' });
+  closePick() {
+    this.setData({
+      showPick: false,
+      pickFlagId: '',
+      pickNode: 0,
+      pickNodeName: '',
+      pickDecision: '',
+      pickReason: '',
+    });
   },
 
   selectDecision(e) {
-    this.setData({ judgeDecision: e.currentTarget.dataset.key });
+    this.setData({ pickDecision: e.currentTarget.dataset.key });
   },
 
   onReasonInput(e) {
-    this.setData({ judgeReason: e.detail.value });
+    this.setData({ pickReason: e.detail.value });
   },
 
-  submitJudge() {
-    const { judgeDecision, judgeReason, judgeNode, flagId } = this.data;
-    if (!judgeDecision) {
+  submitPick() {
+    const { pickDecision, pickReason, pickFlagId, pickNode, submitting } = this.data;
+    if (!pickDecision) {
       wx.showToast({ title: '请选择一个判定', icon: 'none' });
       return;
     }
+    if (submitting) return;
+
     const that = this;
     this.setData({ submitting: true });
 
     api.post('/api/witness/verdict', {
-      flagId: flagId,
-      nodeIndex: judgeNode.index,
-      decision: judgeDecision,
-      reason: judgeReason,
+      flagId: pickFlagId,
+      nodeIndex: pickNode,
+      decision: pickDecision,
+      reason: pickReason,
     }).then(function (res) {
       if (res && res.code === 0) {
         wx.showToast({ title: '判定已提交', icon: 'success' });
-        that.closeJudge();
-        that.loadPanel();
+        that.closePick();
+        that.loadTasks();
       }
       that.setData({ submitting: false });
     }).catch(function () {
@@ -118,10 +267,65 @@ Page({
     });
   },
 
-  /* ---------------- 任务列表 ---------------- */
+  /* =======================================================================
+   * 四、申请成为见证席
+   * ==================================================================== */
+  showApply() {
+    this.setData({
+      showApply: true,
+      applyText:
+        '累计完成 10 次互动（点赞或留言）即可申请成为见证席。\n\n' +
+        '成为见证席后，别人 Flag 的起始 / 中期 / 结束称重会推给你判定。\n' +
+        '判定通过 +2 分，判定作弊坐实 +3 分，存疑 0 分。\n' +
+        '判定不可反悔，会公开并影响信用分。',
+    });
+  },
 
-  goTaskFlag(e) {
-    wx.navigateTo({ url: '/pages/flag/index?id=' + e.currentTarget.dataset.id });
+  closeApply() {
+    this.setData({ showApply: false });
+  },
+
+  applyWitness() {
+    const that = this;
+    api.post('/api/witness/pool/apply').then(function (res) {
+      if (res && res.code === 0) {
+        wx.showToast({ title: '已进入候选池', icon: 'success' });
+        that.setData({ showApply: false });
+      }
+    }).catch(function () {});
+  },
+
+  /* =======================================================================
+   * 五、其它
+   * ==================================================================== */
+  inviteFromPool(e) {
+    const userId = e.currentTarget.dataset.uid;
+    if (!this.data.flagId) {
+      wx.showToast({ title: '请从筹备期的目标里邀请', icon: 'none' });
+      return;
+    }
+    const that = this;
+    api.post('/api/witness/pool/invite', {
+      flagId: this.data.flagId,
+      userId: userId,
+    }).then(function (res) {
+      if (res && res.code === 0) {
+        wx.showToast({ title: '邀请已发出', icon: 'success' });
+        that.loadPool();
+      }
+    }).catch(function () {});
+  },
+
+  goProfile(e) {
+    const uid = e.currentTarget.dataset.uid;
+    if (!uid) return;
+    wx.navigateTo({ url: '/pages/profile/index?id=' + uid });
+  },
+
+  previewPhoto(e) {
+    const src = e.currentTarget.dataset.src;
+    if (!src) return;
+    wx.previewImage({ urls: [src], current: src });
   },
 
   /** 返回上一页 */

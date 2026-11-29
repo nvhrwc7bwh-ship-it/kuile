@@ -35,7 +35,81 @@ const path = require('path');
 const MP_DIR = path.resolve(__dirname, '..');
 const REPO_DIR = path.resolve(__dirname, '../../..');
 const DEMO_CSS = path.join(REPO_DIR, 'demo/css/app.css');
+const DEMO_JS_DIR = path.join(REPO_DIR, 'demo/js');
 const OUT_FILE = path.join(MP_DIR, 'styles/tokens.wxss');
+
+/* ============================================================================
+ * 一之二、块级 / 行级 语义对齐（第二阶段新增）
+ * ---------------------------------------------------------------------------
+ * 【问题】
+ *   demo 的 HTML 里，「标题」和「副标题」是两个 <div>：
+ *     <div class="row-main">
+ *       <div class="row-title">苏晓</div>
+ *       <div class="row-sub">信用 92 · 成立率 96%</div>
+ *     </div>
+ *   两个 div 是【块级】—— 各占一行，上下排列。
+ *
+ *   小程序里我们写的是 <text>：
+ *     <view class="row-main">
+ *       <text class="row-title">苏晓</text>
+ *       <text class="row-sub">信用 92 · 成立率 96%</text>
+ *     </view>
+ *   <text> 是【行内】的 —— 于是两行文字挤在同一行上，
+ *   看起来像「文字重叠」。
+ *
+ *   而且这类问题【不报错】、【不影响功能】，只是「看着不对」——
+ *   是最难自己发现的一类 bug。
+ *
+ * 【解法】
+ *   扫描 demo 的 JS 源码，看每个类名是用在 <div> 上还是 <span> 上：
+ *     · 用在 <div> 上  → 块级 → 小程序里必须 display:block
+ *     · 用在 <span> 上 → 行内 → 保持不动
+ *     · 两边都用       → 按行内处理（块级更安全，行级更贴合原意）
+ *   然后给「demo 里是 div、且 CSS 里没显式写 display」的类补一条 display:block。
+ *
+ *   为什么不用 WXML 里改标签？
+ *   因为 <text> 和 <view> 的语义差别不只是排版：
+ *   <text> 可以嵌在 <text> 里、可以在里面放 <image>（配合 inline）…
+ *   改标签会牵连一堆别的地方。
+ *   而在样式层补 display:block，只影响「这一个类是不是块级」，
+ *   跟 demo 的语义完全一致 —— 这才是「demo CSS 是唯一真相来源」的正确做法。
+ *
+ * ⚠️ 为什么 Flex 子项不受影响？
+ *   Flex 容器的子项会被【blockify】（不管自己写的 display 是什么，
+ *   计算值都会变成 block）。所以父级是 flex 的那些类
+ *   （比如 .section-head 里的 .section-title）补不补 display:block 都一样，
+ *   补了也不会出事。
+ * ========================================================================== */
+function scanDemoTagUsage() {
+  const blockClasses = new Set();
+  const inlineClasses = new Set();
+
+  let files = [];
+  try {
+    files = fs.readdirSync(DEMO_JS_DIR).filter(f => f.endsWith('.js'));
+  } catch (e) {
+    console.log('⚠️  找不到 demo/js 目录 —— 跳过「块级语义对齐」');
+    return { blockClasses, inlineClasses };
+  }
+
+  files.forEach(function (f) {
+    const src = fs.readFileSync(path.join(DEMO_JS_DIR, f), 'utf8');
+    /* 只抓【静态 class】—— 含 {{ }} 的是动态拼接，跳过 */
+    const re = /<(div|span|p|b|strong|em|i)\s+class="([^"]*)"/g;
+    let m;
+    while ((m = re.exec(src)) !== null) {
+      const tag = m[1];
+      const isBlock = (tag === 'div' || tag === 'p');
+      m[2].split(/\s+/).forEach(function (c) {
+        if (!c || c.indexOf('{') >= 0) return;
+        if (isBlock) blockClasses.add(c);
+        else inlineClasses.add(c);
+      });
+    }
+  });
+
+  return { blockClasses, inlineClasses };
+}
 
 /* ============================================================================
  * 一、组件家族白名单
@@ -130,6 +204,8 @@ const FAMILIES = [
   'wf-step-name', 'wf-step-day', 'wf-step-flag',
   'wf-act', 'wf-act-head', 'wf-act-t', 'wf-act-s', 'wf-act-timer',
   'wf-shots', 'wf-summary', 'wf-sum', 'wf-sum-v', 'wf-sum-l',
+  /* ---- 判定三选一（verdict-*）---- */
+  'verdict-list', 'verdict-opt', 'verdict-ico', 'verdict-t', 'verdict-d',
   /* ---- 目标详情（fd / st / tl / act / mr / brk / today 系列）---- */
   'fd-title', 'fd-mine-id', 'fd-cancel', 'fd-cancel-hint', 'fd-sup', 'fd-sup-n',
   'st-banner', 'st-ico', 'st-main', 'st-t', 'st-d', 'st-r',
@@ -1019,6 +1095,51 @@ function main() {
 
   console.log('【5】转换后规则：' + finalOut.length + ' 条（别名展开 ' + aliasCount + ' 处）');
 
+  /* ========================================================================
+   * 五之二、块级语义对齐（第二阶段新增）
+   * ---------------------------------------------------------------------
+   * 见文件头「一之二」的详细说明 —— 一句话：
+   *   demo 里 <div>（块级）→ 小程序 <text>（行内）→ 需要补 display:block。
+   * ======================================================================== */
+  const tagUsage = scanDemoTagUsage();
+  /* 只处理「demo 里只当块级用」的类 —— 两边都用的按行内处理（更贴合原意） */
+  const blockOnly = [...tagUsage.blockClasses].filter(function (c) {
+    return !tagUsage.inlineClasses.has(c);
+  });
+
+  /* 已经【显式】写了 display 的类，不用补（demo 说了就算） */
+  const hasExplicitDisplay = new Set();
+  finalOut.forEach(function (r) {
+    if (r.sel.indexOf(',') >= 0) return;
+    const m = r.sel.match(/^\.([\w-]+)$/);
+    if (!m) return;
+    if (r.decls.some(function (d) { return /^display\s*:/.test(d); })) {
+      hasExplicitDisplay.add(m[1]);
+    }
+  });
+
+  const blockRules = [];
+  blockOnly.forEach(function (c) {
+    if (hasExplicitDisplay.has(c)) return;
+    /* 只补「真的会被用到的」类 —— 也就是【已经进了 finalOut】的。
+     * ⚠️ 判断条件是「这个类名在【任何一条选择器】里出现过」，
+     *    而不是「有一条选择器【正好等于】.类名」。
+     *    因为 demo 的很多样式是后代选择器：
+     *      .opt-card .o-t { ... }
+     *    类名 o-t 出现在这条规则里，但它【没有】独立的一条 .o-t 规则。
+     *    如果只认「正好等于」，o-t 就补不上 display:block，
+     *    「30 天」和下面那行说明文字又会挤在一行上。 */
+    const exists = finalOut.some(function (r) {
+      return r.sel.split(',').some(function (s) {
+        return classesOf(s).indexOf(c) >= 0;
+      });
+    });
+    if (!exists) return;
+    blockRules.push({ sel: '.' + c, decls: ['display:block'] });
+  });
+
+  console.log('【5.2】块级语义对齐：补 display:block ' + blockRules.length + ' 个类');
+
   // --- keyframes ---
   /* ⚠️ 结构要点（踩过的坑）：
    *   demo 的写法是
@@ -1117,6 +1238,28 @@ function main() {
     L.push(r.sel + ' {');
     r.decls.forEach(d => L.push('  ' + d + ';'));
     L.push('}');
+    L.push('');
+  }
+
+  /* ========================================================================
+   * 块级语义对齐（display:block）
+   * ---------------------------------------------------------------------
+   * ⚠️ 必须放在【所有规则之后】——
+   *    这样同优先级下它赢，前面那条规则里如果没写 display，就由它兜底。
+   * ======================================================================== */
+  if (blockRules.length) {
+    L.push('/* ---------------------------------------------------------------------------');
+    L.push(' * 块级语义对齐（自动生成，请勿手改）');
+    L.push(' * ---------------------------------------------------------------------------');
+    L.push(' * demo 里这些类是 <div>（块级，各占一行）；');
+    L.push(' * 小程序里对应的是 <text>（行内），不补 display:block 的话，');
+    L.push(' * 「标题」和「副标题」会挤在同一行上，看起来像文字重叠。');
+    L.push(' * --------------------------------------------------------------------------- */');
+    blockRules.forEach(function (r) {
+      L.push(r.sel + ' {');
+      r.decls.forEach(function (d) { L.push('  ' + d + ';'); });
+      L.push('}');
+    });
     L.push('');
   }
 

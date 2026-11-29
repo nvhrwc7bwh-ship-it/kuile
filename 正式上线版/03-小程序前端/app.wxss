@@ -6082,6 +6082,530 @@ image.avatar {
 }
 
 /* ---------------------------------------------------------------------------
+ * 块级语义对齐（自动生成，请勿手改）
+ * ---------------------------------------------------------------------------
+ * demo 里这些类是 <div>（块级，各占一行）；
+ * 小程序里对应的是 <text>（行内），不补 display:block 的话，
+ * 「标题」和「副标题」会挤在同一行上，看起来像文字重叠。
+ * --------------------------------------------------------------------------- */
+.list {
+  display:block;
+}
+.row-main {
+  display:block;
+}
+.row-title {
+  display:block;
+}
+.row-sub {
+  display:block;
+}
+.field-hint {
+  display:block;
+}
+.mt {
+  display:block;
+}
+.rc-poster {
+  display:block;
+}
+.c2 {
+  display:block;
+}
+.note {
+  display:block;
+}
+.sky {
+  display:block;
+}
+.ev-note {
+  display:block;
+}
+.dialog-title {
+  display:block;
+}
+.dialog-body {
+  display:block;
+}
+.dlg-actions-even {
+  display:block;
+}
+.verdict-t {
+  display:block;
+}
+.verdict-d {
+  display:block;
+}
+.msg-sheet-top {
+  display:block;
+}
+.tr-cell {
+  display:block;
+}
+.good {
+  display:block;
+}
+.big {
+  display:block;
+}
+.warn {
+  display:block;
+}
+.danger {
+  display:block;
+}
+.nav-title {
+  display:block;
+}
+.dep-v {
+  display:block;
+}
+.dep-s {
+  display:block;
+}
+.tile {
+  display:block;
+}
+.t-v {
+  display:block;
+}
+.t-l {
+  display:block;
+}
+.ring {
+  display:block;
+}
+.ring-t {
+  display:block;
+}
+.ring-v {
+  display:block;
+}
+.ring-l {
+  display:block;
+}
+.fold {
+  display:block;
+}
+.fold-inner {
+  display:block;
+}
+.metric {
+  display:block;
+}
+.m-v {
+  display:block;
+}
+.m-l {
+  display:block;
+}
+.field {
+  display:block;
+}
+.screen-scroll {
+  display:block;
+}
+.nav {
+  display:block;
+}
+.empty-hero {
+  display:block;
+}
+.empty-t {
+  display:block;
+}
+.empty-s {
+  display:block;
+}
+.empty-hint {
+  display:block;
+}
+.section {
+  display:block;
+}
+.section-title {
+  display:block;
+}
+.sparse {
+  display:block;
+}
+.feed-name {
+  display:block;
+}
+.feed-meta {
+  display:block;
+}
+.fw-cur {
+  display:block;
+}
+.fw-side {
+  display:block;
+}
+.fw-l {
+  display:block;
+}
+.fw-d {
+  display:block;
+}
+.fw-prog {
+  display:block;
+}
+.bar {
+  display:block;
+}
+.fw-prog-l {
+  display:block;
+}
+.btn {
+  display:block;
+}
+.block {
+  display:block;
+}
+.disabled {
+  display:block;
+}
+.section-sub {
+  display:block;
+}
+.hero {
+  display:block;
+}
+.h-top {
+  display:block;
+}
+.h-title {
+  display:block;
+}
+.h-dep {
+  display:block;
+}
+.card {
+  display:block;
+}
+.prep-act-h {
+  display:block;
+}
+.hn {
+  display:block;
+}
+.hn-v {
+  display:block;
+}
+.hn-l {
+  display:block;
+}
+.feed-cover {
+  display:block;
+}
+.fcf-l {
+  display:block;
+}
+.fcf-s {
+  display:block;
+}
+.feed-body {
+  display:block;
+}
+.feed-title {
+  display:block;
+}
+.clamp2 {
+  display:block;
+}
+.feed-prog {
+  display:block;
+}
+.sq-seg {
+  display:block;
+}
+.filter-panel {
+  display:block;
+}
+.fp-sec {
+  display:block;
+}
+.fp-t {
+  display:block;
+}
+.chip {
+  display:block;
+}
+.fp-sub {
+  display:block;
+}
+.fp-foot {
+  display:block;
+}
+.wiz-bar {
+  display:block;
+}
+.sticky-cta {
+  display:block;
+}
+.wiz-cta {
+  display:block;
+}
+.wiz-lead-1line {
+  display:block;
+}
+.opt-card {
+  display:block;
+}
+.o-t {
+  display:block;
+}
+.o-s {
+  display:block;
+}
+.vault {
+  display:block;
+}
+.vault-center {
+  display:block;
+}
+.zero-vault {
+  display:block;
+}
+.v-amount {
+  display:block;
+}
+.loss {
+  display:block;
+}
+.v-sub {
+  display:block;
+}
+.center {
+  display:block;
+}
+.prep-timer {
+  display:block;
+}
+.pt-label {
+  display:block;
+}
+.pt-clock {
+  display:block;
+}
+.pt-note {
+  display:block;
+}
+.ci-shot {
+  display:block;
+}
+.ex-cell {
+  display:block;
+}
+.flat {
+  display:block;
+}
+.ci-hero {
+  display:block;
+}
+.ci-hero-tag {
+  display:block;
+}
+.ci-hero-word {
+  display:block;
+}
+.ci-guide-t {
+  display:block;
+}
+.ci-guide-s {
+  display:block;
+}
+.cal-h {
+  display:block;
+}
+.eg-cell {
+  display:block;
+}
+.ps-cell {
+  display:block;
+}
+.st-ico {
+  display:block;
+}
+.st-main {
+  display:block;
+}
+.st-t {
+  display:block;
+}
+.st-d {
+  display:block;
+}
+.st-r {
+  display:block;
+}
+.now {
+  display:block;
+}
+.tr-empty {
+  display:block;
+}
+.prep-back {
+  display:block;
+}
+.prep-back-d {
+  display:block;
+}
+.fd-title {
+  display:block;
+}
+.lead-range {
+  display:block;
+}
+.lead-sub {
+  display:block;
+}
+.msg-box-card {
+  display:block;
+}
+.act {
+  display:block;
+}
+.act-txt {
+  display:block;
+}
+.act-time {
+  display:block;
+}
+.xs {
+  display:block;
+}
+.msg-bubble {
+  display:block;
+}
+.msg-meta {
+  display:block;
+}
+.timeline {
+  display:block;
+}
+.tl-dot {
+  display:block;
+}
+.tl-body {
+  display:block;
+}
+.tl-d {
+  display:block;
+}
+.brk-card {
+  display:block;
+}
+.brk-msg {
+  display:block;
+}
+.dead {
+  display:block;
+}
+.cal-lite {
+  display:block;
+}
+.wf-head {
+  display:block;
+}
+.wf-goal {
+  display:block;
+}
+.wf-step {
+  display:block;
+}
+.wf-step-name {
+  display:block;
+}
+.wf-step-day {
+  display:block;
+}
+.wf-act {
+  display:block;
+}
+.wf-act-t {
+  display:block;
+}
+.wf-act-s {
+  display:block;
+}
+.wf-shots {
+  display:block;
+}
+.wf-sum {
+  display:block;
+}
+.wf-sum-v {
+  display:block;
+}
+.wf-sum-l {
+  display:block;
+}
+.me-card {
+  display:block;
+}
+.me-ava {
+  display:block;
+}
+.me-info {
+  display:block;
+}
+.me-name {
+  display:block;
+}
+.me-id {
+  display:block;
+}
+.me-bio {
+  display:block;
+}
+.cols3 {
+  display:block;
+}
+.me-stat {
+  display:block;
+}
+.me-stat-l {
+  display:block;
+}
+.credit-panel {
+  display:block;
+}
+.credit-v {
+  display:block;
+}
+.receipt {
+  display:block;
+}
+.rc-proud {
+  display:block;
+}
+.switch {
+  display:block;
+}
+.notif-main {
+  display:block;
+}
+.notif-title {
+  display:block;
+}
+.notif-body {
+  display:block;
+}
+.notif-seg {
+  display:block;
+}
+.me-follow {
+  display:block;
+}
+.divider {
+  display:block;
+}
+.wa-req {
+  display:block;
+}
+
+/* ---------------------------------------------------------------------------
  * Grid → Flex 配套规则（小程序不支持 CSS Grid，列宽要靠 flex:1 平分）
  * --------------------------------------------------------------------------- */
 .feed-grid > view {

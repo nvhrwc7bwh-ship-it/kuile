@@ -258,6 +258,9 @@ function tagToHtml(tag) {
     case 'text': return 'span';
     case 'image': return 'img';
     case 'button': return 'button';
+    /* scroll-view 在 HTML 里没有对应标签 —— 用 div 顶上（横滚在预览里不生效，
+       但版式是对的：里面的 .wf-step 是 inline-block，会自然排成一行）。 */
+    case 'scroll-view': return 'div';
     default: return tag;
   }
 }
@@ -1133,6 +1136,182 @@ const MOCKS = {
     agreed: true,
     submitting: false,
   },
+  /* ==================================================================
+   * 见证席面板（Phase 2）
+   * ------------------------------------------------------------------
+   * 【为什么要拆成 2 个 mock】
+   *   见证席面板有两种状态，视觉差很大：
+   *     · witness      —— 有局在见证、其中一局轮到你判（聚焦点是橙色的）
+   *     · witness-done —— 全部判完（聚焦点是绿色的「这一局我判完了」）
+   *   只给一个 mock 的话，另一半的结构根本没被肉眼验收过。
+   * ================================================================== */
+  'witness': {
+    mode: 'panel',
+    flagId: '',
+    loading: false,
+    groups: [
+      {
+        flagId: 'flg_a',
+        owner: { id: 'usr_a', name: '林小满', avatar: '' },
+        title: '婚礼前瘦到能穿回那件西装',
+        days: 30,
+        totalDays: 30,
+        startDate: '2026-11-01',
+        endDate: '2026-11-30',
+        status: 'running',
+        statusText: '进行中',
+        tier: 'T2',
+        tierName: '标准见证',
+        deposit: 500,
+        startWeight: 68.4,
+        targetWeight: 63.4,
+        checkedDays: 12,
+        progress: 40,
+        done: 1,
+        total: 4,
+        pendingId: 2,
+        nodes: [
+          { index: 1, day: 1, name: '起始称重', state: 'done', mine: 'pass', mark: '✓', uiState: 'wf-step-done', deadlineText: '已判定' },
+          { index: 2, day: 10, name: '中期称重', state: 'now', mine: '', mark: '', uiState: 'wf-step-now', deadlineText: '还剩 6 小时' },
+          { index: 3, day: 20, name: '中期复核', state: 'future', mine: '', mark: '', uiState: 'wf-step-future', deadlineText: '还剩 16 天' },
+          { index: 4, day: 30, name: '结束称重', state: 'future', mine: '', mark: '', uiState: 'wf-step-future', deadlineText: '还剩 26 天' },
+        ],
+        pending: {
+          index: 2,
+          day: 10,
+          name: '中期称重',
+          deadlineText: '还剩 6 小时',
+        },
+        shots: [
+          { day: 10, src: 'demo/assets/checkin/ck10.jpg' },
+          { day: 9, src: 'demo/assets/checkin/ck09.jpg' },
+          { day: 8, src: 'demo/assets/checkin/ck08.jpg' },
+          { day: 7, src: 'demo/assets/checkin/ck07.jpg' },
+        ],
+        shotSlots: [],
+      },
+      {
+        flagId: 'flg_b',
+        owner: { id: 'usr_b', name: '周野', avatar: '' },
+        title: '90 天，把体脂率压到 18% 以内',
+        days: 90,
+        totalDays: 90,
+        startDate: '2026-09-01',
+        endDate: '2026-11-29',
+        status: 'running',
+        statusText: '进行中',
+        tier: 'T3',
+        tierName: '强见证',
+        deposit: 2000,
+        startWeight: 72.5,
+        targetWeight: 63.2,
+        checkedDays: 52,
+        progress: 58,
+        done: 2,
+        total: 4,
+        pendingId: 4,
+        nodes: [
+          { index: 1, day: 1, name: '起始称重', state: 'done', mine: 'pass', mark: '✓', uiState: 'wf-step-done', deadlineText: '已判定' },
+          { index: 2, day: 30, name: '中期称重', state: 'done', mine: 'doubt', mark: '?', uiState: 'wf-step-done', deadlineText: '已判定' },
+          { index: 3, day: 60, name: '中期复核', state: 'done', mine: '', mark: '', uiState: 'wf-step-future', deadlineText: '窗口已关闭' },
+          { index: 4, day: 90, name: '结束称重', state: 'now', mine: '', mark: '', uiState: 'wf-step-now', deadlineText: '还剩 44 小时' },
+        ],
+        pending: {
+          index: 4,
+          day: 90,
+          name: '结束称重',
+          deadlineText: '还剩 44 小时',
+        },
+        shots: [
+          { day: 90, src: 'demo/assets/checkin/ck12.jpg' },
+          { day: 89, src: 'demo/assets/checkin/ck11.jpg' },
+        ],
+        shotSlots: [{ index: 0 }, { index: 1 }],
+      },
+    ],
+    summary: { flags: 2, pending: 2, done: 3 },
+    showPick: false,
+    pickFlagId: '',
+    pickNode: 0,
+    pickNodeName: '',
+    pickDecision: '',
+    pickReason: '',
+    submitting: false,
+    showApply: false,
+    applyText: '',
+  },
+  /* 见证席面板 · 全部判完 */
+  'witness-done': {
+    mode: 'panel',
+    flagId: '',
+    loading: false,
+    groups: [
+      {
+        flagId: 'flg_a',
+        owner: { id: 'usr_a', name: '林小满', avatar: '' },
+        title: '婚礼前瘦到能穿回那件西装',
+        days: 30,
+        totalDays: 30,
+        startDate: '2026-11-01',
+        endDate: '2026-11-30',
+        status: 'running',
+        statusText: '进行中',
+        tier: 'T2',
+        tierName: '标准见证',
+        deposit: 500,
+        startWeight: 68.4,
+        targetWeight: 63.4,
+        checkedDays: 12,
+        progress: 40,
+        done: 2,
+        total: 4,
+        pendingId: 0,
+        nodes: [
+          { index: 1, day: 1, name: '起始称重', state: 'done', mine: 'pass', mark: '✓', uiState: 'wf-step-done', deadlineText: '已判定' },
+          { index: 2, day: 10, name: '中期称重', state: 'done', mine: 'pass', mark: '✓', uiState: 'wf-step-done', deadlineText: '已判定' },
+          { index: 3, day: 20, name: '中期复核', state: 'future', mine: '', mark: '', uiState: 'wf-step-future', deadlineText: '还剩 16 天' },
+          { index: 4, day: 30, name: '结束称重', state: 'future', mine: '', mark: '', uiState: 'wf-step-future', deadlineText: '还剩 26 天' },
+        ],
+        pending: null,
+        shots: [],
+        shotSlots: [],
+      },
+    ],
+    summary: { flags: 1, pending: 0, done: 2 },
+    showPick: false,
+    pickFlagId: '',
+    pickNode: 0,
+    pickNodeName: '',
+    pickDecision: '',
+    pickReason: '',
+    submitting: false,
+    showApply: false,
+    applyText: '',
+  },
+  /* 见证席候选池 */
+  'witness-pool': {
+    mode: 'pool',
+    flagId: 'flg_a',
+    loading: false,
+    poolSort: 'relation',
+    poolSorts: [
+      { key: 'relation', label: '关联度', desc: '互动次数多的优先' },
+      { key: 'credit', label: '信用分', desc: '信用分从高到低' },
+      { key: 'rate', label: '成立率', desc: '见证席成立率从高到低' },
+    ],
+    poolSortDesc: '互动次数多的优先',
+    poolList: [
+      { userId: 'usr_c', name: '苏晓', avatar: '', creditScore: 92, witnessRate: 0.96, witnessRatePct: 96, witnessDone: 24, interactionCount: 138 },
+      { userId: 'usr_d', name: '老陈', avatar: '', creditScore: 78, witnessRate: 0.83, witnessRatePct: 83, witnessDone: 11, interactionCount: 64 },
+      { userId: 'usr_e', name: '阿饼', avatar: '', creditScore: 65, witnessRate: 0.71, witnessRatePct: 71, witnessDone: 7, interactionCount: 31 },
+    ],
+    showPick: false,
+    pickDecision: '',
+    pickReason: '',
+    submitting: false,
+    showApply: false,
+    applyText: '',
+  },
 };
 
 /* -------------------------------------------------------------------------- */
@@ -1333,6 +1512,13 @@ function main() {
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>小程序预览 · ${name}</title>
+<!-- ⚠️ 资源根目录
+     预览 HTML 生成在 03-小程序前端/preview/ 下，
+     而 mock 里的图片路径是「demo/assets/…」（相对仓库根）。
+     不指定 base 的话，浏览器会去 preview/demo/assets/ 找 —— 全是裂图。
+     这里把 base 指到仓库根（../../..），路径就对上了。
+     预览里除了 demo/assets 没有别的本地资源，所以这样最省事。 -->
+<base href="../../../">
 <style>
   html, body {
     margin: 0; padding: 0;

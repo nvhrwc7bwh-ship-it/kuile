@@ -1,115 +1,216 @@
 <view class="page">
-  <view class="status-bar"></view>
 
-  <!-- 模式一：单个局的见证面板 -->
-  <!-- ⚠️ 这里只判断 mode，不要加 && panel ——
-       panel 是异步加载的，加上去的话在数据到达之前会掉进 else 分支，
-       页面会闪一下「我的见证任务」。 -->
-  <block wx:if="{{mode === 'panel'}}">
+  <!-- ============ 模式一：见证席面板（我的判定任务）============
+       demo: PAGES.verdict —— 一个 Flag 一张卡（witnessFlagCard）
+       卡片结构：卡头 / 进度条 / 节点条 / 聚焦点（待判那一步） -->
+  <block wx:if="{{mode === 'panel' || mode === 'single'}}">
+    <view class="status-bar"></view>
+
+    <view class="navbar">
+      <view class="navbar-back" wx:if="{{mode === 'single'}}" bindtap="onBack">‹</view>
+      <view class="navbar-back" wx:else></view>
+      <text class="navbar-title">见证席面板</text>
+      <view class="navbar-action">
+        <view class="nav-btn" bindtap="showApply">?</view>
+      </view>
+    </view>
+
+    <!-- 空态：还没成为见证席 -->
+    <view class="pad" wx:if="{{groups.length === 0 && !loading}}">
+      <view class="empty-hero">
+        <view class="empty-ico">
+          <k-icon name="gavel" color="#FF6B00" size="56" />
+        </view>
+        <text class="empty-t">还没有待你判定的节点</text>
+        <text class="empty-s">成为见证席后，别人 Flag 的\n起始 / 中期 / 结束称重会推给你</text>
+        <button class="btn btn-primary block" bindtap="showApply">申请成为见证席</button>
+      </view>
+    </view>
+
+    <!-- 聚焦点摘要：几个局 · 几个待判 -->
+    <view class="pad" wx:if="{{groups.length > 0}}">
+      <view class="wf-summary">
+        <view class="wf-sum">
+          <view class="wf-sum-v">{{summary.flags}}</view>
+          <text class="wf-sum-l">在见证的局</text>
+        </view>
+        <view class="wf-sum">
+          <view class="wf-sum-v {{summary.pending > 0 ? 'brand' : ''}}">{{summary.pending}}</view>
+          <text class="wf-sum-l">待你判定</text>
+        </view>
+        <view class="wf-sum">
+          <view class="wf-sum-v">{{summary.done}}</view>
+          <text class="wf-sum-l">已判定</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- 一个 Flag 一张卡 -->
+    <view class="pad" wx:for="{{groups}}" wx:key="flagId">
+      <view class="card wf-card">
+
+        <!-- 卡头：谁的局 + 目标 -->
+        <view class="wf-head">
+          <view class="wf-head-row">
+            <view class="avatar avatar-sm">{{item.owner.name[0]}}</view>
+            <view class="wf-head-main">
+              <text class="wf-head-name">{{item.owner.name}}</text>
+              <text class="wf-head-sub">{{item.days}} 天 · 押金 ¥{{item.deposit}}</text>
+            </view>
+            <text class="status-pill {{item.status === 'running' ? 'status-pill-live' : (item.status === 'prep' ? 'status-pill-soon' : (item.status === 'broken' ? 'status-pill-broke' : 'status-pill-done'))}}">{{item.statusText}}</text>
+          </view>
+          <text class="wf-goal">{{item.title}}</text>
+        </view>
+
+        <!-- 进度条：这个局走到哪了 -->
+        <view class="wf-prog">
+          <view class="wf-prog-row">
+            <text class="wf-prog-t">第 {{item.checkedDays}} / {{item.totalDays}} 天</text>
+            <text class="wf-prog-p">{{item.progress}}%</text>
+          </view>
+          <view class="bar"><view style="width: {{item.progress}}%"></view></view>
+          <text class="wf-prog-w">起始 {{item.startWeight}}kg → 目标 {{item.targetWeight}}kg</text>
+        </view>
+
+        <!-- 节点条：我判到第几步了 -->
+        <scroll-view class="wf-steps" scroll-x="true">
+          <view class="wf-step {{node.uiState}} {{node.uiState === 'wf-step-now' ? 'wf-step-tap' : ''}}"
+                wx:for="{{item.nodes}}" wx:for-item="node" wx:key="index"
+                bindtap="openPick" data-flag="{{item.flagId}}" data-node="{{node.index}}">
+            <view class="wf-step-dot">{{node.mark}}</view>
+            <text class="wf-step-name">{{node.name}}</text>
+            <text class="wf-step-day">第 {{node.day}} 天</text>
+            <view class="wf-step-flag wf-step-flag-done" wx:if="{{node.mine && node.uiState !== 'wf-step-now'}}">已判</view>
+          </view>
+        </scroll-view>
+
+        <!-- 聚焦点：轮到你判的那一步 -->
+        <view class="wf-act" wx:if="{{item.pending}}">
+          <view class="wf-act-head">
+            <text class="wf-act-t">轮到你判 · 第 {{item.pending.day}} 天「{{item.pending.name}}」</text>
+            <text class="wf-act-timer {{item.pending.deadlineText === '已判定' ? 'wf-act-timer-done' : ''}}">{{item.pending.deadlineText}}</text>
+          </view>
+
+          <!-- 物证照片行：固定 4 格，不足补空位，点开能放大 -->
+          <view class="wf-shots">
+            <view class="today-row">
+              <view class="tr-cell" wx:for="{{item.shots}}" wx:for-item="shot" wx:key="src"
+                    bindtap="previewPhoto" data-src="{{shot.src}}">
+                <image src="{{shot.src}}" mode="aspectFill"></image>
+                <text class="tr-d">第 {{shot.day}} 天</text>
+              </view>
+              <view class="tr-cell tr-empty" wx:for="{{item.shotSlots}}" wx:for-item="slot" wx:key="index"></view>
+            </view>
+          </view>
+
+          <button class="btn btn-primary block" bindtap="openPick" data-flag="{{item.flagId}}" data-node="{{item.pending.index}}">去判定</button>
+        </view>
+
+        <!-- 这一局我判完了 -->
+        <view class="wf-act wf-act-done" wx:else>
+          <text class="wf-act-t wf-act-t-done">这一局我判完了 · {{item.done}}/{{item.total}} 步</text>
+          <text class="wf-act-s wf-act-s-done">下一个节点到了会推给你</text>
+        </view>
+
+      </view>
+    </view>
+  </block>
+
+  <!-- ============ 模式二：见证席候选池 ============
+       demo: PAGES.witnessPool —— 排序维度是可点的分段控件 -->
+  <block wx:elif="{{mode === 'pool'}}">
+    <view class="status-bar"></view>
+
     <view class="navbar">
       <view class="navbar-back" bindtap="onBack">‹</view>
-      <text class="navbar-title">见证席面板</text>
-      <view class="navbar-back"></view>
+      <text class="navbar-title">见证席候选池</text>
+      <view class="navbar-action"></view>
     </view>
 
-    <view class="card intro">
-      <text class="intro-title">这一局有 {{panel.judgeCount}} 个判定节点</text>
-      <text class="intro-sub">
-        已接受见证席 {{panel.quorum.acceptedCount}} 位，
-        {{panel.quorum.met ? '成局条件满足' : '还差 ' + (panel.quorum.need - panel.quorum.acceptedCount) + ' 位才成局'}}
-      </text>
-    </view>
-
-    <view class="card" wx:for="{{panel.nodes}}" wx:key="index">
-      <view class="node-head">
-        <text class="node-title">{{item.name}}</text>
-        <text class="tag {{item.agg.outcome === 'cheat' ? 'tag-red' : (item.agg.outcome === 'pass' ? 'tag-green' : 'tag-gray')}}">
-          {{item.agg.outcome === 'cheat' ? '判作弊' : (item.agg.outcome === 'pass' ? '通过' : (item.agg.outcome === 'doubt' ? '存疑' : '未判定'))}}
-        </text>
-      </view>
-      <text class="node-sub">第 {{item.day}} 天 · 通过 {{item.agg.pass}} · 判作弊 {{item.agg.cheatVotes}} · 存疑 {{item.agg.doubt}} · 未响应 {{item.agg.none}}</text>
-
-      <view class="votes">
-        <view class="vote" wx:for="{{item.votes}}" wx:for-item="v" wx:key="witnessId">
-          <view class="v-avatar">{{v.name[0]}}</view>
-          <text class="v-name">{{v.name}}</text>
-          <text class="v-dec {{v.decision === 'pass' ? 'ok' : (v.decision === 'cheat' ? 'bad' : 'mid')}}">
-            {{v.decision === 'pass' ? '通过' : (v.decision === 'cheat' ? '判作弊' : (v.decision === 'doubt' ? '存疑' : '未响应'))}}
-          </text>
+    <view class="pad">
+      <view class="section">
+        <view class="section-head">
+          <text class="section-title">推荐给你</text>
+          <text class="section-sub">{{poolSortDesc}}</text>
         </view>
-      </view>
 
-      <button class="btn btn-primary btn-sm" wx:if="{{panel.isWitness}}" data-node="{{item.index}}" bindtap="openJudge">
-        我来判定
-      </button>
-    </view>
+        <view class="seg">
+          <button wx:for="{{poolSorts}}" wx:key="key"
+                  class="{{poolSort === item.key ? 'on' : ''}}"
+                  bindtap="setPoolSort" data-key="{{item.key}}">{{item.label}}</button>
+        </view>
 
-    <view class="card" wx:if="{{!panel.isWitness}}">
-      <text class="t-muted t-small">你不是这一局的见证席，可以围观但不能判定。</text>
-    </view>
-  </block>
+        <view class="list">
+          <view class="row" wx:for="{{poolList}}" wx:key="userId">
+            <view class="avatar avatar-sm" bindtap="goProfile" data-uid="{{item.userId}}">{{item.name[0]}}</view>
+            <view class="row-main" bindtap="goProfile" data-uid="{{item.userId}}">
+              <text class="row-title">{{item.name}}</text>
+              <text class="row-sub">信用 {{item.creditScore}} · 成立率 {{item.witnessRatePct}}% · 见证 {{item.witnessDone}} 次</text>
+            </view>
+            <view class="row-acts" wx:if="{{flagId}}">
+              <button class="btn btn-plain btn-sm" bindtap="inviteFromPool" data-uid="{{item.userId}}">邀请</button>
+            </view>
+          </view>
+        </view>
 
-  <!-- 模式二：我的全部见证任务 -->
-  <block wx:else>
-    <view class="navbar">
-      <view class="navbar-back"></view>
-      <text class="navbar-title">我的见证任务</text>
-      <view class="navbar-back"></view>
-    </view>
-
-    <view class="card task" wx:for="{{tasks}}" wx:key="flag.id" data-id="{{item.flag.id}}" bindtap="goTaskFlag">
-      <view class="task-head">
-        <text class="task-title">{{item.flag.title}}</text>
-        <text class="tag {{item.pending > 0 ? 'tag-orange' : 'tag-green'}}">
-          {{item.pending > 0 ? '待判定 ' + item.pending : '已完成'}}
-        </text>
-      </view>
-      <text class="task-sub">{{item.flag.owner.name}} · {{item.flag.days}} 天 · 目标 {{item.flag.targetWeight}} kg</text>
-
-      <view class="nodes-mini">
-        <view class="nm" wx:for="{{item.nodes}}" wx:for-item="n" wx:key="index">
-          <text class="nm-name">{{n.name}}</text>
-          <text class="nm-dec {{n.decision === 'pass' ? 'ok' : (n.decision === 'cheat' ? 'bad' : (n.decision === 'doubt' ? 'mid' : 'none'))}}">
-            {{n.decision === 'pass' ? '通过' : (n.decision === 'cheat' ? '作弊' : (n.decision === 'doubt' ? '存疑' : '待判'))}}
-          </text>
+        <view class="empty" wx:if="{{poolList.length === 0 && !loading}}">
+          候选池里还没有人。
         </view>
       </view>
     </view>
-
-    <view class="empty" wx:if="{{tasks.length === 0}}">
-      还没有见证任务。<text class="t-green">去广场看看有什么可以见证的。</text>
-    </view>
   </block>
 
-  <!-- 判定弹层 -->
-  <view class="mask" wx:if="{{showJudge}}" bindtap="closeJudge">
+  <!-- ============ 判定三选一（demo: dlg-pick）============ -->
+  <view class="mask" wx:if="{{showPick}}" bindtap="closePick">
     <view class="sheet" catchtap="noop">
-      <text class="sheet-title">{{judgeNode ? judgeNode.name : ''}}</text>
-      <text class="sheet-sub">你的判定不可反悔，会公开并影响信用分</text>
+      <text class="sheet-title">你的判定</text>
+      <text class="sheet-sub">判定不可反悔，会公开并影响信用分</text>
 
-      <view class="dec-list">
-        <view class="dec {{judgeDecision === 'pass' ? 'on-pass' : ''}}"
-              data-key="pass" bindtap="selectDecision">
-          <text class="dec-t">通过</text>
-          <text class="dec-d">打卡照和体重读数看着没问题</text>
+      <view class="verdict-list">
+        <view class="verdict-opt pass {{pickDecision === 'pass' ? 'on' : ''}}" bindtap="selectDecision" data-key="pass">
+          <view class="verdict-ico">
+            <k-icon name="checkCircle" color="#3F7A58" size="30" />
+          </view>
+          <view class="verdict-main">
+            <text class="verdict-t">通过</text>
+            <text class="verdict-d">打卡照和体重读数看着没问题</text>
+          </view>
         </view>
-        <view class="dec {{judgeDecision === 'cheat' ? 'on-cheat' : ''}}"
-              data-key="cheat" bindtap="selectDecision">
-          <text class="dec-t">判作弊</text>
-          <text class="dec-d">明显造假</text>
+        <view class="verdict-opt doubt {{pickDecision === 'doubt' ? 'on' : ''}}" bindtap="selectDecision" data-key="doubt">
+          <view class="verdict-ico">
+            <k-icon name="alert" color="#A97108" size="30" />
+          </view>
+          <view class="verdict-main">
+            <text class="verdict-t">存疑</text>
+            <text class="verdict-d">看不清、拿不准</text>
+          </view>
         </view>
-        <view class="dec {{judgeDecision === 'doubt' ? 'on-doubt' : ''}}"
-              data-key="doubt" bindtap="selectDecision">
-          <text class="dec-t">存疑</text>
-          <text class="dec-d">看不清、拿不准</text>
+        <view class="verdict-opt cheat {{pickDecision === 'cheat' ? 'on' : ''}}" bindtap="selectDecision" data-key="cheat">
+          <view class="verdict-ico">
+            <k-icon name="alert" color="#B03B40" size="30" />
+          </view>
+          <view class="verdict-main">
+            <text class="verdict-t">判作弊</text>
+            <text class="verdict-d">明显造假</text>
+          </view>
         </view>
       </view>
 
       <textarea class="textarea" placeholder="补充说明（可选）"
-                value="{{judgeReason}}" bindinput="onReasonInput" maxlength="300"></textarea>
+                value="{{pickReason}}" bindinput="onReasonInput" maxlength="300"></textarea>
 
-      <button class="btn btn-primary" bindtap="submitJudge"
-              loading="{{submitting}}" disabled="{{submitting}}">提交判定</button>
+      <button class="btn btn-primary block" bindtap="submitPick"
+              loading="{{submitting}}" disabled="{{submitting || !pickDecision}}">提交判定</button>
     </view>
   </view>
+
+  <!-- ============ 申请成为见证席（demo: dlg-apply）============ -->
+  <k-dialog visible="{{showApply}}"
+            title="怎么成为见证席"
+            content="{{applyText}}"
+            cancel-text="再想想"
+            confirm-text="申请"
+            bind:confirm="applyWitness"
+            bind:cancel="closeApply"></k-dialog>
+
 </view>
