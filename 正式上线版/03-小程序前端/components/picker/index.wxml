@@ -1,0 +1,24 @@
+<!-- 下拉选择器（对应 demo 的 <select class="select">） -->
+<view class="field k-picker-field">
+  <view class="field-label" wx:if="{{label}}">
+    <text>{{label}}</text>
+    <text class="req" wx:if="{{required}}">*</text>
+  </view>
+
+  <picker class="select k-picker"
+          mode="selector"
+          range="{{items}}"
+          range-key="label"
+          value="{{idx}}"
+          disabled="{{disabled}}"
+          bindchange="onPickChange">
+    <view class="k-picker-box {{disabled ? 'k-picker-disabled' : ''}}">
+      <text class="k-picker-text {{display ? '' : 'k-picker-ph'}}">
+        {{display || placeholder}}
+      </text>
+      <k-icon name="chevR" color="#B3A79A" size="24" />
+    </view>
+  </picker>
+
+  <slot name="hint"></slot>
+</view>

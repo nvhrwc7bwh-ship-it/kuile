@@ -3,23 +3,39 @@
  * ---------------------------------------------------------------------------
  * 【这个页面回答什么】
  *   「有什么在等我处理」——
- *     · 待判定的见证席任务
+ *     · 待判定的见证席节点
  *     · 见证席邀请
- *     · 留言回复
+ *     · 我提的异议的进展
  *     · 断卡与结算结果
+ *
+ * 【结构对齐 demo: PAGES.notifs】
+ *   两栏：全部 / 判定·邀请。
+ *   ⚠️ 「判定·邀请」这一栏【不是从库里筛出来的】，
+ *      它是后端【现算】出来的（见 services/notificationService.js）：
+ *      待我判定的节点 + 邀请我当见证席 + 我提的异议的进展。
+ *      所以这一页【不要】自己按 type 过滤 —— 会和后端对不上。
+ *
+ * 【⚠️ 已读的口径（第一阶段的老问题，这里改掉了）】
+ *   老代码是「拉完就 POST /api/notifications/read（全部标记已读）」——
+ *   结果用户还没看，角标就没了；而且「未读」这个状态根本没机会展示。
+ *   现在改成：
+ *     · 进页面【不】自动全读
+ *     · 点某一条 → 只标记那一条已读
+ *     · 右上角「全部已读」→ 才全读
  */
 const api = require('../../utils/api');
 
 Page({
   data: {
-    list: [],
-    loading: true,
-    filter: 'all',
-    filters: [
-      { key: 'all', label: '全部' },
-      { key: 'todo', label: '待处理' },
-      { key: 'done', label: '已处理' },
+    tab: 'all',
+    tabs: [
+      { key: 'all', label: '全部', n: 0 },
+      { key: 'action', label: '判定·邀请', n: 0 },
     ],
+    list: [],
+    objections: [],
+    unreadCount: 0,
+    loading: true,
   },
 
   onShow() {
@@ -27,7 +43,7 @@ Page({
   },
 
   onPullDownRefresh() {
-    this.load().then(() => wx.stopPullDownRefresh());
+    this.load().then(function () { wx.stopPullDownRefresh(); });
   },
 
   load() {
@@ -37,39 +53,197 @@ Page({
         that.setData({ loading: false });
         return;
       }
-      that.setData({ list: res.data.list || [], loading: false });
-      /* 拉完就标记已读 */
-      api.post('/api/notifications/read', {}).then(function () {
-        const app = getApp();
-        /* ⚠️ 字段名要和 app.js / 首页保持一致（都是 notifUnread），
-         *   写成 unreadCount 的话红点消不掉。 */
-        if (app) app.globalData.notifUnread = 0;
+      const d = res.data || {};
+      const all = d.list || [];
+      const action = d.actionList || [];
+
+      /* 分栏的未读数 —— 跟后端给的口径一致 */
+      that.setData({
+        tabs: [
+          { key: 'all', label: '全部', n: d.unreadCount || 0 },
+          { key: 'action', label: '判定·邀请', n: d.actionUnreadCount || 0 },
+        ],
+        unreadCount: d.unreadCount || 0,
+        /* 当前栏的列表 —— 后端已经按「待办排前面、时间倒序」排好了 */
+        list: that.decorate(that.data.tab === 'action' ? action : all),
+        objections: that.decorateObjections(d.objections || []),
+        loading: false,
       });
     }).catch(function () {
       that.setData({ loading: false });
     });
   },
 
-  selectFilter(e) {
-    this.setData({ filter: e.currentTarget.dataset.key });
+  /**
+   * 给每条通知补上前端要用的小字段
+   * ⚠️ 这里【只做展示层的加工】，不做业务判断（哪些算「要行动」由后端决定）。
+   */
+  decorate(list) {
+    return (list || []).map(function (n) {
+      return Object.assign({}, n, {
+        swipeOpen: false,
+      });
+    });
   },
 
-  /** 判断这条通知是不是「待处理」 */
-  isTodo(item) {
-    const todoTypes = ['witness_invite', 'verdict_todo'];
-    return todoTypes.indexOf(item.type) >= 0;
+  /** 异议的状态标签 */
+  decorateObjections(list) {
+    const map = {
+      pending: { text: '等待投票', cls: 'tag-outline' },
+      upheld: { text: '异议成立', cls: 'tag-brand' },
+      rejected: { text: '异议不成立', cls: 'tag-coral' },
+      withdrawn: { text: '已撤回', cls: 'tag-gray' },
+    };
+    return (list || []).map(function (o) {
+      const m = map[o.status] || map.pending;
+      return Object.assign({}, o, {
+        statusText: o.statusText || m.text,
+        tagCls: m.cls,
+      });
+    });
   },
 
+  setTab(e) {
+    const key = e.currentTarget.dataset.key;
+    if (key === this.data.tab) return;
+    this.setData({ tab: key });
+    this.load();
+  },
+
+  /**
+   * 点一条通知
+   * ---------------------------------------------------------------------------
+   * ① 标记这一条已读（不是全部）
+   * ② 按 go 字段跳转
+   * —— 「已判定」的那条（done=true）没有 go 目标，
+   *    点它只是标记已读、原地不动 —— 它是「回顾」，不是「入口」。
+   */
   openItem(e) {
-    const idx = Number(e.currentTarget.dataset.index);
-    const item = this.data.list[idx];
+    const id = e.currentTarget.dataset.id;
+    const item = this.findById(id);
     if (!item) return;
-    if (item.flagId) {
-      wx.navigateTo({ url: '/pages/flag/index?id=' + item.flagId });
+
+    if (item.unread) {
+      const that = this;
+      api.post('/api/notifications/read', { ids: [id] }).then(function () {
+        that.markReadLocally(id);
+      });
+    }
+
+    if (!item.go) return;
+    this.navigate(item);
+  },
+
+  /** 动作按钮：去判定 / 查看 / 接受 */
+  doAction(e) {
+    const id = e.currentTarget.dataset.id;
+    const item = this.findById(id);
+    if (!item) return;
+    if (item.act === 'replyInvite') {
+      wx.showModal({
+        title: '接受见证席邀请？',
+        content: '接受后你会进入这一局的见证席，需要在每个节点参与判定。',
+        confirmText: '接受',
+        cancelText: '再想想',
+        success: (res) => {
+          if (res.confirm) this.replyInvite(item, true);
+        },
+      });
+      return;
+    }
+    this.navigate(item);
+  },
+
+  /** 拒绝见证席邀请 */
+  declineInvite(e) {
+    const id = e.currentTarget.dataset.id;
+    const item = this.findById(id);
+    if (!item) return;
+    this.replyInvite(item, false);
+  },
+
+  replyInvite(item, accept) {
+    const that = this;
+    api.post('/api/witness/respond', {
+      flagId: item.flagId,
+      accept: accept,
+    }).then(function () {
+      wx.showToast({ title: accept ? '已接受邀请' : '已拒绝邀请', icon: 'none' });
+      that.load();
+    });
+  },
+
+  /** 跳转 */
+  navigate(item) {
+    switch (item.go) {
+      case 'witness':
+        wx.navigateTo({ url: '/pages/witness/index?flagId=' + item.goId });
+        break;
+      case 'flag':
+        wx.navigateTo({ url: '/pages/flag/index?id=' + item.goId });
+        break;
+      case 'me':
+        wx.switchTab({ url: '/pages/me/index' });
+        break;
+      default:
+        break;
     }
   },
 
-  goWitness() {
-    wx.navigateTo({ url: '/pages/witness/index' });
+  /** 右上角「全部已读」 */
+  readAll() {
+    const that = this;
+    api.post('/api/notifications/read', {}).then(function () {
+      wx.showToast({ title: '已全部标记为已读', icon: 'none' });
+      that.load();
+    });
+  },
+
+  /** 左滑删除（demo: R2.30⑥ —— 两步确认：滑出来 → 点删除才真删） */
+  dismiss(e) {
+    const id = e.currentTarget.dataset.id;
+    const that = this;
+    wx.showModal({
+      title: '删除这条通知？',
+      content: '删了就看不到了。',
+      confirmText: '删除',
+      confirmColor: '#D9403F',
+      success: function (res) {
+        if (!res.confirm) return;
+        api.post('/api/notifications/dismiss', { id: id }).then(function () {
+          wx.showToast({ title: '已删除', icon: 'none' });
+          that.load();
+        });
+      },
+    });
+  },
+
+  /** 在当前列表里找一条 */
+  findById(id) {
+    const list = this.data.list;
+    for (let i = 0; i < list.length; i++) {
+      if (list[i].id === id) return list[i];
+    }
+    return null;
+  },
+
+  /** 本地标记已读（不等接口回来，先把红点消掉） */
+  markReadLocally(id) {
+    const list = this.data.list.map(function (n) {
+      return n.id === id ? Object.assign({}, n, { unread: false }) : n;
+    });
+    this.setData({
+      list: list,
+      unreadCount: Math.max(0, this.data.unreadCount - 1),
+    });
+  },
+
+  goFlag(e) {
+    const id = e.currentTarget.dataset.id;
+    if (id) wx.navigateTo({ url: '/pages/flag/index?id=' + id });
+  },
+
+  goSquare() {
+    wx.switchTab({ url: '/pages/square/index' });
   },
 });

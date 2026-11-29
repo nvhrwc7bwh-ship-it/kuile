@@ -1,4 +1,8 @@
 {
-    "enablePullDownRefresh":  true,
-    "navigationBarTitleText":  "通知"
+    "enablePullDownRefresh": true,
+    "navigationStyle": "custom",
+    "navigationBarTitleText": "通知",
+    "usingComponents": {
+        "k-icon": "/components/icon/index"
+    }
 }

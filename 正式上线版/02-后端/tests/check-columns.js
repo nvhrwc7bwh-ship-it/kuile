@@ -6,25 +6,81 @@ const fs = require('fs');
 const path = require('path');
 
 const root = path.resolve(__dirname, '..');
-const sqlFile = path.join(root, 'migrations', '001_init.sql');
-const sql = fs.readFileSync(sqlFile, 'utf8');
+const MIGRATIONS_DIR = path.join(root, 'migrations');
+
+/* ⚠️ 【Phase 2 修复】这里原来只读 001_init.sql 一个文件 ——
+ *   第二阶段加了 002_phase2_fields.sql（ALTER TABLE 补列），
+ *   新列写在 ALTER 语句里、不是 CREATE TABLE 里，
+ *   只解析 001 就查不到这些列 → 会误报「引用了不存在的列」。
+ *   —— 现在扫【所有】迁移文件，CREATE TABLE 和 ALTER TABLE ADD COLUMN 都算。
+ */
+const sqlFiles = fs.readdirSync(MIGRATIONS_DIR)
+  .filter(f => f.endsWith('.sql'))
+  .sort()
+  .map(f => path.join(MIGRATIONS_DIR, f));
 
 /* ---- 解析建表语句，得到 表名 -> 列名集合 ---- */
 const tables = new Map();
+/* 建表：CREATE TABLE `x` ( ... ) ENGINE */
 const createRe = /CREATE TABLE\s+`?(\w+)`?\s*\(([\s\S]*?)\n\)\s*ENGINE/g;
-let m;
-while ((m = createRe.exec(sql))) {
-  const table = m[1];
-  const body = m[2];
-  const cols = new Set();
-  for (const line of body.split(/\r?\n/)) {
-    const cm = /^\s*`(\w+)`\s+/.exec(line);
-    if (cm) cols.add(cm[1]);
+/* 补列：ALTER TABLE `x` ADD COLUMN `a` ..., ADD COLUMN `b` ...;
+ *   ⚠️ 一条 ALTER 里可以一次加多个列，所以先按「语句块」切，
+ *      再在块里把每一个 ADD COLUMN 都找出来。
+ *      （只匹配 ALTER TABLE 后面紧跟的那一个列会漏掉其余的列。） */
+const alterBlockRe = /ALTER TABLE\s+`?(\w+)`?\s+([\s\S]*?);/g;
+const addColRe = /ADD\s+(?:COLUMN\s+)?`?(\w+)`?\s+\w/g;
+
+for (const f of sqlFiles) {
+  const sql = fs.readFileSync(f, 'utf8');
+  let m;
+  while ((m = createRe.exec(sql))) {
+    const table = m[1];
+    const body = m[2];
+    const cols = new Set();
+    for (const line of body.split(/\r?\n/)) {
+      const cm = /^\s*`(\w+)`\s+/.exec(line);
+      if (cm) cols.add(cm[1]);
+    }
+    tables.set(table, cols);
   }
-  tables.set(table, cols);
+  /* ALTER 补的列加进同一张表 */
+  let b;
+  while ((b = alterBlockRe.exec(sql)) !== null) {
+    const table = b[1];
+    if (!tables.has(table)) tables.set(table, new Set());
+    const cols = tables.get(table);
+    let c;
+    while ((c = addColRe.exec(b[2])) !== null) cols.add(c[1]);
+  }
 }
 
 console.log(`已解析 ${tables.size} 张表：${[...tables.keys()].join(', ')}\n`);
+
+/* ⚠️ 自检：002 补的列必须在列集合里。
+ *   如果这里打不出 user_code / dismissed，说明 ALTER 的解析正则失效了 ——
+ *   那会导致后面所有「查了不存在的列」的检查全部失效（假绿）。
+ *   所以这一段是【必须存在】的自检，不是调试代码。 */
+const ALTER_PROBE = [
+  ['user', 'user_code'],
+  ['user', 'gender'],
+  ['user', 'age'],
+  ['user', 'province'],
+  ['notification', 'icon'],
+  ['notification', 'cat'],
+  ['notification', 'act'],
+  ['notification', 'act_label'],
+  ['notification', 'go_page'],
+  ['notification', 'go_id'],
+  ['notification', 'expired'],
+  ['notification', 'dismissed'],
+];
+const missingAlterCols = ALTER_PROBE.filter(([t, c]) => !tables.get(t) || !tables.get(t).has(c));
+if (missingAlterCols.length) {
+  console.log('❌ ALTER 补的列没解析到（列检查会全部失效）：');
+  missingAlterCols.forEach(([t, c]) => console.log(`     ${t}.${c}`));
+  console.log('');
+  process.exitCode = 1;
+}
 
 /* ---- 扫描所有 JS 里的 SQL ---- */
 function walk(dir, out = []) {

@@ -1,0 +1,1260 @@
+﻿/* ============================================================================
+ * 亏了 · 小程序适配层
+ * ---------------------------------------------------------------------------
+ * 【定位】
+ *   这一层只放【小程序特有】的东西，以及【demo 没有】的东西。
+ *   demo 里有的组件样式（.card / .btn / .tag / .row / .avatar / .field ...）
+ *   全部由 styles/tokens.wxss（从 demo/css/app.css 转换而来）负责，
+ *   这一层【不重复定义】，避免两边打架、导致 demo 的视觉走形。
+ *
+ * 【包含】
+ *   ① 小程序环境适配：page 根节点、安全区、导航栏
+ *   ② demo 里没有的容器：底部操作条、遮罩、抽屉、弹窗外壳
+ *   ③ 旧类名兼容：demo 叫 xxx、小程序叫 xxx-yyy 的映射
+ * ========================================================================== */
+
+/* --------------------------------------------------------------------------
+ * 一、小程序环境
+ * ------------------------------------------------------------------------- */
+
+page {
+  background: #FAF7F4;
+  color: #1C1613;
+  font-size: 30rpx;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+view,
+text,
+button,
+input,
+textarea,
+image,
+scroll-view,
+swiper,
+swiper-item {
+  box-sizing: border-box;
+}
+
+/* 数字等宽，避免数字跳动 */
+.num,
+.hero-weight,
+.tile-v,
+.metric-v {
+  font-variant-numeric: tabular-nums;
+}
+/* ⚠️ .me-stat-v 原来在这里定义 —— 现在由 tokens.wxss 从 demo 转换过来了
+ *   （第二阶段补进了 build-wxss.js 的白名单）。
+ *   两边都定义会被 check-styles.js 判为「打架」，所以这里【删掉】。
+ *   —— tokens 里的 .me-stat-v 已经带了 font-variant-numeric:tabular-nums。 */
+
+/* --------------------------------------------------------------------------
+ * 二、布局
+ * ------------------------------------------------------------------------- */
+
+.page {
+  min-height: 100vh;
+  padding-bottom: 40rpx;
+}
+
+/* 内容区左右留白（demo 是 18px → 36rpx） */
+.pad {
+  padding: 0 36rpx;
+}
+
+/* 状态栏占位（自定义导航栏时用） */
+.status-bar {
+  height: env(safe-area-inset-top);
+  min-height: 20rpx;
+}
+
+/* --------------------------------------------------------------------------
+ * 三、导航栏
+ *   demo 的导航栏是「滚动后折叠」的大标题，小程序用 sticky 模拟
+ * ------------------------------------------------------------------------- */
+
+.navbar {
+  height: 104rpx;
+  display: flex;
+  align-items: center;
+  padding: 0 36rpx;
+  background: #FAF7F4;
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+
+.navbar-back {
+  width: 64rpx;
+  height: 64rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 44rpx;
+  color: #1C1613;
+  flex: 0 0 64rpx;
+}
+
+.navbar-title {
+  flex: 1;
+  font-size: 33rpx;
+  font-weight: 650;
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.navbar-action {
+  width: 64rpx;
+  flex: 0 0 64rpx;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+/* --------------------------------------------------------------------------
+ * 三之二、大标题导航栏（demo: navBig('广场') / navBig('亏了')）
+ *   demo 的导航栏是「滚动后折叠」的大标题 —— 小程序用 sticky 模拟。
+ *   这一组类原本写在 pages/index/index.wxss 里，只有首页能用；
+ *   广场页也要同样的「大标题 + 右侧按钮」结构，
+ *   放在适配层，两边共用一份。
+ * ------------------------------------------------------------------------- */
+
+.navbar-big {
+  height: 116rpx;
+  align-items: center;
+}
+
+.navbar-brand {
+  flex: 1;
+  font-size: 58rpx;
+  font-weight: 760;
+  letter-spacing: -1.4rpx;
+  color: #1C1613;
+  line-height: 1.2;
+}
+
+/* 圆形图标按钮（问号 / 筛选）——
+ * ⚠️ .nav-btn 本体已经由 tokens.wxss 从 demo 转换过来了（demo 的 .nav-btn
+ *    就是这个圆形按钮，还带 .wide / .icon-only / .fp-badge 等变体），
+ *    这里【不重复定义】，只补 demo 里没有的 .nav-btn-q（问号字形）。 */
+
+.nav-btn-q {
+  font-size: 30rpx;
+  font-weight: 700;
+  color: #857A6F;
+  line-height: 1;
+}
+
+/* --------------------------------------------------------------------------
+ * 三之三、空态卡（demo: .empty-hero）
+ *   demo 的空态是「插画 + 一句话 + 一句解释 + 一个行动按钮」。
+ *   首页和广场都有这个结构。
+ *   ⚠️ .empty-hero 本体由 tokens.wxss 从 demo 转换而来，这里不重复定义，
+ *      只补 demo 里没有的 .empty-cta（空态里的行动按钮）。
+ * ------------------------------------------------------------------------- */
+
+/* 空态里的主按钮 */
+.empty-cta {
+  margin-top: 40rpx;
+  gap: 12rpx;
+}
+
+/* --------------------------------------------------------------------------
+ * 四、底部固定操作条
+ *   demo 没有这个 —— 小程序页面用固定底栏更符合习惯
+ * ------------------------------------------------------------------------- */
+
+.footer-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: #FFFFFF;
+  border-top: 2rpx solid #F0E8E0;
+  padding: 20rpx 36rpx calc(20rpx + env(safe-area-inset-bottom));
+  display: flex;
+  gap: 20rpx;
+  z-index: 20;
+}
+
+.footer-bar .btn {
+  flex: 1;
+}
+
+/* --------------------------------------------------------------------------
+ * 五、遮罩 + 半屏抽屉
+ *   demo 的 .sheet 是给浏览器用的（挂在固定外壳里），
+ *   小程序要自己带遮罩和底部对齐，所以拆成 .mask + .sheet。
+ * ------------------------------------------------------------------------- */
+
+.mask {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.48);
+  z-index: 100;
+  display: flex;
+  align-items: flex-end;
+}
+
+.sheet {
+  width: 100%;
+  background: #FFFFFF;
+  border-radius: 40rpx 40rpx 0 0;
+  padding: 24rpx 32rpx calc(32rpx + env(safe-area-inset-bottom));
+  max-height: 80vh;
+  overflow-y: auto;
+  animation: sheetUp 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes sheetUp {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+/* 半屏抽屉里的副标题与段落 */
+.sheet-sub {
+  display: block;
+  margin-top: 10rpx;
+  font-size: 25rpx;
+  color: #857A6F;
+}
+
+.sheet-p {
+  display: block;
+  margin-top: 20rpx;
+  font-size: 27rpx;
+  line-height: 1.75;
+  color: #4A423B;
+}
+
+.sheet-handle {
+  width: 72rpx;
+  height: 8rpx;
+  border-radius: 4rpx;
+  background: #F0E9E1;
+  margin: 0 auto 20rpx;
+}
+
+/* --------------------------------------------------------------------------
+ * 六、居中弹窗外壳
+ *   demo 的 .dialog 不含遮罩，小程序补一个 .dialog-mask
+ * ------------------------------------------------------------------------- */
+
+.dialog-mask {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.48);
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 60rpx;
+}
+
+.dialog-acts {
+  display: flex;
+  gap: 20rpx;
+}
+
+.dialog-acts .btn {
+  flex: 1;
+}
+
+/* --------------------------------------------------------------------------
+ * 七、图标尺寸
+ * ------------------------------------------------------------------------- */
+
+.ico {
+  width: 32rpx;
+  height: 32rpx;
+  flex: 0 0 32rpx;
+}
+
+.ico-sm {
+  width: 26rpx;
+  height: 26rpx;
+  flex: 0 0 26rpx;
+}
+
+.ico-lg {
+  width: 44rpx;
+  height: 44rpx;
+  flex: 0 0 44rpx;
+}
+
+/* --------------------------------------------------------------------------
+ * 八、提示条
+ *   demo 的 .alert 挂在页面流里，小程序要独立占一行
+ * ------------------------------------------------------------------------- */
+
+.alert {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  margin: 0 36rpx 24rpx;
+  padding: 20rpx 24rpx;
+  border-radius: 24rpx;
+  font-size: 26rpx;
+  line-height: 1.5;
+}
+
+.alert-brand {
+  background: #FFF1E4;
+  color: #E85A00;
+}
+
+.alert-strong {
+  background: #FFECEC;
+  color: #C9302D;
+}
+
+.alert-icon {
+  font-size: 30rpx;
+  flex: 0 0 auto;
+}
+
+/* --------------------------------------------------------------------------
+ * 九、输入框占位符
+ *   小程序不用 ::placeholder，改用 placeholder-class
+ *   （各页面的 input 标签上要写 placeholder-class="ph"）
+ * ------------------------------------------------------------------------- */
+
+.ph {
+  color: #B3A79A;
+}
+
+/* --------------------------------------------------------------------------
+ * 十、小程序独有类（demo 里没有对应物）
+ * --------------------------------------------------------------------------
+ * 【说明】
+ *   这些是小程序页面自己长出来的结构（不是从 demo 搬的），
+ *   所以手写在这里。它们大多只是「排版骨架」，
+ *   颜色/圆角/阴影都沿用 demo 的设计令牌。
+ * ------------------------------------------------------------------------- */
+
+/* ---- 按钮别名（小程序写 class="btn btn-primary"，demo 写 class="btn primary"）---- */
+/* ⚠️ .btn 本体、.btn-primary 的品牌橙、.btn-ghost 的描边 —— 这些 tokens.wxss 里有
+ *    （从 demo 的 .btn / .btn.primary / .btn.ghost 自动转换 + 别名展开），
+ *    这里不重复定义，避免两边打架。
+ *    下面只补 demo 里【没有】的变体。 */
+
+/* 中性按钮 */
+.btn-plain {
+  background: #F0E9E1;
+  color: #1C1613;
+  box-shadow: none;
+}
+
+/* 小程序按钮的 hover-class（按下态） */
+.btn-hover {
+  opacity: 0.86;
+  transform: scale(0.98);
+}
+
+/* 卡片标题 */
+.card-title {
+  display: block;
+  font-size: 31rpx;
+  font-weight: 680;
+  color: #1C1613;
+  line-height: 1.4;
+  margin-bottom: 20rpx;
+}
+
+/* 表单标签 */
+.label {
+  display: block;
+  font-size: 26rpx;
+  font-weight: 600;
+  color: #4A423B;
+  margin-bottom: 12rpx;
+}
+
+/* 页面根（区分首页） */
+.home {
+  background: #FAF7F4;
+}
+
+/* 记录卡 · 元信息行 */
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10rpx 24rpx;
+  margin-top: 20rpx;
+}
+
+.meta-item {
+  font-size: 24rpx;
+  color: #857A6F;
+}
+
+/* 记录卡 · 见证人 */
+.witness {
+  margin-top: 24rpx;
+  padding-top: 24rpx;
+  border-top: 2rpx solid #F0E8E0;
+}
+
+.witness-label {
+  display: block;
+  font-size: 24rpx;
+  color: #857A6F;
+  margin-bottom: 16rpx;
+}
+
+.witness-item {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  margin-bottom: 12rpx;
+}
+
+.witness-item:last-child {
+  margin-bottom: 0;
+}
+
+.witness-name {
+  font-size: 26rpx;
+  color: #4A423B;
+}
+
+/* 记录卡 · 一句话 */
+.quote {
+  margin-top: 24rpx;
+  padding: 24rpx 26rpx;
+  border-radius: 24rpx;
+  background: #FFF1E4;
+}
+
+.quote-text {
+  display: block;
+  font-size: 27rpx;
+  line-height: 1.7;
+  color: #7A3A06;
+}
+
+/* 记录卡 · 底部操作 */
+.actions {
+  display: flex;
+  gap: 20rpx;
+  margin: 24rpx 36rpx 40rpx;
+}
+
+.actions .btn {
+  flex: 1;
+}
+
+/* 数字增减色 */
+.n-v.up {
+  color: #0FBE7E;
+}
+
+.n-v.down {
+  color: #F0413E;
+}
+
+/* 状态色（demo 用 .tag 修饰，这里是纯文字态） */
+.success {
+  color: #0A8A5C;
+}
+
+.failed {
+  color: #C9302D;
+}
+
+.accepted {
+  color: #0A8A5C;
+}
+
+/* 加载文案 */
+.loading-text {
+  display: block;
+  text-align: center;
+  color: #B3A79A;
+  font-size: 26rpx;
+  padding: 60rpx 0;
+}
+
+/* 广场 · 列表 */
+.flag-list {
+  margin: 0 36rpx 24rpx;
+}
+
+/* 见证席 · 面板说明卡 */
+.intro {
+  margin: 0 36rpx 24rpx;
+}
+
+.intro-title {
+  display: block;
+  font-size: 30rpx;
+  font-weight: 680;
+  color: #1C1613;
+  margin-bottom: 12rpx;
+}
+
+.intro-sub {
+  display: block;
+  font-size: 25rpx;
+  color: #857A6F;
+  line-height: 1.7;
+}
+
+/* 见证席 · 任务卡 */
+.task {
+  margin-bottom: 20rpx;
+}
+
+.task-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  margin-bottom: 12rpx;
+}
+
+.task-title {
+  flex: 1;
+  font-size: 29rpx;
+  font-weight: 680;
+  color: #1C1613;
+}
+
+.task-sub {
+  display: block;
+  font-size: 24rpx;
+  color: #857A6F;
+  margin-bottom: 16rpx;
+}
+
+/* 立 Flag · 周期左栏 */
+.period-left {
+  flex: 0 0 auto;
+  width: 200rpx;
+}
+
+/* --------------------------------------------------------------------------
+ * 十、旧类名兼容
+ *   demo 里这些类名带修饰词（如 .tag.brand），
+ *   小程序用的是独立类名（如 .tag-brand）。
+ *   —— tokens.wxss 里已经自动生成了这些连字符别名，
+ *      这里只补 demo 里【没有对应修饰类】的：
+ *      tag-green / tag-orange / tag-red
+ *      （tag-gray 由 tokens 生成 —— demo 的 .tag 默认就是中性灰）
+ * ------------------------------------------------------------------------- */
+
+/* 兼容旧类名 */
+.tag-green {
+  background: #E3F9F0;
+  color: #0A8A5C;
+}
+
+.tag-orange {
+  background: #FFF4DC;
+  color: #A97108;
+}
+
+.tag-red {
+  background: #FFECEC;
+  color: #C9302D;
+}
+
+/* 文本色 */
+.t-muted {
+  color: #857A6F;
+}
+
+.t-small {
+  font-size: 24rpx;
+}
+
+.t-strong {
+  font-weight: 680;
+}
+
+.t-brand {
+  color: #FF6B00;
+}
+
+.t-green {
+  color: #0A8A5C;
+}
+
+.t-orange {
+  color: #A97108;
+}
+
+.t-red {
+  color: #C9302D;
+}
+
+.t-ink3 {
+  color: #857A6F;
+}
+
+.t-ink4 {
+  color: #B3A79A;
+}
+
+/* --------------------------------------------------------------------------
+ * 卡片内的「标题 + 右侧徽标」一行（小程序专有）
+ * --------------------------------------------------------------------------
+ *   demo 里这行是内联 style：
+ *     <div style="display:flex;justify-content:space-between;...">
+ *       <div>见证席</div><span class="tag brand lg">T2</span>
+ *   —— 小程序把内联 style 抽成类，便于统一维护。
+ *   —— margin-bottom 是给下面那根进度条留的间距。
+ * --------------------------------------------------------------------- */
+.vault-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 20rpx;
+}
+
+.vault-row-l {
+  font-size: 30rpx;
+  font-weight: 650;
+  color: #1C1613;
+}
+
+/* --------------------------------------------------------------------------
+ * 日历 · 空格子
+ * --------------------------------------------------------------------------
+ *   日历用 7 列网格，开头几天前面要补空格把日期对齐到星期几。
+ *   —— demo 里补的是 <div></div>（没有类名），小程序这边给个 .cal-pad，
+ *      宽度由网格自动分配，不需要额外样式，但要有这个类存在，
+ *      否则「空格子」和「未打卡的那天」会长得一模一样。
+ * --------------------------------------------------------------------- */
+.cal-pad {
+  display: block;
+}
+
+/* --------------------------------------------------------------------------
+ * 打卡照片缩略图条（.feed-strip 里的格子）
+ * --------------------------------------------------------------------------
+ *   一排正方形的打卡照，围观者可以一路翻下去。
+ *   —— demo 是 flex:1 均分；打卡详情页里改成固定宽度横向滚动。
+ * --------------------------------------------------------------------- */
+.fs-cell {
+  flex: 1;
+  min-width: 0;
+  height: 124rpx;
+  border-radius: 16rpx;
+  overflow: hidden;
+  background: #F5F1ED;
+  position: relative;
+}
+
+.fs-cell image {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.fs-cell.miss {
+  background: #EDE6DE;
+}
+
+.fs-cell.makeup {
+  box-shadow: inset 0 0 0 3rpx #F59300;
+}
+
+/* 最新一天：品牌橙细边框 —— 一眼分出卡片的时间新鲜度 */
+.fs-cell.last {
+  box-shadow: inset 0 0 0 4rpx #FF6B00;
+}
+
+/* 已看过的物证 */
+.fs-cell.seen {
+  box-shadow: inset 0 0 0 4rpx #3F7A58;
+}
+
+/* --------------------------------------------------------------------------
+ * 两格数据行（当日体重 / 较昨日）
+ * --------------------------------------------------------------------------
+ *   demo 的 .tiles 默认是三格，.c2 改成两格。
+ * --------------------------------------------------------------------- */
+.tiles.c2 {
+  flex-wrap: nowrap;
+}
+
+.tiles.c2 .tile {
+  flex: 1;
+  min-width: 0;
+}
+
+/* --------------------------------------------------------------------------
+ * 打卡历史 · 日历顶部的「区间 + 天数」一行
+ * --------------------------------------------------------------------------
+ *   demo 的 .bar-row 是 flex:space-between，
+ *   左边那段是深色加粗的周期区间，右边是天数。
+ *   —— 这里把左右两半各自抽成类（demo 用的是内联 style）。
+ * --------------------------------------------------------------------- */
+.bar-row-l {
+  color: #1C1613;
+  font-weight: 600;
+}
+
+.bar-row-r {
+  color: #857A6F;
+}
+
+/* --------------------------------------------------------------------------
+ * 图例的小圆点（四种状态各一个颜色）
+ * --------------------------------------------------------------------------
+ *   demo 的 .cal-legend i 是一个 10×10 的方块色块，
+ *   但小程序这边要在图例里区分「已打卡 / 断卡 / 补卡 / 未打卡」四种，
+ *   所以拆成四个带颜色的类。
+ * --------------------------------------------------------------------- */
+.cal-dot-mark {
+  display: inline-block;
+  width: 20rpx;
+  height: 20rpx;
+  border-radius: 6rpx;
+  margin-right: 10rpx;
+  vertical-align: -2rpx;
+}
+
+.cal-dot-done {
+  background: #FFF0E6;
+}
+
+.cal-dot-miss {
+  background: #FFECEC;
+}
+
+.cal-dot-makeup {
+  background: #FFF4DC;
+}
+
+.cal-dot-none {
+  background: #F5F1ED;
+}
+
+/* --------------------------------------------------------------------------
+ * 列表行图标的两种底色
+ * --------------------------------------------------------------------------
+ *   打卡记录里每行左边那个小图标：
+ *     绿色底 = 打上了（.row-icon-mint）
+ *     红色底 = 断卡了（.row-icon-rose）
+ * --------------------------------------------------------------------- */
+.row-icon-mint {
+  background: #E3F9F0;
+}
+
+.row-icon-rose {
+  background: #FFECEC;
+}
+
+/* --------------------------------------------------------------------------
+ * 打卡详情页 · 断卡那天的橙底提示
+ * --------------------------------------------------------------------------
+ *   demo 的 .ev-photo.ev-miss 是一块橙色渐变的大方块，
+ *   里面是「这一天没有打卡 / 断卡 · 连续天数归零」两行字。
+ *   —— 小程序里不能给 flex 容器直接塞文字节点，
+ *      所以那两行文字各自抽成类。
+ * --------------------------------------------------------------------- */
+.ev-miss-t {
+  display: block;
+  margin-top: 12rpx;
+  font-size: 28rpx;
+  font-weight: 600;
+  color: #FFFFFF;
+}
+
+.ev-miss-s {
+  display: block;
+  margin-top: 6rpx;
+  font-size: 23rpx;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+/* --------------------------------------------------------------------------
+ * 打卡详情页 · 打卡照本身
+ * --------------------------------------------------------------------------
+ *   demo 的 .ev-photo img 是 width/height 100% + object-fit:cover。
+ *   —— 小程序里 <image> 需要显式 mode="aspectFill" 才能复刻。
+ * --------------------------------------------------------------------- */
+.ev-img {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* --------------------------------------------------------------------------
+ * 打卡详情页 · 见证席判定那一行
+ * --------------------------------------------------------------------------
+ *   demo 是 <div style="display:flex;align-items:center;gap:9px">
+ *   —— 小程序这边把布局和文字各自抽成类。
+ * --------------------------------------------------------------------- */
+.ev-verdict-row {
+  display: flex;
+  align-items: center;
+  gap: 18rpx;
+}
+
+.ev-verdict-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.ev-verdict-t {
+  display: block;
+  font-size: 27rpx;
+  font-weight: 680;
+}
+
+.ev-verdict-d {
+  display: block;
+  margin-top: 4rpx;
+  font-size: 24rpx;
+  color: #857A6F;
+}
+
+/* --------------------------------------------------------------------------
+ * 打卡详情页 · 「AI 轻量校验」那一块
+ * --------------------------------------------------------------------------
+ *   demo 是 <div style="font-size:13.5px;font-weight:650;margin-bottom:9px">
+ *   和一列 .chk（.chk 在 tokens 里已经定义好了）。
+ * --------------------------------------------------------------------- */
+.ev-ai-t {
+  display: block;
+  margin-bottom: 18rpx;
+  font-size: 27rpx;
+  font-weight: 650;
+}
+
+.ev-ai-list {
+  display: block;
+}
+
+/* --------------------------------------------------------------------------
+ * 空态卡（demo 里是内联 style，小程序抽成类）
+ * --------------------------------------------------------------------------
+ *   居中图标 + 一行标题 + 一行说明 + 一个按钮。
+ *   —— 用在「还没有打卡记录」「还没有任何记录」等地方。
+ * --------------------------------------------------------------------- */
+.empty-record {
+  display: block;
+  text-align: center;
+  padding: 56rpx 40rpx;
+}
+
+.empty-record .empty-ico {
+  margin-bottom: 24rpx;
+}
+
+.empty-record .empty-t {
+  display: block;
+  font-size: 30rpx;
+  font-weight: 680;
+  color: #1C1613;
+}
+
+.empty-record .empty-s {
+  display: block;
+  margin-top: 12rpx;
+  font-size: 25rpx;
+  color: #857A6F;
+  line-height: 1.7;
+}
+
+.empty-record .btn {
+  margin-top: 32rpx;
+}
+
+/* --------------------------------------------------------------------------
+ * 招募详情页（rd-*）
+ * --------------------------------------------------------------------------
+ *   demo 里的 .rd-owner / .rd-goal / .rd-status 这一组，
+ *   在 demo/css/app.css 里是【独立定义】的（不是任何家族的后代），
+ *   而 build-wxss.js 的白名单里没列出来 —— 整组丢失，
+ *   表现是「招募详情页只有一堆没有样式的文字」。
+ *   —— 这里按 demo 的值补齐。
+ * --------------------------------------------------------------------- */
+.rd-owner {
+  display: flex;
+  align-items: center;
+  gap: 24rpx;
+  padding: 28rpx;
+}
+
+.rd-ava {
+  flex: 0 0 auto;
+}
+
+.rd-ava-img {
+  width: 96rpx;
+  height: 96rpx;
+  border-radius: 32rpx;
+  display: block;
+}
+
+.rd-owner-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.rd-owner-name {
+  display: block;
+  font-size: 31rpx;
+  font-weight: 700;
+  color: #1C1613;
+}
+
+.rd-owner-id {
+  display: block;
+  margin-top: 4rpx;
+  font-size: 23rpx;
+  color: #B3A79A;
+}
+
+.rd-owner-sub {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16rpx;
+  margin-top: 8rpx;
+  font-size: 23rpx;
+  color: #857A6F;
+}
+
+.rd-goal {
+  padding: 28rpx;
+}
+
+.rd-goal-t {
+  display: block;
+  font-size: 30rpx;
+  font-weight: 680;
+  color: #1C1613;
+  line-height: 1.45;
+}
+
+.rd-goal-s {
+  display: block;
+  margin-top: 10rpx;
+  font-size: 25rpx;
+  color: #857A6F;
+}
+
+.rd-goal-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16rpx;
+  margin-top: 18rpx;
+  font-size: 23rpx;
+  color: #857A6F;
+}
+
+.rd-status {
+  padding: 8rpx 28rpx;
+}
+
+.rd-st-row {
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
+  padding: 22rpx 0;
+  border-bottom: 2rpx solid #F0E8E0;
+  font-size: 25rpx;
+}
+
+.rd-st-k {
+  flex: 0 0 auto;
+  color: #857A6F;
+  width: 128rpx;
+}
+
+.rd-st-v {
+  margin-left: auto;
+  color: #1C1613;
+  font-weight: 650;
+}
+
+.rd-st-clock {
+  color: #FF6B00;
+}
+
+/* --------------------------------------------------------------------------
+ * 小条目（.mini 家族）
+ * --------------------------------------------------------------------------
+ *   demo 的 .mini 是「一行左标题 + 右数值」的小行，
+ *   用在「客服 / 申诉」页的记录列表里。
+ *   —— demo 里 .mini-k / .mini-v 是独立规则，
+ *      build-wxss.js 的白名单只收了 .mini，两兄弟被漏掉了。
+ * --------------------------------------------------------------------- */
+.mini-k {
+  color: #857A6F;
+  flex: 0 0 auto;
+}
+
+.mini-v {
+  margin-left: auto;
+  font-weight: 600;
+}
+
+/* --------------------------------------------------------------------------
+ * 打卡成功页 · 顶部大圆勾（demo 用内联 style，小程序抽成类）
+ * --------------------------------------------------------------------------
+ *   demo 的 .cd-hero 那一段是内联 style：
+ *     容器  text-align:center; padding:44px 20px 30px
+ *     图标  76px 圆 + 薄荷底 + 居中
+ *     标题  22px / 730 字重
+ *     副标  13.5px / 灰
+ *   —— 小程序把内联 style 抽成类，方便统一维护。
+ * --------------------------------------------------------------------- */
+.cd-hero {
+  display: block;
+  text-align: center;
+  padding: 88rpx 40rpx 60rpx;
+}
+
+.cd-hero-ico {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 152rpx;
+  height: 152rpx;
+  margin: 0 auto;
+  border-radius: 50%;
+  background: #E3F9F0;
+  color: #3F7A58;
+}
+
+.cd-hero-t {
+  display: block;
+  margin-top: 28rpx;
+  font-size: 44rpx;
+  font-weight: 730;
+  letter-spacing: -1rpx;
+  color: #1C1613;
+}
+
+.cd-hero-s {
+  display: block;
+  margin-top: 8rpx;
+  font-size: 27rpx;
+  color: #857A6F;
+}
+
+/* --------------------------------------------------------------------------
+ * 记录卡 · 标题区的弹性容器（小程序专有）
+ * --------------------------------------------------------------------------
+ *   demo 的 .feed-head 里，第一格是【flex:1 + min-width:0】的容器，
+ *   里面装 .feed-name 和 .feed-meta。
+ *   —— demo 把它写成内联 style，小程序这边没有内联 style 的写法习惯，
+ *      抽成一个类：.feed-head-main。
+ *   —— min-width:0 是关键：不加的话，长标题会把状态徽标挤变形。
+ * --------------------------------------------------------------------- */
+.feed-head-main {
+  flex: 1;
+  min-width: 0;
+}
+
+/* --------------------------------------------------------------------------
+ * 折叠区里的列表（demo: fold() 内部套的 .list.sparse）
+ * --------------------------------------------------------------------------
+ *   demo 的 fold() 展开后，里面是一个【负 margin 的列表】——
+ *   列表要往左右各伸出 16px，贴住卡片的内边沿，
+ *   这样展开出来的行和上面没收起时的行是【同一条左边线】。
+ *
+ *   小程序这边 .list.sparse 已经有负 margin 规则了，
+ *   但折叠区里多包了一层 .fold-inner（demo 里也有），
+ *   负 margin 会被这层吃掉，所以这里要重新还回去。
+ * --------------------------------------------------------------------- */
+.fold-list {
+  margin-left: -32rpx;
+  margin-right: -32rpx;
+}
+
+/* --------------------------------------------------------------------------
+ * 记录卡底部的「取消」条（demo: .feed-cancel）
+ * --------------------------------------------------------------------------
+ *   ⚠️ 这里【不再重复定义】.feed-cancel ——
+ *   tokens.wxss 里已经有一份（由 demo CSS 自动转换而来，
+ *   底色用的是 --surface-2 #FDFAF7、分割线用的是 --line #F0E8E0）。
+ *   两边都写 → 同一份样式有两个出处，早晚走形。
+ *   —— 检查器 check-styles.js 会把「tokens 与 adapter 重复定义」判为失败。
+ * --------------------------------------------------------------------- */
+
+/* --------------------------------------------------------------------------
+ * 整块独占一行的说明文字（demo: .field-hint + inline 变体）
+ * --------------------------------------------------------------------------
+ *   demo 里 .field-hint 默认是【跟在某个元素下面】的说明，
+ *   偶尔需要一个【自己占一整行】的版本（居中、带上下留白）。
+ *   这里补一个 .field-hint-block。
+ * --------------------------------------------------------------------- */
+.field-hint-block {
+  display: block;
+  margin-top: 16rpx;
+  text-align: center;
+}
+
+/* --------------------------------------------------------------------------
+ * 十一、登录页 · 小程序特有
+ * --------------------------------------------------------------------------
+ * 【为什么这里有登录页的东西】
+ *   demo 的登录页有【手机号登录】那一栏（输入框 + 验证码 + 登录按钮）。
+ *   小程序端走【A 方案】只做微信登录 —— 手机号短信验证码需要
+ *   腾讯云短信服务 + 号码认证资质，提审成本高，且小程序拿不到短信能力。
+ *   所以那一栏改成一行说明文案，这就是 .login-more 的来历。
+ *
+ * 【.login-more 放在微信按钮下面】
+ *   demo 的 .login-pane 是绝对定位铺满的、上下居中，
+ *   所以这行说明会跟着居中 —— 位置跟 demo 的手机号态对齐，
+ *   切页面时整体画面不跳。
+ * --------------------------------------------------------------------- */
+.login-more {
+  display: block;
+  margin-top: 24rpx;
+  text-align: center;
+  font-size: 23rpx;
+  color: #B3A79A;
+  line-height: 1.6;
+}
+
+/* --------------------------------------------------------------------------
+ * 十二、登录页 · 测试账号面板（内测用）
+ * --------------------------------------------------------------------------
+ * 【为什么单独开一块】
+ *   这套样式 demo 里完全没有（demo 没有测试账号这回事），
+ *   所以只能手写在小程序适配层。
+ *   ⚠️ 千万别去改 tools/build-wxss.js 的白名单 ——
+ *      demo 里没有这些类，加进白名单会触发 check-styles.js 的
+ *      「WXML 用了但没有样式」或「tokens 和 adapter 重复定义」报警。
+ *
+ * 【视觉口径】
+ *   刻意做得很轻（浅底 + 小字 + 虚线感），
+ *   让它看起来像「开发时的小开关」而不是产品功能。
+ *   —— 需求原话：「额外增加一个小小的测试账号切换按钮/下拉面板」。
+ *
+ * 【上线前删除】
+ *   删掉本段全部 .test-* 样式。
+ * --------------------------------------------------------------------- */
+
+/* 面板外框 */
+.test-box {
+  margin: 32rpx 36rpx 0;
+  padding: 24rpx 26rpx;
+  border-radius: 24rpx;
+  background: #F7F2ED;
+  border: 2rpx dashed #E4D9CF;
+}
+
+/* 面板标题行 */
+.test-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12rpx;
+}
+
+/* 「内测」小徽标 */
+.test-tag {
+  display: inline-block;
+  padding: 4rpx 12rpx;
+  border-radius: 8rpx;
+  background: #FF6B00;
+  color: #FFFFFF;
+  font-size: 19rpx;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.test-title {
+  font-size: 25rpx;
+  font-weight: 650;
+  color: #4A423B;
+}
+
+.test-hint {
+  flex: 1;
+  min-width: 0;
+  font-size: 21rpx;
+  color: #B3A79A;
+}
+
+/* 下拉选择框 */
+.test-picker {
+  display: block;
+  margin-top: 18rpx;
+}
+
+.test-select {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+  height: 72rpx;
+  padding: 0 20rpx;
+  border-radius: 16rpx;
+  background: #FFFFFF;
+  border: 2rpx solid #EDE4DA;
+}
+
+.test-select-text {
+  flex: 1;
+  min-width: 0;
+  font-size: 26rpx;
+  color: #1C1613;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 没选时的占位文字 —— 灰一点 */
+.test-ph {
+  color: #B3A79A;
+}
+
+/* 选中后的详情区 */
+.test-detail {
+  margin-top: 20rpx;
+}
+
+.test-info {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8rpx 16rpx;
+}
+
+.test-info-name {
+  font-size: 25rpx;
+  font-weight: 650;
+  color: #1C1613;
+}
+
+.test-info-meta {
+  font-size: 22rpx;
+  color: #857A6F;
+}
+
+/* 操作按钮行 */
+.test-acts {
+  display: flex;
+  gap: 16rpx;
+  margin-top: 20rpx;
+}
+
+.test-btn {
+  flex: 1;
+}
+
+/* ⚠️ .btn-sm / .btn-primary / .btn-ghost 本体都在 tokens.wxss 里
+ *   （从 demo 的 .btn / .btn.primary / .btn.ghost 转换而来），
+ *   这里不重复定义，避免 check-styles.js 判为「打架」。 */

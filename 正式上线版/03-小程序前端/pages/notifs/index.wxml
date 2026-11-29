@@ -1,29 +1,117 @@
+<!--
+  亏了 · 正式上线版 · 通知
+  ===========================================================================
+  【这个页面回答什么】
+    「有什么在等我处理」
+
+  【结构对齐 demo: PAGES.notifs】
+    ① 导航栏（大标题「通知」+ 右上角「全部已读」）
+    ② 分栏切换（全部 / 判定·邀请）—— 带未读数徽标
+    ③ 通知列表（一行一条，左侧图标 + 标题 + 正文 + 时间 + 动作按钮 + 未读点）
+    ④ 「我提的异议」区块（只在「全部」栏底部）
+    ⑤ 空态
+
+  【⚠️ 通知行的结构（demo: notifRow）】
+    整行是「压扁」的：
+      · 标题一行
+      · 下面一行：正文 + 时间 +（右侧）动作按钮
+    —— 时间提到正文行右边，动作按钮并到整行右侧，
+       整体在一条水平中线上（不是 baseline 对齐）。
+-->
 <view class="page">
+
   <view class="status-bar"></view>
 
-  <view class="head">
-    <text class="head-title">通知</text>
-    <text class="head-sub" bindtap="goWitness">我的见证任务 ›</text>
-  </view>
-
-  <view class="filters">
-    <view class="filter {{filter === item.key ? 'on' : ''}}"
-          wx:for="{{filters}}" wx:key="key"
-          data-key="{{item.key}}" bindtap="selectFilter">{{item.label}}</view>
-  </view>
-
-  <view class="notif-list">
-    <view class="notif {{item.isRead ? '' : 'unread'}}"
-          wx:for="{{list}}" wx:key="id"
-          wx:if="{{filter === 'all' || (filter === 'todo' ? isTodo(item) : !isTodo(item))}}"
-          data-index="{{index}}" bindtap="openItem">
-      <view class="notif-dot" wx:if="{{!item.isRead}}"></view>
-      <text class="notif-title">{{item.title}}</text>
-      <text class="notif-content">{{item.content}}</text>
-      <text class="t-muted t-small">{{item.createdAt}}</text>
+  <!-- ============ 导航栏 ============ -->
+  <view class="navbar navbar-big">
+    <text class="navbar-brand">通知</text>
+    <view class="navbar-action">
+      <text class="read-all" wx:if="{{unreadCount > 0}}" bindtap="readAll">全部已读</text>
     </view>
   </view>
 
-  <view class="empty" wx:if="{{!loading && list.length === 0}}">还没有通知</view>
-  <view class="loading" wx:if="{{loading}}">加载中…</view>
+  <!-- ============ 分栏（全部 / 判定·邀请）============ -->
+  <view class="seg notif-seg">
+    <button wx:for="{{tabs}}" wx:key="key"
+            class="{{tab === item.key ? 'on' : ''}}"
+            data-key="{{item.key}}" bindtap="setTab">
+      <text>{{item.label}}</text>
+      <text class="seg-n" wx:if="{{item.n > 0}}">{{item.n}}</text>
+    </button>
+  </view>
+
+  <!-- ============ 通知列表 ============ -->
+  <view class="notif-list" wx:if="{{list.length > 0}}">
+    <view class="swipe" wx:for="{{list}}" wx:key="key" data-key="{{item.key}}">
+      <!-- 底层：删除按钮（左滑露出） -->
+      <view class="swipe-del" data-id="{{item.id}}" catchtap="dismiss">
+        <k-icon name="close" color="#FFFFFF" size="28" />
+        <text>删除</text>
+      </view>
+
+      <!-- 上层：内容（可以左右拖） -->
+      <view class="swipe-content {{item.swipeOpen ? 'open' : ''}}">
+        <view class="notif-row {{item.unread ? 'unread' : ''}} {{item.done ? 'done' : ''}}"
+              data-id="{{item.id}}" bindtap="openItem">
+          <view class="notif-ico">
+            <k-icon name="{{item.icon}}" color="{{item.done ? '#0FBE7E' : (item.unread ? '#FFFFFF' : '#857A6F')}}" size="26" />
+          </view>
+
+          <view class="notif-main">
+            <text class="notif-title">{{item.title}}</text>
+            <view class="notif-line">
+              <text class="notif-body">{{item.body}}</text>
+              <text class="notif-ts" wx:if="{{item.tsText}}">{{item.tsText}}</text>
+            </view>
+          </view>
+
+          <!-- 动作按钮（只在「要我行动」时有） -->
+          <view class="notif-acts" wx:if="{{item.act}}">
+            <text class="notif-act ghost" wx:if="{{item.act === 'replyInvite'}}"
+                  data-id="{{item.id}}" catchtap="declineInvite">拒绝</text>
+            <text class="notif-act" data-id="{{item.id}}" catchtap="doAction">{{item.actLabel}}</text>
+          </view>
+          <text class="notif-act expired" wx:if="{{item.expired}}">{{item.actLabel}}</text>
+
+          <view class="notif-dot" wx:if="{{item.unread}}"></view>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <!-- ============ 空态 ============ -->
+  <view class="empty-hero" wx:elif="{{!loading}}">
+    <view class="empty-ico">
+      <k-icon name="{{tab === 'action' ? 'checkCircle' : 'bell'}}" color="#FFFFFF" size="56" />
+    </view>
+    <text class="empty-t">{{tab === 'action' ? '没有要你处理的事' : '还没有通知'}}</text>
+    <text class="empty-s" wx:if="{{tab === 'action'}}">待判定的节点、见证席邀请、异议进展</text>
+    <text class="empty-s" wx:else>断卡提醒、见证席判定、结局通知</text>
+    <text class="empty-s">都会出现在这里</text>
+    <button class="btn block empty-cta" bindtap="goSquare">去广场看看别人的 Flag</button>
+  </view>
+
+  <!-- ============ 我提的异议（只在「全部」栏）============ -->
+  <view class="section" wx:if="{{tab === 'all' && objections.length > 0}}">
+    <view class="section-head">
+      <text class="section-title">我提的异议</text>
+      <text class="section-sub">{{objections.length}} 条</text>
+    </view>
+    <view class="list">
+      <view class="row tap" wx:for="{{objections}}" wx:key="id"
+            data-id="{{item.flagId}}" bindtap="goFlag">
+        <view class="row-icon row-icon-rose">
+          <k-icon name="alert" color="#B03B40" size="28" />
+        </view>
+        <view class="row-main">
+          <text class="row-title">{{item.flagUser}} · {{item.flagTitle}}</text>
+          <text class="row-sub">{{item.reason}}</text>
+          <text class="row-sub row-sub-xs">{{item.ts}}</text>
+        </view>
+        <text class="tag {{item.tagCls}}">{{item.statusText}}</text>
+      </view>
+    </view>
+  </view>
+
+  <view class="loading-text" wx:if="{{loading}}">加载中…</view>
 </view>

@@ -1,0 +1,71 @@
+<!--
+  亏了 · 正式上线版 · 我监督的局
+  ===========================================================================
+  【这个页面回答什么】
+    「我盯着哪些局」
+
+  【结构对齐 demo: PAGES.subs】
+    ① 「我监督的 Flag」列表
+       每行：头像 / 发起人 / 标题 / 进度条 / 进度文案 / 状态标签 / 「取消监督」
+    ② 空态（还没监督任何人）
+
+  【⚠️ 「取消监督」必须二次确认】
+    demo 的用户口径：「把右边的按钮改为『取消监督』，
+    用户点击后，小窗二次确认。」
+    —— 广场卡片和详情页的眼睛图标是轻量的一下切换（那里没有整行可点），
+       但这里是列表页、取消是不可逆的，所以必须 wx.showModal 确认。
+
+  【⚠️ 这一页【没有】任何开关】
+    demo 的用户口径：「断卡、判负、结算正常提醒，没什么开关。
+    每日打卡不提醒。」—— 那整块说明挪到了「我的」页。
+-->
+<view class="page">
+  <view class="status-bar"></view>
+
+  <!-- 导航（demo: navRow('我监督的局')） -->
+  <view class="navbar">
+    <view class="navbar-back" bindtap="onBack">‹</view>
+    <text class="navbar-title">我监督的局</text>
+    <view class="navbar-back"></view>
+  </view>
+
+  <view class="section">
+    <view class="section-head">
+      <text class="section-title">我监督的 Flag</text>
+      <text class="section-sub">{{list.length}} 个</text>
+    </view>
+
+    <view class="list" wx:if="{{list.length > 0}}">
+      <view class="row tap sub-row" wx:for="{{list}}" wx:key="id"
+            data-id="{{item.id}}" bindtap="goFlag">
+        <view class="row-ava">
+          <image class="sub-ava" src="{{item.avatar}}" mode="aspectFill" wx:if="{{item.avatar}}"></image>
+          <view class="avatar avatar-sm" wx:else>{{item.initial}}</view>
+        </view>
+        <view class="row-main">
+          <text class="row-title">{{item.name}}</text>
+          <text class="row-sub sub-title">{{item.title}}</text>
+          <view class="bar {{item.barCls}}">
+            <view class="bar-fill" style="width:{{item.progress}}%"></view>
+          </view>
+          <text class="row-sub sub-progress">{{item.progressText}}</text>
+        </view>
+        <view class="sub-right">
+          <text class="status-pill {{item.pillCls}}">{{item.statusText}}</text>
+          <button class="btn ghost btn-sm" catchtap="doUnsubscribe"
+                  data-id="{{item.id}}" data-name="{{item.name}}">取消监督</button>
+        </view>
+      </view>
+    </view>
+
+    <!-- 空态 -->
+    <view class="card empty-record" wx:else>
+      <view class="empty-ico">
+        <k-icon name="eyeOpen" color="#FFFFFF" size="48" />
+      </view>
+      <text class="empty-t">还没监督任何人</text>
+      <text class="empty-s">监督之后，别人 Flag 的断卡和结局第一时间推给你</text>
+      <button class="btn btn-primary btn-sm" bindtap="goSquare">去广场挑一个</button>
+    </view>
+  </view>
+</view>

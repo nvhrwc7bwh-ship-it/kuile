@@ -1,5 +1,7 @@
 {
   "pages": [
+    "pages/splash/index",
+    "pages/login/index",
     "pages/index/index",
     "pages/square/index",
     "pages/notifs/index",
@@ -7,18 +9,40 @@
     "pages/create/index",
     "pages/checkin/index",
     "pages/flag/index",
+    "pages/myFlags/index",
+    "pages/created/index",
+    "pages/checkinDone/index",
+    "pages/checkinLog/index",
+    "pages/checkinLogItem/index",
+    "pages/flagMenu/index",
+    "pages/credDetail/index",
+    "pages/share/index",
+    "pages/editProfile/index",
+    "pages/supervisorCard/index",
+    "pages/recruitDetail/index",
+    "pages/subs/index",
+    "pages/following/index",
+    "pages/objection/index",
+    "pages/appeal/index",
+    "pages/witnessEarnings/index",
+    "pages/verdictDetail/index",
+    "pages/witnessPool/index",
     "pages/witness/index",
     "pages/profile/index",
-    "pages/record/index"
+    "pages/record/index",
+    "pages/agreement/index",
+    "pages/privacy/index",
+    "pages/safeStop/index",
+    "pages/depositAgreement/index"
   ],
   "window": {
     "navigationStyle": "custom",
-    "backgroundColor": "#F7F5F2",
+    "backgroundColor": "#FAF7F4",
     "backgroundTextStyle": "dark"
   },
   "tabBar": {
-    "color": "#9A938A",
-    "selectedColor": "#1F5F4E",
+    "color": "#B3A79A",
+    "selectedColor": "#FF6B00",
     "backgroundColor": "#FFFFFF",
     "borderStyle": "white",
     "list": [
@@ -27,6 +51,15 @@
       { "pagePath": "pages/notifs/index", "text": "通知" },
       { "pagePath": "pages/me/index", "text": "我的" }
     ]
+  },
+  "usingComponents": {
+    "k-icon": "/components/icon/index",
+    "k-sheet": "/components/sheet/index",
+    "k-dialog": "/components/dialog/index",
+    "k-picker": "/components/picker/index",
+    "k-check": "/components/check/index",
+    "k-seg": "/components/seg/index",
+    "text-page": "/components/text-page/index"
   },
   "style": "v2",
   "sitemapLocation": "sitemap.json",

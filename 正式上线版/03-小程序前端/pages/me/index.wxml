@@ -1,66 +1,278 @@
-<view class="page" wx:if="{{user}}">
+<!--
+  亏了 · 正式上线版 · 我的
+  ===========================================================================
+  【这个页面回答什么】
+    「我是谁、我的信用分多少、我立的局、我当见证席的情况」
+
+  【结构对齐 demo: PAGES.profile】
+    ① 资料卡（.me-card）—— 与「Ta 的主页」完全同款
+    ② 信用分面板（.credit-panel）
+    ③ 我的记录（.list + .row）
+    ④ 功能区（我关注的人 / 我监督的局 / 见证席面板）
+    ⑤ 法律与安全
+
+  【⚠️ 关键约束】
+    资料卡这套结构在 demo 里被【两个页面】共用（我的 / Ta 的主页），
+    两边长得必须一样 —— 所以两个页面用同一套类名（.me-card / .me-top …），
+    不要在这一页另起一套（比如 .user-card / .u-avatar），那会让两个页面长得不一样。
+-->
+<view class="page">
+
   <view class="status-bar"></view>
 
-  <!-- 用户卡 -->
-  <view class="card user-card" bindtap="goProfile">
-    <view class="u-avatar">{{user.nickname[0]}}</view>
-    <view class="u-info">
-      <text class="u-name">{{user.nickname}}</text>
-      <text class="u-bio" wx:if="{{user.bio}}">{{user.bio}}</text>
-      <view class="credit-row">
-        <text class="credit-num">{{user.creditScore}}</text>
-        <text class="credit-tier">{{user.creditTier}}</text>
+  <!-- ============ 导航栏（demo: navBig('我的') + 编辑资料按钮）============ -->
+  <view class="navbar navbar-big">
+    <text class="navbar-brand">我的</text>
+    <view class="navbar-action">
+      <view class="nav-btn" bindtap="goEditProfile">
+        <k-icon name="pencil" color="#1C1613" size="30" />
       </view>
     </view>
-    <text class="u-arrow">›</text>
   </view>
 
-  <!-- 押金与权限 -->
-  <view class="card">
-    <view class="kv"><text class="k">押金上限</text><text class="v">{{user.depositMax}} 元</text></view>
-    <view class="kv"><text class="k">失败扣收比例</text><text class="v">{{user.failRate * 100}}%</text></view>
-    <view class="kv"><text class="k">累计发起</text><text class="v">{{user.flagsCreated}} 个 Flag</text></view>
-    <view class="kv"><text class="k">累计互动</text><text class="v">{{user.interactionCount}} 次</text></view>
-  </view>
+  <block wx:if="{{user}}">
 
-  <!-- 我的 Flag -->
-  <view class="card">
-    <view class="card-head">
-      <text class="card-title">我的 Flag</text>
-      <text class="link" bindtap="goCreate">+ 立一个</text>
-    </view>
-    <view class="my-flag" wx:for="{{flags}}" wx:key="id" data-id="{{item.id}}" bindtap="goFlag">
-      <view class="mf-left">
-        <text class="mf-title">{{item.title}}</text>
-        <text class="mf-sub">{{item.days}} 天 · 打卡 {{item.checkedDays}}/{{item.days}} · 押金 {{item.deposit}} 元</text>
+    <!-- ============ ① 资料卡 ============ -->
+    <view class="card me-card">
+      <view class="me-top">
+        <!-- 头像：点一下进「更换头像」入口（demo: .me-ava-cam 小相机徽标） -->
+        <view class="me-ava" bindtap="pickAvatar">
+          <view class="avatar avatar-xl avatar-ring">{{user.initial}}</view>
+          <view class="me-ava-cam">
+            <k-icon name="pencil" color="#FFFFFF" size="18" />
+          </view>
+        </view>
+
+        <view class="me-info">
+          <!-- 第一行：名字（大字，唯一的主角） -->
+          <text class="me-name">{{user.name}}</text>
+          <!-- 第二行：ID号（浅灰小字 —— 备查信息，不该抢戏） -->
+          <text class="me-id">ID：{{user.userCode || '—'}}</text>
+          <!-- 第三行：性别 / 年龄 / 省份 / 加入亏了 XX 天 -->
+          <view class="me-sub">
+            <text wx:if="{{user.gender}}">{{user.gender}}</text>
+            <text wx:if="{{user.age}}">{{user.age}}岁</text>
+            <text>{{user.province || '中国'}}</text>
+            <text>加入亏了 {{user.daysInApp || 0}} 天</text>
+          </view>
+          <text class="me-bio" wx:if="{{user.bio}}">{{user.bio}}</text>
+        </view>
       </view>
-      <text class="tag {{item.status === 'success' ? 'tag-green' : (item.status === 'failed' ? 'tag-red' : 'tag-gray')}}">
-        {{item.status === 'prep' ? '筹备中' : (item.status === 'running' ? '进行中' : (item.status === 'success' ? '已达标' : '未达标'))}}
-      </text>
-    </view>
-    <text class="t-muted t-small" wx:if="{{flags.length === 0}}">还没有立过 Flag</text>
-  </view>
 
-  <!-- 功能区 -->
-  <view class="card">
-    <text class="card-title">我的</text>
-    <view class="func" bindtap="goWitness">
-      <text class="func-icon">🤝</text>
-      <text class="func-label">见证席任务</text>
-      <text class="func-badge" wx:if="{{witnessCount > 0}}">{{witnessCount}}</text>
-      <text class="u-arrow">›</text>
+      <!-- 三格社交数据：累计点赞 / 关注我 / 我见证过 -->
+      <view class="me-stats cols3">
+        <view class="me-stat">
+          <text class="me-stat-v">{{user.likeCount || 0}}</text>
+          <text class="me-stat-l">累计点赞</text>
+        </view>
+        <view class="me-stat">
+          <text class="me-stat-v">{{user.followerCount || 0}}</text>
+          <text class="me-stat-l">关注我</text>
+        </view>
+        <view class="me-stat">
+          <text class="me-stat-v">{{user.witnessCount || 0}}</text>
+          <text class="me-stat-l">我见证过</text>
+        </view>
+      </view>
     </view>
-    <view class="func" bindtap="goCreditLogs">
-      <text class="func-icon">📊</text>
-      <text class="func-label">信用分明细</text>
-      <text class="u-arrow">›</text>
+
+    <!-- ============ ② 信用分面板 ============ -->
+    <view class="section">
+      <view class="section-head">
+        <text class="section-title">信用分</text>
+        <text class="section-sub">决定你能押多少、失败扣多少</text>
+      </view>
+      <view class="card credit-panel">
+        <view class="credit-v">
+          <text>{{credit.score}}</text>
+          <text class="credit-v-tier {{credit.tierCls}}">{{credit.tierName}}</text>
+        </view>
+        <text class="credit-lv" wx:if="{{credit.atTop}}">已到顶</text>
+        <text class="credit-lv" wx:else>距下一等级还差 {{credit.gap}} 分</text>
+        <view class="bar">
+          <view style="width: {{credit.percent}}%"></view>
+        </view>
+        <view class="credit-scale">
+          <text wx:for="{{credit.scale}}" wx:key="text">{{item.text}}</text>
+        </view>
+      </view>
     </view>
-    <view class="func" bindtap="goAgreement">
-      <text class="func-icon">📄</text>
-      <text class="func-label">用户协议与隐私政策</text>
-      <text class="u-arrow">›</text>
+
+    <!-- ============ ③ 我的记录 ============ -->
+    <view class="section">
+      <view class="section-head">
+        <text class="section-title">我的记录</text>
+        <text class="section-sub brand" wx:if="{{flags.length > 3}}" bindtap="goAllFlags">全部 ›</text>
+      </view>
+
+      <view class="list" wx:if="{{flags.length > 0}}">
+        <view class="row tap" wx:for="{{flags}}" wx:key="id"
+              data-id="{{item.id}}" bindtap="goFlag">
+          <view class="row-icon row-icon-brand">
+            <k-icon name="target" color="#FF6B00" size="28" />
+          </view>
+          <view class="row-main">
+            <text class="row-title">{{item.title}}</text>
+            <text class="row-sub">{{item.statusText}} · 打卡 {{item.checkedDays}}/{{item.totalDays}}</text>
+          </view>
+          <text class="tag {{item.tagCls}}">{{item.tagText}}</text>
+        </view>
+      </view>
+      <text class="field-hint" wx:if="{{flags.length > 0}}">失败记录不可删除（设计如此）</text>
+
+      <!-- 空态 -->
+      <view class="card empty-record" wx:else>
+        <view class="empty-ico">
+          <k-icon name="target" color="#FFFFFF" size="48" />
+        </view>
+        <text class="empty-t">还没有任何记录</text>
+        <text class="empty-s">立一个 Flag 之后，打卡记录和结局都会留在这里</text>
+        <button class="btn block empty-cta" bindtap="goCreate">立第一个 Flag</button>
+      </view>
     </view>
-  </view>
+
+    <!-- ============ ④ 功能区 ============ -->
+    <view class="section">
+      <view class="section-head">
+        <text class="section-title">功能</text>
+      </view>
+      <view class="list sparse">
+        <view class="row tap" bindtap="goFollowing">
+          <view class="row-icon">
+            <k-icon name="users" color="#FF6B00" size="28" />
+          </view>
+          <view class="row-main">
+            <text class="row-title">我关注的人</text>
+            <text class="row-sub">{{followingCount ? followingCount + ' 个人' : '关注后他新开的局你会看到'}}</text>
+          </view>
+          <k-icon name="chevR" color="#B3A79A" size="26" />
+        </view>
+
+        <view class="row tap" bindtap="goSupervised">
+          <view class="row-icon">
+            <k-icon name="eyeOpen" color="#FF6B00" size="28" />
+          </view>
+          <view class="row-main">
+            <text class="row-title">我监督的局</text>
+            <text class="row-sub">{{supervisedCount ? supervisedCount + ' 个' : '在广场点眼睛就监督了这一局'}}</text>
+          </view>
+          <k-icon name="chevR" color="#B3A79A" size="26" />
+        </view>
+
+        <view class="row tap" bindtap="goWitness">
+          <view class="row-icon">
+            <k-icon name="bell" color="#FF6B00" size="28" />
+          </view>
+          <view class="row-main">
+            <text class="row-title">见证席面板</text>
+            <text class="row-sub">{{witnessPending ? witnessPending + ' 个节点待你判定' : (witnessCount ? '暂无待判定的节点' : '成为见证席后，判定节点会推给你')}}</text>
+          </view>
+          <k-icon name="chevR" color="#B3A79A" size="26" />
+        </view>
+      </view>
+
+      <!-- ============ ④-b 「更多功能」折叠区（demo: fold('更多功能', …)）============
+           demo 这里有一个【可展开/收起的折叠块】，里面藏着两行：
+             · 见证席收益   → witnessEarnings 页
+             · 我的记录卡   → supervisorCard 页
+           —— 折叠块的意义是【这两行是低频入口】，不展开就看不见，
+              避免功能区一上来就七八行把「我关注的人 / 我监督的局」这些高频项挤下去。
+           ⚠️ 之前这一块整个漏掉了 —— 对照 demo 才发现少了两个入口。 -->
+      <view class="fold {{moreOpen ? 'fold-open' : ''}}">
+        <view class="fold-btn" bindtap="toggleMore">
+          <text>更多功能</text>
+          <k-icon name="chevR" color="#B3A79A" size="26" />
+        </view>
+        <view class="fold-body">
+          <view class="fold-inner">
+            <view class="list sparse fold-list">
+              <view class="row tap" bindtap="goWitnessEarnings">
+                <view class="row-icon">
+                  <k-icon name="scale2" color="#FF6B00" size="28" />
+                </view>
+                <view class="row-main">
+                  <text class="row-title">见证席收益</text>
+                </view>
+                <text class="row-val">{{witnessCount}}</text>
+                <k-icon name="chevR" color="#B3A79A" size="26" />
+              </view>
+              <view class="row tap" bindtap="goSupervisorCard">
+                <view class="row-icon">
+                  <k-icon name="ticket" color="#FF6B00" size="28" />
+                </view>
+                <view class="row-main">
+                  <text class="row-title">我的记录卡</text>
+                  <text class="row-sub">「我监督了 30 天」</text>
+                </view>
+                <k-icon name="chevR" color="#B3A79A" size="26" />
+              </view>
+            </view>
+          </view>
+        </view>
+      </view>
+    </view>
+
+    <!-- ============ ⑤ 法律与安全 ============ -->
+    <view class="section">
+      <view class="section-head">
+        <text class="section-title">法律与安全</text>
+      </view>
+      <text class="field-hint">断卡、判负、结算会通知你；每日打卡不提醒。所有通知都在「通知」里。</text>
+      <view class="list sparse">
+        <view class="row tap" bindtap="goAgreement">
+          <view class="row-icon">
+            <k-icon name="doc" color="#FF6B00" size="28" />
+          </view>
+          <view class="row-main">
+            <text class="row-title">用户协议</text>
+          </view>
+          <k-icon name="chevR" color="#B3A79A" size="26" />
+        </view>
+        <view class="row tap" bindtap="goPrivacy">
+          <view class="row-icon">
+            <k-icon name="lock" color="#FF6B00" size="28" />
+          </view>
+          <view class="row-main">
+            <text class="row-title">隐私政策</text>
+          </view>
+          <k-icon name="chevR" color="#B3A79A" size="26" />
+        </view>
+        <!-- ⚠️ demo 的「法律与安全」是 5 行，这里之前漏了 2 行：
+             安全减重须知 + 押金协议。
+             —— 漏掉的后果：用户在小程序里【点不到】这两份协议，
+                提审时「协议入口可达」这一项会挂。 -->
+        <view class="row tap" bindtap="goSafeStop">
+          <view class="row-icon">
+            <k-icon name="stop" color="#FF6B00" size="28" />
+          </view>
+          <view class="row-main">
+            <text class="row-title">安全减重须知</text>
+          </view>
+          <k-icon name="chevR" color="#B3A79A" size="26" />
+        </view>
+        <view class="row tap" bindtap="goDepositAgreement">
+          <view class="row-icon">
+            <k-icon name="wallet" color="#FF6B00" size="28" />
+          </view>
+          <view class="row-main">
+            <text class="row-title">押金协议</text>
+          </view>
+          <k-icon name="chevR" color="#B3A79A" size="26" />
+        </view>
+        <view class="row tap" bindtap="goAppeal">
+          <view class="row-icon">
+            <k-icon name="megaphone" color="#FF6B00" size="28" />
+          </view>
+          <view class="row-main">
+            <text class="row-title">客服 / 申诉</text>
+            <text class="row-sub">受理时限 15 个工作日</text>
+          </view>
+          <k-icon name="chevR" color="#B3A79A" size="26" />
+        </view>
+      </view>
+    </view>
+  </block>
+
+  <!-- 加载中 -->
+  <view class="loading-text" wx:if="{{loading}}">加载中…</view>
 </view>
-
-<view class="empty" wx:if="{{loading}}">加载中…</view>

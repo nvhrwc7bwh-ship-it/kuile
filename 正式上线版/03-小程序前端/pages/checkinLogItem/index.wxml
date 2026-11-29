@@ -1,0 +1,139 @@
+<!--
+  亏了 · 正式上线版 · 打卡详情（物证）
+  ===========================================================================
+  【这个页面回答什么】
+    「这一天到底打卡了没有？物证长什么样？见证席怎么判的？」
+
+  【结构对齐 demo: PAGES.checkinLogItem】
+    ① 打卡照片（物证）—— 断卡那天是一块橙底「这一天没有打卡」
+    ② 两格数据（当日体重 / 较昨日）
+    ③ 当天的心情 / 体悟
+    ④ 见证席最终结果（只给结论，不给人数 —— 见 demo 用户口径）
+    ⑤ AI 轻量校验（服务端水印 + 手写随机词匹配）
+    ⑥ 同一局的其它打卡照片（横向翻）
+    ⑦ Ta 的生活照
+
+  【⚠️ 为什么打卡照公开不打码】
+    demo 的口径（需求规格 R2.5）：打卡照是【物证】，
+    平台内公开、不打码 —— 打了码就失去了「物证」的意义。
+-->
+<view class="page">
+  <view class="status-bar"></view>
+
+  <!-- 导航（demo: navRow「第 N 天 · MM-DD」） -->
+  <view class="navbar">
+    <view class="navbar-back" bindtap="onBack">‹</view>
+    <text class="navbar-title">第 {{day}} 天 · {{dateShort}}</text>
+    <view class="navbar-back"></view>
+  </view>
+
+  <block wx:if="{{flag}}">
+    <!-- ============ ① 打卡照片（物证） ============ -->
+    <view class="pad">
+      <view class="ev-photo {{isMiss ? 'ev-miss' : ''}}">
+        <block wx:if="{{isMiss}}">
+          <k-icon name="close" color="#FFFFFF" size="56" />
+          <text class="ev-miss-t">这一天没有打卡</text>
+          <text class="ev-miss-s">断卡 · 连续天数归零</text>
+        </block>
+        <block wx:else>
+          <image class="ev-img" src="{{photoUrl}}" mode="aspectFill"></image>
+          <text class="ev-wm">{{ownerName}} · {{dateShort}} · 服务器时间 + 编号</text>
+          <text class="ev-badge" wx:if="{{isMakeup}}">补卡</text>
+        </block>
+      </view>
+    </view>
+
+    <!-- ============ ② 两格数据 ============ -->
+    <view class="pad" wx:if="{{!isMiss}}">
+      <view class="tiles c2 mt">
+        <view class="tile">
+          <text class="t-v">{{weightText}}</text>
+          <text class="t-l">当日体重 kg</text>
+        </view>
+        <view class="tile">
+          <text class="t-v {{deltaClass}}">{{deltaText}}</text>
+          <text class="t-l">较昨日 kg</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- ============ ③ 当天的心情 / 体悟 ============ -->
+    <view class="pad" wx:if="{{note}}">
+      <view class="ev-note">
+        <text>{{note}}</text>
+      </view>
+    </view>
+
+    <!-- ============ ④ 见证席最终结果 ============ -->
+    <view class="pad" wx:if="{{verdict}}">
+      <view class="card mt">
+        <view class="ev-verdict-row">
+          <view class="ev-verdict-ico {{verdict.cls}}">
+            <k-icon name="{{verdict.icon}}" color="#FFFFFF" size="34" />
+          </view>
+          <view class="ev-verdict-main">
+            <text class="ev-verdict-t">{{verdict.text}}</text>
+            <text class="ev-verdict-d">{{verdict.detail}}</text>
+          </view>
+        </view>
+      </view>
+    </view>
+
+    <!-- ============ ⑤ AI 轻量校验 ============ -->
+    <view class="pad">
+      <view class="card mt">
+        <text class="ev-ai-t">AI 轻量校验</text>
+        <view class="ev-ai-list">
+          <view class="chk">
+            <k-icon name="checkCircle" color="#0B7C4B" size="28" />
+            <text>服务端水印已压</text>
+          </view>
+          <view class="chk" wx:if="{{randomWord}}">
+            <k-icon name="{{wordMatched ? 'checkCircle' : 'close'}}" color="{{wordMatched ? '#0B7C4B' : '#F0413E'}}" size="28" />
+            <text>手写随机词「{{randomWord}}」{{wordMatched ? '匹配' : '未匹配'}}</text>
+          </view>
+        </view>
+        <view class="divider"></view>
+        <view class="note">
+          <text class="em-b">记录只追加</text>，写入后不提供编辑接口。纠错走「作废并重打」并留痕。
+        </view>
+      </view>
+    </view>
+
+    <!-- ============ ⑥ 同一局的其它打卡照片 ============ -->
+    <view class="section" wx:if="{{strip.length > 1}}">
+      <view class="section-head">
+        <text class="section-title">这一局的打卡照片</text>
+        <text class="section-sub">{{strip.length}} 张</text>
+      </view>
+      <scroll-view class="feed-strip" scroll-x="true">
+        <view class="fs-cell {{item.state === 'miss' ? 'miss' : ''}} {{item.state === 'makeup' ? 'makeup' : ''}} {{item.day === day ? 'last' : ''}}"
+              wx:for="{{strip}}" wx:key="day"
+              data-day="{{item.day}}" bindtap="goItem">
+          <image wx:if="{{item.src}}" src="{{item.src}}" mode="aspectFill"></image>
+          <text class="fs-badge" wx:if="{{item.state === 'makeup'}}">补</text>
+        </view>
+      </scroll-view>
+    </view>
+
+    <!-- ============ ⑦ Ta 的生活照 ============ -->
+    <view class="section" wx:if="{{lifePhotos.length > 0}}">
+      <view class="section-head">
+        <text class="section-title">Ta 的生活照</text>
+        <text class="section-sub">{{lifePhotos.length}} 张</text>
+      </view>
+      <view class="ex-gallery">
+        <view class="eg-cell {{index === 0 ? 'cover' : ''}}" wx:for="{{lifePhotos}}" wx:key="url">
+          <image src="{{item}}" mode="aspectFill"></image>
+          <text class="eg-badge" wx:if="{{index === 0}}">封面</text>
+        </view>
+      </view>
+      <view class="pad">
+        <text class="field-hint">生活照是 Ta 自己发的生活片段 —— 不是打卡物证。</text>
+      </view>
+    </view>
+  </block>
+
+  <view class="loading-text" wx:if="{{loading}}">加载中…</view>
+</view>

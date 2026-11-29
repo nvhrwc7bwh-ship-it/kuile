@@ -8,7 +8,10 @@
     "dev": "node --watch src/server.js",
     "migrate": "node scripts/migrate.js",
     "seed": "node scripts/seed.js",
-    "test": "node tests/rules.test.js && node tests/schema-check.js && node tests/check-columns.js && node tests/check-dup-columns.js && node tests/flow.test.js && node tests/beta-deposit.test.js && node tests/regression.test.js && node tests/run-smoke.js",
+    "seed:test": "node scripts/seed-test-users.js",
+    "cleanup:test": "node scripts/cleanup-test-users.js",
+    "cleanup:test:code": "node scripts/cleanup-test-code.js",
+    "test": "node tests/rules.test.js && node tests/schema-check.js && node tests/check-columns.js && node tests/check-dup-columns.js && node tests/flow.test.js && node tests/beta-deposit.test.js && node tests/regression.test.js && node tests/phase2.test.js && node tests/test-account.test.js && node tests/cn-param.test.js && node tests/e2e-test-account.js && node tests/run-smoke.js",
     "test:rules": "node tests/rules.test.js",
     "test:schema": "node tests/schema-check.js",
     "test:columns": "node tests/check-columns.js",
@@ -16,6 +19,10 @@
     "test:flow": "node tests/flow.test.js",
     "test:beta": "node tests/beta-deposit.test.js",
     "test:regression": "node tests/regression.test.js",
+    "test:phase2": "node tests/phase2.test.js",
+    "test:account": "node tests/test-account.test.js",
+    "test:cnparam": "node tests/cn-param.test.js",
+    "test:e2e": "node tests/e2e-test-account.js",
     "test:smoke": "node tests/run-smoke.js"
   },
   "engines": {

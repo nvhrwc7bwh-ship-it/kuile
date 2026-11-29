@@ -1,184 +1,143 @@
-/* 亏了 · 见证席面板专属样式 */
+/* ============================================================================
+ * 亏了 · 见证席面板专属样式
+ * ---------------------------------------------------------------------------
+ * 【定位】
+ *   demo 里已有的组件（.wf-head / .wf-steps / .wf-act / .today-row / .tr-cell …）
+ *   由 styles/tokens.wxss 从 demo/css/app.css 转换而来，【这里不重复定义】。
+ *   这一层只放两类东西：
+ *     ① demo 里有、但小程序结构不同的地方（卡片容器、进度区、节点条滚动容器）
+ *     ② demo 里根本没有的小程序特有类
+ * ========================================================================== */
 
-.intro-title {
+/* ---------------------------------------------------------------------------
+ * 一、卡片容器
+ * ------------------------------------------------------------------------- */
+
+/* 一个 Flag 一张卡 —— demo 的 .card 是 padding:0，卡头自己带背景 */
+.wf-card {
+  padding: 0;
+  overflow: hidden;
+  margin-bottom: 24rpx;
+}
+
+/* 卡头：头像 + 名字 + 状态徽章 */
+.wf-head-row {
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
+}
+
+.wf-head-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.wf-head-name {
   display: block;
   font-size: 30rpx;
-  font-weight: 600;
-  margin-bottom: 8rpx;
+  font-weight: 680;
+  letter-spacing: -0.4rpx;
 }
 
-.intro-sub {
-  display: block;
-  font-size: 25rpx;
-  color: #6B6560;
-}
-
-/* 节点 */
-.node-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 8rpx;
-}
-
-.node-title {
-  font-size: 30rpx;
-  font-weight: 600;
-}
-
-.node-sub {
+.wf-head-sub {
   display: block;
   font-size: 23rpx;
-  color: #6B6560;
-  margin-bottom: 16rpx;
-}
-
-.votes {
-  margin-bottom: 20rpx;
-}
-
-.vote {
-  display: flex;
-  align-items: center;
-  gap: 12rpx;
-  padding: 10rpx 0;
-}
-
-.v-avatar {
-  width: 48rpx;
-  height: 48rpx;
-  border-radius: 24rpx;
-  background: #EFECE7;
-  color: #1F5F4E;
-  font-size: 22rpx;
-  text-align: center;
-  line-height: 48rpx;
-  flex-shrink: 0;
-}
-
-.v-name {
-  flex: 1;
-  font-size: 25rpx;
-}
-
-.v-dec {
-  font-size: 23rpx;
-  padding: 4rpx 14rpx;
-  border-radius: 8rpx;
-}
-
-.v-dec.ok { background: rgba(31, 95, 78, 0.10); color: #1F5F4E; }
-.v-dec.bad { background: rgba(179, 38, 30, 0.10); color: #B3261E; }
-.v-dec.mid { background: rgba(194, 87, 26, 0.10); color: #C2571A; }
-
-/* 任务列表 */
-.task-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16rpx;
-}
-
-.task-title {
-  flex: 1;
-  font-size: 29rpx;
-  font-weight: 600;
-}
-
-.task-sub {
-  display: block;
-  font-size: 23rpx;
-  color: #6B6560;
-  margin-top: 6rpx;
-}
-
-.nodes-mini {
-  display: flex;
-  margin-top: 18rpx;
-}
-
-.nm {
-  flex: 1;
-  text-align: center;
-}
-
-.nm-name {
-  display: block;
-  font-size: 21rpx;
-  color: #6B6560;
-}
-
-.nm-dec {
-  display: block;
-  font-size: 23rpx;
-  font-weight: 600;
-  margin-top: 4rpx;
-}
-
-.nm-dec.ok { color: #1F5F4E; }
-.nm-dec.bad { color: #B3261E; }
-.nm-dec.mid { color: #C2571A; }
-.nm-dec.none { color: #9A938A; }
-
-/* 判定弹层 */
-.mask {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.45);
-  z-index: 100;
-  display: flex;
-  align-items: flex-end;
-}
-
-.sheet {
-  width: 100%;
-  background: #F7F5F2;
-  border-radius: 32rpx 32rpx 0 0;
-  padding: 32rpx 32rpx calc(32rpx + env(safe-area-inset-bottom));
-}
-
-.sheet-title {
-  display: block;
-  font-size: 32rpx;
-  font-weight: 700;
-}
-
-.sheet-sub {
-  display: block;
-  font-size: 23rpx;
-  color: #6B6560;
-  margin: 6rpx 0 24rpx;
-}
-
-.dec-list {
-  margin-bottom: 20rpx;
-}
-
-.dec {
-  padding: 22rpx 24rpx;
-  border: 2rpx solid #E5E1DB;
-  border-radius: 16rpx;
-  margin-bottom: 14rpx;
-  background: #FFFFFF;
-}
-
-.dec-t {
-  display: block;
-  font-size: 28rpx;
-  font-weight: 600;
-}
-
-.dec-d {
-  display: block;
-  font-size: 22rpx;
-  color: #6B6560;
+  color: #857A6F;
   margin-top: 2rpx;
 }
 
-.dec.on-pass { border-color: #1F5F4E; background: rgba(31, 95, 78, 0.05); }
-.dec.on-cheat { border-color: #B3261E; background: rgba(179, 38, 30, 0.05); }
-.dec.on-doubt { border-color: #C2571A; background: rgba(194, 87, 26, 0.05); }
+/* ---------------------------------------------------------------------------
+ * 二、进度区
+ * ------------------------------------------------------------------------- */
+.wf-prog {
+  padding: 0 32rpx 28rpx;
+}
 
-.sheet .textarea {
-  margin-bottom: 20rpx;
+.wf-prog-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 14rpx;
+}
+
+.wf-prog-t {
+  font-size: 24rpx;
+  color: #857A6F;
+}
+
+.wf-prog-p {
+  font-size: 24rpx;
+  font-weight: 700;
+  color: #FF6B00;
+}
+
+.wf-prog-w {
+  display: block;
+  font-size: 22rpx;
+  color: #B3A79A;
+  margin-top: 14rpx;
+}
+
+/* ---------------------------------------------------------------------------
+ * 三、节点条
+ * ------------------------------------------------------------------------- */
+/* demo 的 .wf-steps 是横向滚动容器 —— 小程序要用 scroll-view 才能滚 */
+.wf-steps {
+  white-space: nowrap;
+  padding: 28rpx 20rpx 24rpx;
+  border-top: 2rpx solid #F0E8E0;
+  background: #F7F2ED;
+}
+
+/* ⚠️ 节点条里每一步是【固定宽度横向排列】，不是【平分宽度】
+ *   —— 30 天 / 90 天的局节点更多，平分会把节点名挤成两行。
+ *   所以这里覆盖 tokens 里的 flex:1 1 0，改成固定宽度 + 不伸缩。 */
+.wf-step {
+  display: inline-block;
+  flex: 0 0 150rpx;
+  width: 150rpx;
+  vertical-align: top;
+  text-align: center;
+  position: relative;
+  padding: 0 6rpx;
+}
+
+/* 节点条上的「已判」小徽章（demo 里是 .wf-step-flag.done，
+   小程序这边用连字符写法，所以这里补一条别名规则） */
+.wf-step-flag-done {
+  background: #F0E9E1;
+  color: #857A6F;
+}
+
+/* 可点的那一步（轮到你判）*/
+.wf-step-tap:active {
+  transform: scale(0.97);
+}
+
+/* ---------------------------------------------------------------------------
+ * 四、聚焦点（已完成态）
+ * ------------------------------------------------------------------------- */
+/* demo 里「这一局我判完了」是行内样式（mint 底 + 绿字），
+   这里改成类名 —— 免得 WXML 里塞一堆 style。 */
+.wf-act-done {
+  background: #EAF6EF;
+  border-top-color: #C9E4D4;
+}
+
+.wf-act-t-done {
+  color: #3F7A58;
+}
+
+.wf-act-s-done {
+  color: #3F7A58;
+}
+
+/* ---------------------------------------------------------------------------
+ * 五、判定弹层里的三选一
+ * ------------------------------------------------------------------------- */
+/* demo 的 .verdict-opt 里图标 + 文字是并排的两块，
+   这里给文字块补一个容器类（demo 里是匿名 div，没有类名）。 */
+.verdict-main {
+  flex: 1;
+  min-width: 0;
 }

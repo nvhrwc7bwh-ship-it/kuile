@@ -1,5 +1,8 @@
 {
-    "navigationBarTitleText":  "用户主页",
-    "navigationStyle":  "custom",
-    "enablePullDownRefresh":  true
+    "navigationStyle": "custom",
+    "navigationBarTitleText": "用户主页",
+    "enablePullDownRefresh": true,
+    "usingComponents": {
+        "k-icon": "/components/icon/index"
+    }
 }

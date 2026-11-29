@@ -78,6 +78,36 @@ app.get('/api/health', async (req, res) => {
   }, dbOk ? 'ok' : '数据库不可用'));
 });
 
+/* ---------------------------------------------------------------------------
+ * 测试账号通道（内测用 —— 上线前删掉这一段即可）
+ * ---------------------------------------------------------------------------
+ * 【它做什么】
+ *   ① testAuth：请求里带「测试账号编号」时，查出对应用户并签发真实 token，
+ *      覆盖 Authorization 头 —— 于是下游全部既有业务逻辑原样跑起来，
+ *      测试账号和真实用户的待遇【完全一样】（该付押金就付押金）。
+ *   ② /api/test：登录页下拉面板用的两个接口（列账号 / 登录）。
+ *
+ * 【安全】
+ *   两处都受 TEST_MODE 控制（默认 false）——
+ *   开关关着时，testAuth 直接放行、/api/test 直接拒绝。
+ *
+ * 【⚠️ 顺序为什么必须在业务路由【之前】】
+ *   Express 是按注册顺序执行的。
+ *   如果 testAuth 注册在 app.use('/api/flags', ...) 后面，
+ *   那么 /api/flags 的处理函数【已经跑完并返回响应】了，
+ *   testAuth 才轮到执行 —— 那时 req.userId 早就定好了，参数根本不起作用。
+ *   所以它必须【先】挂载。
+ *
+ * 【上线前清理】
+ *   删掉这一段 + src/routes/test.js + src/middleware/testAuth.js
+ *   + src/services/testUserService.js + 两个 scripts。
+ * ------------------------------------------------------------------------- */
+app.use('/api', require('./middleware/testAuth').testAuth);
+app.use('/api/test', require('./routes/test'));
+
+/* ---------------------------------------------------------------------------
+ * 业务路由
+ * ------------------------------------------------------------------------ */
 app.use('/api/auth', require('./routes/auth'));
 app.use('/api/flags', require('./routes/flags'));
 app.use('/api/social', require('./routes/social'));

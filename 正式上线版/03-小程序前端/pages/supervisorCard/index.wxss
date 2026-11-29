@@ -1,0 +1,37 @@
+/* ============================================================================
+ * 亏了 · 监督席记录卡页 · 本页专属样式
+ * ---------------------------------------------------------------------------
+ * 【为什么要单独写】
+ *   demo 的这一页是「一张橙色的卡」——
+ *   .receipt 的背景、卡头、每一格数据的底色都是内联 style（半透明白），
+ *   放在 .receipt 这一族里不合适（别的地方用 .receipt 时不该是橙色的）。
+ *   —— 所以这里在页面层重新写一套（.rc-sup-*）。
+ * ========================================================================== */
+
+.rc-sup-card {
+  background: linear-gradient(160deg, #FF8A2B 0%, #E85A00 100%);
+  box-shadow: 0 32rpx 88rpx rgba(169, 79, 12, 0.3);
+}
+
+.rc-sup-head {
+  background: transparent;
+  padding: 48rpx 44rpx 40rpx;
+}
+
+.rc-sup-stat {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.rc-sup-stat .rs-v {
+  color: #FFFFFF;
+}
+
+.rc-sup-stat .rs-l {
+  color: rgba(255, 255, 255, 0.75);
+}
+
+.rc-sup-quote {
+  background: rgba(255, 255, 255, 0.14);
+  color: #FFFFFF;
+  margin-bottom: 36rpx;
+}

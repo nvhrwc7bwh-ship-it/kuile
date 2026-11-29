@@ -1,71 +1,158 @@
 <view class="page">
   <view class="status-bar"></view>
 
-  <!-- 导航 -->
+  <!-- 导航（demo: navRow「今日打卡 / 补昨天的卡」） -->
   <view class="navbar">
     <view class="navbar-back" bindtap="goFlag">‹</view>
-    <text class="navbar-title">今日打卡</text>
+    <text class="navbar-title">{{pageTitle}}</text>
     <view class="navbar-back"></view>
   </view>
 
   <block wx:if="{{flag}}">
-    <!-- 打卡的是哪一天 -->
-    <view class="card day-card">
-      <view>
-        <text class="day-label">第</text>
-        <text class="day-num">{{dayIndex}}</text>
-        <text class="day-label">天 / 共 {{flag.days}} 天</text>
-      </view>
-      <text class="tag {{flag.dayNow == dayIndex ? 'tag-orange' : 'tag-green'}}">
-        {{flag.dayNow == dayIndex ? '今天' : '补卡'}}
-      </text>
-    </view>
-
-    <!-- 判定结果 -->
-    <view class="card result-card" wx:if="{{result}}">
-      <view class="result-icon {{result.ok ? 'ok' : 'no'}}">{{result.ok ? '✓' : '!'}}</view>
-      <text class="result-title">{{result.ok ? '打卡通过' : '这张照片没通过'}}</text>
-      <text class="result-reason">{{result.verdict}}</text>
-      <button class="btn btn-ghost btn-sm" bindtap="retake" wx:if="{{!result.ok}}">重拍一张</button>
-    </view>
-
-    <!-- 拍照 -->
-    <view class="card">
-      <text class="card-title">① 打卡照片</text>
-      <text class="t-muted t-small tip">照片里必须能清楚看到：体重秤读数 + 手写词</text>
-
-      <view class="photo-box" bindtap="takePhoto">
-        <image wx:if="{{photoPath}}" class="photo-img" src="{{photoPath}}" mode="aspectFill"></image>
-        <view wx:else class="photo-placeholder">
-          <text class="photo-icon">📷</text>
-          <text class="photo-text">点击拍照</text>
+    <!-- ============ 补卡模式提示（demo: 顶部一行 amber 提示卡）============ -->
+    <view class="pad">
+      <view class="card card-flat note-amber mt" wx:if="{{isMakeup}}">
+        <view class="alert-row">
+          <k-icon name="clock" color="#A97108" size="28" />
+          <view class="alert-body">
+            <text>正在补 <text class="em-b">{{targetDateText}}</text> 的卡 —— 内容和今天打卡完全一样。</text>
+          </view>
         </view>
       </view>
     </view>
 
-    <!-- 表单 -->
-    <view class="card">
-      <text class="card-title">② 填写内容</text>
+    <!-- ============ 打卡照（物证）：随机词 + 照片 + 打卡说明 ============ -->
+    <view class="pad">
+      <view class="ci-hero">
+        <view class="ci-hero-tag">{{isMakeup ? '补卡随机词' : '今日随机词'}}</view>
+        <view class="ci-hero-word">{{randomWord}}</view>
 
-      <view class="field">
-        <text class="label">体重秤读数（kg）</text>
-        <input class="input" type="digit" placeholder="例：63.5"
-               value="{{weight}}" bindinput="onWeightInput" />
-      </view>
+        <!-- 打卡照：拍完才能提交 -->
+        <view class="ci-shot">
+          <block wx:if="{{photoPath}}">
+            <image class="ci-shot-img" src="{{photoPath}}" mode="aspectFill"></image>
+            <view class="ci-shot-retake" bindtap="takePhoto">
+              <k-icon name="camera" color="#FFFFFF" size="28" />
+              <text>重拍</text>
+            </view>
+          </block>
+          <view wx:else class="ci-shot-empty" bindtap="takePhoto">
+            <view class="ci-shot-ico">
+              <k-icon name="camera" color="#FFFFFF" size="68" />
+            </view>
+            <text class="ci-shot-t">点击拍照</text>
+            <text class="ci-shot-s">拍完才能提交打卡</text>
+          </view>
+        </view>
 
-      <view class="field">
-        <text class="label">手写词</text>
-        <input class="input" placeholder="今天写什么？例：坚持"
-               value="{{handwrite}}" bindinput="onHandwriteInput" />
-        <text class="t-muted t-small tip">在纸上写一个词，拍进照片里</text>
+        <!-- 打卡说明：点开看拍照要求 -->
+        <view class="fold {{guideOpen ? 'fold-open' : ''}}">
+          <view class="fold-btn" bindtap="toggleGuide">
+            <text>打卡说明</text>
+            <k-icon name="chevR" color="rgba(255,255,255,.9)" size="28" />
+          </view>
+          <view class="fold-body">
+            <view class="fold-inner">
+              <view class="ci-guide">
+                <view class="ci-guide-row">
+                  <view class="ci-guide-ico">
+                    <k-icon name="scale2" color="#FFFFFF" size="32" />
+                  </view>
+                  <view class="ci-guide-body">
+                    <view class="ci-guide-t">体重秤</view>
+                    <view class="ci-guide-s">拍到秤上的读数</view>
+                  </view>
+                </view>
+                <view class="ci-guide-row">
+                  <view class="ci-guide-ico">
+                    <k-icon name="pencil" color="#FFFFFF" size="32" />
+                  </view>
+                  <view class="ci-guide-body">
+                    <view class="ci-guide-t">手写随机词</view>
+                    <view class="ci-guide-s">把今天的随机词手写在纸上，一起拍进去</view>
+                  </view>
+                </view>
+              </view>
+            </view>
+          </view>
+        </view>
       </view>
     </view>
 
-    <!-- 提交 -->
-    <view class="pad">
-      <button class="btn btn-primary" bindtap="submit" loading="{{submitting}}" disabled="{{submitting}}">
-        {{submitting ? '正在判定…' : '提交打卡'}}
-      </button>
+    <!-- ============ 体重秤读数（物证的一部分）============ -->
+    <view class="section">
+      <view class="section-head">
+        <text class="section-title">体重秤读数</text>
+      </view>
+      <view class="card">
+        <view class="field">
+          <view class="field-label">今天称的多少（kg） <text class="req">*</text></view>
+          <input class="input" type="digit" placeholder-class="ph"
+                 placeholder="例：63.5"
+                 value="{{weight}}" bindinput="onWeightInput" />
+        </view>
+      </view>
+    </view>
+
+    <!-- ============ 心情 / 体悟：可选，最多 15 字 ============ -->
+    <view class="section">
+      <view class="section-head">
+        <text class="section-title">今天的心情 / 体悟</text>
+      </view>
+      <view class="card">
+        <textarea class="note-input"
+                  placeholder-class="ph"
+                  placeholder="例：今天没吃夜宵，坚持第 23 天"
+                  maxlength="{{noteMax}}"
+                  value="{{note}}"
+                  bindinput="onNoteInput"></textarea>
+        <view class="note-foot">
+          <view class="note-count">{{noteLength}} / {{noteMax}}</view>
+        </view>
+      </view>
+    </view>
+
+    <!-- ============ 生活照（可选）：最多 3 张 ============ -->
+    <view class="section">
+      <view class="section-head">
+        <text class="section-title">生活照（可选）</text>
+        <text class="section-sub">{{extraPhotos.length}} / {{maxExtraPhotos}}</text>
+      </view>
+      <view class="ex-grid">
+        <view class="ex-cell {{index === 0 ? 'ex-cell-cover' : ''}}" wx:for="{{extraPhotos}}" wx:key="url">
+          <image src="{{item.url}}" mode="aspectFill"></image>
+          <view class="ex-badge" wx:if="{{index === 0}}">封面</view>
+          <view class="ex-set" wx:else bindtap="setCover" data-index="{{index}}">设为封面</view>
+          <view class="ex-del" bindtap="removeExtra" data-index="{{index}}">
+            <k-icon name="close" color="#FFFFFF" size="22" />
+          </view>
+        </view>
+        <view class="ex-add" wx:if="{{extraPhotos.length < maxExtraPhotos}}" bindtap="addExtra">
+          <k-icon name="plus" color="#857A6F" size="44" />
+        </view>
+      </view>
+    </view>
+
+    <!-- ============ 判定结果 ============ -->
+    <view class="section" wx:if="{{result}}">
+      <view class="card result-card">
+        <view class="result-icon {{result.ok ? 'result-ok' : 'result-no'}}">
+          <k-icon name="{{result.ok ? 'check' : 'alert'}}" color="#FFFFFF" size="40" />
+        </view>
+        <text class="result-title">{{result.ok ? '打卡通过' : '这张照片没通过'}}</text>
+        <text class="result-reason">{{result.verdict}}</text>
+        <button class="btn btn-ghost btn-sm" bindtap="retake" wx:if="{{!result.ok}}">重拍一张</button>
+      </view>
     </view>
   </block>
+
+  <!-- ============ 底部提交 ============ -->
+  <view class="footer-bar">
+    <button class="btn btn-primary btn-block {{shotReady ? '' : 'btn-disabled'}}"
+            bindtap="submit"
+            loading="{{submitting}}"
+            disabled="{{submitting || !shotReady}}">
+      {{submitting ? '正在判定…' : (shotReady ? (isMakeup ? '补上这张卡' : '提交打卡') : '先拍张照才能打卡')}}
+    </button>
+  </view>
 </view>

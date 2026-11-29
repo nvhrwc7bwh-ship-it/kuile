@@ -1,0 +1,127 @@
+<!--
+  亏了 · 正式上线版 · 招募详情
+  ===========================================================================
+  【这个页面回答什么】
+    「Ta 在招见证席，我该不该去」
+
+  【结构对齐 demo: PAGES.recruitDetail】
+    ① 发起人（头像可点进主页）
+    ② 他立的 Flag 是什么
+    ③ 招募状态（核心）
+    ④ 已经报名的人（名单公开）
+    ⑤ 底部「我想参加」
+
+  【⚠️ 见证席上限统一 10 人】
+    demo 的用户口径（2026-11-24 Part 五①）：
+    「已有见证席人数上限固定为 10 人，不区分目标或个人。」
+    —— 所以这里不再按周期算坑位，一律 10。
+-->
+<view class="page">
+  <view class="status-bar"></view>
+
+  <!-- 导航（demo: navRow('招募详情')） -->
+  <view class="navbar">
+    <view class="navbar-back" bindtap="onBack">‹</view>
+    <text class="navbar-title">招募详情</text>
+    <view class="navbar-back"></view>
+  </view>
+
+  <block wx:if="{{recruit.open}}">
+    <!-- ============ ① 发起人 ============ -->
+    <view class="pad">
+      <view class="card rd-owner">
+        <view class="rd-ava tap" bindtap="goOwner">
+          <image class="rd-ava-img" src="{{recruit.owner.avatar}}" mode="aspectFill" wx:if="{{recruit.owner.avatar}}"></image>
+          <view class="avatar avatar-lg" wx:else>{{recruit.owner.initial}}</view>
+        </view>
+        <view class="rd-owner-main">
+          <text class="rd-owner-name">{{recruit.owner.name}}</text>
+          <text class="rd-owner-id" wx:if="{{recruit.owner.userCode}}">ID：{{recruit.owner.userCode}}</text>
+          <view class="rd-owner-sub" wx:if="{{recruit.owner.subText}}">
+            <text>{{recruit.owner.subText}}</text>
+          </view>
+        </view>
+        <text class="status-pill {{recruit.statusCls}}">{{recruit.statusText}}</text>
+      </view>
+    </view>
+
+    <!-- ============ ② 他立的 Flag 是什么 ============ -->
+    <view class="section">
+      <view class="card rd-goal">
+        <text class="rd-goal-t">{{recruit.goal.title}}</text>
+        <text class="rd-goal-s">起始 {{recruit.goal.startWeight}}kg → 目标 {{recruit.goal.targetWeight}}kg</text>
+        <view class="rd-goal-meta">
+          <text>{{recruit.goal.days}} 天</text>
+          <text>押金 ¥{{recruit.goal.deposit}}</text>
+          <text>已有 {{recruit.witnessCount}} 位见证席</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- ============ ③ 招募状态 ============ -->
+    <view class="section">
+      <view class="section-head">
+        <text class="section-title">招募状态</text>
+      </view>
+      <view class="card rd-status">
+        <view class="rd-st-row">
+          <text class="rd-st-k">已有见证席</text>
+          <text class="rd-st-v">{{recruit.filled}} / {{recruit.slots}}{{recruit.filled < recruit.slots ? ' · 还差 ' + (recruit.slots - recruit.filled) + ' 位' : ' · 已招满'}}</text>
+        </view>
+        <view class="rd-st-row">
+          <text class="rd-st-k">已报名</text>
+          <text class="rd-st-v">{{recruit.applicantCount}} 位</text>
+        </view>
+        <view class="rd-st-row">
+          <text class="rd-st-k">已接受</text>
+          <text class="rd-st-v">{{recruit.acceptedCount}} 位</text>
+        </view>
+        <view class="rd-st-row">
+          <text class="rd-st-k">招募截止</text>
+          <text class="rd-st-v rd-st-clock">{{recruit.remainText}}</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- ============ ④ 已经报名的人 ============ -->
+    <view class="section" wx:if="{{recruit.applicants.length > 0}}">
+      <view class="section-head">
+        <text class="section-title">已经报名的人</text>
+        <text class="section-sub">{{recruit.applicants.length}} 位</text>
+      </view>
+      <view class="list">
+        <view class="row" wx:for="{{recruit.applicants}}" wx:key="userId">
+          <view class="row-ava">
+            <image class="sub-ava" src="{{item.avatar}}" mode="aspectFill" wx:if="{{item.avatar}}"></image>
+            <view class="avatar avatar-sm" wx:else>{{item.initial}}</view>
+          </view>
+          <view class="row-main">
+            <text class="row-title">{{item.name}}</text>
+            <text class="row-sub">信用 {{item.creditScore}} · {{item.subText}}</text>
+          </view>
+          <text class="tag mint" wx:if="{{item.accepted}}">已接受</text>
+        </view>
+      </view>
+    </view>
+
+    <view class="sticky-cta">
+      <button class="btn block {{recruit.joined ? 'disabled' : ''}}" bindtap="apply"
+              disabled="{{recruit.joined}}">
+        {{recruit.joined ? '我想参加过了' : '我想参加'}}
+      </button>
+    </view>
+  </block>
+
+  <!-- 不在招募中 -->
+  <view class="pad" wx:if="{{!loading && !recruit.open}}">
+    <view class="empty-hero">
+      <view class="empty-ico">
+        <k-icon name="clipboard" color="#FFFFFF" size="48" />
+      </view>
+      <text class="empty-t">这一局已经不在招募了</text>
+      <text class="empty-s">可能已经招满，或者招募已经截止</text>
+    </view>
+  </view>
+
+  <view class="loading-text" wx:if="{{loading}}">加载中…</view>
+</view>

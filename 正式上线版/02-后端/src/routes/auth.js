@@ -12,6 +12,7 @@ const db = require('../db');
 const { requireAuth, code2Openid, issueToken } = require('../middleware/auth');
 const { ok, BizError, ERR, newId } = require('../utils');
 const R = require('../domain/rules');
+const profileService = require('../services/profileService');
 
 const router = express.Router();
 
@@ -63,6 +64,10 @@ router.post('/login', async (req, res, next) => {
       }
     }
 
+    /* ⚠️ ID号（user_code）：注册即固定，但老用户（001 建出来的）这一列是空串 ——
+     *    这里补一次生成，生成逻辑在 profileService.ensureUserCode（会检查唯一性）。 */
+    await profileService.ensureUserCode(user.id);
+
     const { token, expiresAt } = await issueToken(user.id);
 
     res.json(ok({
@@ -106,19 +111,22 @@ router.get('/profile', requireAuth, async (req, res, next) => {
   try {
     const u = await db.queryOne('SELECT * FROM user WHERE id = ?', [req.userId]);
     const stat = await db.queryOne('SELECT * FROM user_stat WHERE user_id = ?', [req.userId]);
-    res.json(ok({
-      id: u.id,
+    /* 资料卡（demo: .me-card）—— 与「Ta 的主页」共用同一套字段 */
+    const card = await profileService.buildProfileCard(u, { isMe: true });
+    res.json(ok(Object.assign({}, card, {
       nickname: u.nickname,
       avatarUrl: u.avatar_url,
-      bio: u.bio,
       creditScore: u.credit_score,
       creditTier: R.creditTierOf(u.credit_score),
+      creditPanel: profileService.creditPanel(u.credit_score),
       depositMax: R.CREDIT_TIER_RULES[R.creditTierOf(u.credit_score)].depositMax,
       failRate: R.CREDIT_TIER_RULES[R.creditTierOf(u.credit_score)].failRate,
       flagsCreated: u.flags_created,
       interactionCount: stat ? stat.interaction_count : 0,
       witnessRate: stat ? Number(stat.witness_rate) : 1,
-    }));
+      /* 加入时间（编辑资料页要显示，只读不可改） */
+      joinedAt: u.created_at ? String(u.created_at).slice(0, 10) : '',
+    })));
   } catch (e) {
     next(e);
   }
@@ -126,14 +134,25 @@ router.get('/profile', requireAuth, async (req, res, next) => {
 
 router.put('/profile', requireAuth, async (req, res, next) => {
   try {
-    const { nickname, avatarUrl, bio } = req.body || {};
+    const { nickname, avatarUrl, bio, gender, age, province } = req.body || {};
     const u = await db.queryOne('SELECT * FROM user WHERE id = ?', [req.userId]);
+    /* ⚠️ user_code（ID号）不在这里改 —— 它是注册即固定的编号。
+     *    demo 的编辑资料页也明确写了「ID号 / 加入时间 不给改」。 */
     await db.execute(
-      `UPDATE user SET nickname = ?, avatar_url = ?, bio = ? WHERE id = ?`,
+      `UPDATE user
+          SET nickname = ?, avatar_url = ?, bio = ?,
+              gender = ?, age = ?, province = ?
+        WHERE id = ?`,
       [
         (nickname !== undefined ? String(nickname) : u.nickname).slice(0, 64),
         (avatarUrl !== undefined ? String(avatarUrl) : u.avatar_url).slice(0, 512),
         (bio !== undefined ? String(bio) : u.bio).slice(0, 200),
+        (gender !== undefined ? String(gender) : u.gender).slice(0, 8),
+        /* 年龄是数字；传 null / '' 表示「不显示年龄」→ 存 NULL */
+        age === undefined || age === null || age === ''
+          ? (u.age === null ? null : Number(u.age))
+          : Math.max(0, Math.min(120, Number(age))),
+        (province !== undefined ? String(province) : u.province).slice(0, 32),
         req.userId,
       ]
     );

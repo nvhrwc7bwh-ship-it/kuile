@@ -50,6 +50,65 @@ const PERIODS = {
   },
 };
 
+/**
+ * 打卡随机词池（需求规格 R2.9 / R2.11）
+ * ---------------------------------------------------------------------------
+ * 【为什么需要随机词】
+ *   打卡照（体重秤读数 + 手写随机词）是【物证】。
+ *   如果词是固定的，用户可以把同一张照片天天复用 —— 打卡就失去意义。
+ *   所以每天由【服务端】下发一个随机词，用户必须把它手写在纸上拍进去，
+ *   AI 判定时会核对照片里的手写词跟服务端下发的词是不是同一个。
+ *
+ * 【词池怎么选】
+ *   · 两字词为主（好写、字数少，拍照时一眼能认）
+ *   · 不用生僻字 —— 写错字会被 AI 判「读不出来」
+ *   · 中性词，不带褒贬 —— 避免「今天的词写着『失败』」这种尴尬
+ */
+const CHECKIN_WORDS = [
+  '青柑', '白芷', '远山', '暮色', '清风', '溪流', '木槿', '沉香',
+  '晨露', '霜降', '归途', '长风', '半山', '暖阳', '静水', '浮光',
+  '竹影', '麦田', '潮汐', '云岫', '原野', '灯塔', '石阶', '苔痕',
+  '春分', '雨水', '惊蛰', '寒露', '初雪', '流萤', '山雀', '陶罐',
+  '布衣', '木梳', '陶土', '麦芒', '桑叶', '芦苇', '稻香', '井水',
+];
+
+/**
+ * 取一个随机词
+ * @param {function} [rand] 随机源（测试可注入固定值）
+ * @returns {string}
+ */
+function randomCheckinWord(rand) {
+  const i = Math.floor((rand ? rand() : Math.random()) * CHECKIN_WORDS.length);
+  return CHECKIN_WORDS[Math.min(i, CHECKIN_WORDS.length - 1)];
+}
+
+/** 心情 / 体悟字数上限（需求规格 R2.11） */
+const CHECKIN_NOTE_MAX = 15;
+
+/** 补充照片（生活照）张数上限（需求规格 R2.6） */
+const MAX_EXTRA_PHOTOS = 3;
+
+/**
+ * 档位 → 显示名（demo: TIER_META[tier].name）
+ * ---------------------------------------------------------------------------
+ * 【为什么放在 rules.js】
+ *   档位不只是 T0~T3 四个字，而是「这一局有多强」的口语说法。
+ *   目标详情页导航栏要显示「押金 ¥500 · T3」，
+ *   本人视角要显示「90 天 · 强见证」——
+ *   这些文案只在一处定义，改起来不会漏。
+ */
+const TIER_NAMES = {
+  T0: '独自打卡',
+  T1: '轻见证',
+  T2: '标准见证',
+  T3: '强见证',
+};
+
+/** 取档位显示名；未知档位一律按 T0（独自打卡）处理 */
+function tierNameOf(tier) {
+  return TIER_NAMES[tier] || TIER_NAMES.T0;
+}
+
 /** 节点命名（参数表 1.5） */
 function nodeNames(periodDays) {
   if (periodDays === 7)  return ['起始称重', '结束称重'];
@@ -376,8 +435,15 @@ module.exports = {
   isNodeDay,
   nodeIndexOf,
 
+  CHECKIN_WORDS,
+  randomCheckinWord,
+  CHECKIN_NOTE_MAX,
+  MAX_EXTRA_PHOTOS,
+
   tierByAttendance,
   TIER_FACTOR,
+  TIER_NAMES,
+  tierNameOf,
   effectiveTier,
 
   CREDIT,

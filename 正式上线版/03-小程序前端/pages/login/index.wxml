@@ -1,0 +1,114 @@
+<!-- 登录页（对应 demo: PAGES.login） -->
+<view class="login-page">
+
+  <!-- 装饰弧线背景层 -->
+  <view class="login-deco">
+    <view class="ld-arc ld-a"></view>
+    <view class="ld-arc ld-b"></view>
+    <view class="ld-arc ld-c"></view>
+    <view class="ld-arc ld-d"></view>
+    <view class="ld-arc ld-e"></view>
+  </view>
+
+  <!-- 柴犬头像 + 大字「亏了」 -->
+  <view class="login-top">
+    <image class="lh-dog" src="/images/brand-dog.png" mode="aspectFit" />
+    <text class="lh-logo">亏了</text>
+  </view>
+
+  <!-- 登录卡片 -->
+  <view class="login-card">
+
+    <!-- 协议勾选（两个登录按钮都被它 gate 住） -->
+    <k-check checked="{{agreed}}" cls="login-check" bind:change="toggleAgree">
+      <text>我已阅读并同意</text>
+      <text class="em-b" catchtap="goAgreement">《用户协议》</text>
+      <text class="em-b" catchtap="goPrivacy">《隐私政策》</text>
+    </k-check>
+
+    <!-- 微信登录面板 -->
+    <view class="login-panes">
+      <view class="login-pane on">
+        <button class="btn wx block {{agreed ? '' : 'disabled'}}"
+                disabled="{{!agreed || logging}}"
+                bindtap="onLogin">
+          <k-icon name="wechat" color="#FFFFFF" size="36" />
+          <text>微信一键登录</text>
+        </button>
+
+        <!-- A 方案：不做手机号验证码，这里说明为什么 -->
+        <text class="login-more">更多登录方式将在后续版本开放</text>
+      </view>
+    </view>
+  </view>
+
+  <!-- ==========================================================================
+       测试账号切换面板（内测用）
+       ==========================================================================
+       【放哪儿】
+         只在登录页 —— 广场、首页、我的 页都没有这个入口。
+       【为什么要有】
+         小程序还没接微信登录，没法用真实微信身份登录。
+         所以预先在数据库建了 10 个测试账号（01号~10号），
+         这里选一个号就能进去，把整套业务流程真实跑一遍。
+       【这些号的待遇】
+         和真实用户【完全一样】—— 没有免支付、没有特殊拦截，
+         该付押金就付押金，该扣信用分就扣信用分。
+       【上线前删除】
+         删掉这一整段 + index.js 里的测试相关方法 + index.wxss 里的 .test-* 样式
+       ========================================================================== -->
+  <view class="test-box" wx:if="{{testAvailable}}">
+    <view class="test-head">
+      <text class="test-tag">内测</text>
+      <text class="test-title">测试账号</text>
+      <text class="test-hint">选一个号进入，行为与真实用户一致</text>
+    </view>
+
+    <!-- 下拉选择：用小程序原生 picker（和 k-picker 同一套底层控件） -->
+    <picker class="test-picker"
+            mode="selector"
+            range="{{testAccounts}}"
+            range-key="label"
+            value="{{testIndex}}"
+            bindchange="onTestAccountChange">
+      <view class="test-select">
+        <text class="test-select-text {{testSelected ? '' : 'test-ph'}}">
+          {{testSelected ? testSelected.label : '选择测试账号 01号 ~ 10号'}}
+        </text>
+        <k-icon name="chevR" color="#B3A79A" size="24" />
+      </view>
+    </picker>
+
+    <!-- 选中后的详情 + 操作 -->
+    <view class="test-detail" wx:if="{{testSelected}}">
+      <view class="test-info">
+        <text class="test-info-name">{{testSelected.nickname}}</text>
+        <text class="test-info-meta">信用分 {{testSelected.creditScore}} · {{testSelected.creditTier}}</text>
+        <text class="test-info-meta" wx:if="{{testSelected.isNewUser}}">新人（首个 7/14 天 Flag 免费）</text>
+        <text class="test-info-meta" wx:else>需付押金</text>
+      </view>
+
+      <view class="test-acts">
+        <button class="btn btn-primary btn-sm test-btn"
+                disabled="{{testLogging}}"
+                bindtap="onTestLogin">
+          {{testLogging ? '登录中…' : '以此账号进入'}}
+        </button>
+        <button class="btn btn-ghost btn-sm test-btn"
+                bindtap="onClearTest">
+          清除
+        </button>
+      </view>
+    </view>
+  </view>
+
+  <!-- 不登录也能看 -->
+  <button class="guest-link" bindtap="goGuest">先吃瓜围观</button>
+
+  <!-- 底部协议链接 -->
+  <view class="login-foot">
+    <text class="tap-val" bindtap="goAgreement">用户协议</text>
+    <text class="sep">|</text>
+    <text class="tap-val" bindtap="goPrivacy">隐私政策</text>
+  </view>
+</view>

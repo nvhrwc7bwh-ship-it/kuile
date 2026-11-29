@@ -1,197 +1,395 @@
-/* 亏了 · Flag 详情页专属样式 */
+/* ============================================================================
+ * 亏了 · 目标详情页专属样式
+ * ---------------------------------------------------------------------------
+ * 【分工】
+ *   通用组件（.card / .metrics / .metric / .bar / .timeline / .tl / .fold /
+ *   .cal / .tr-cell / .photo-strip / .ex-gallery / .msg-ticker / .st-banner /
+ *   .nav-id / .nav-tier / .fd-title / .lead / .act / .row / .tag / .avatar ...）
+ *   全部由 styles/tokens.wxss 从 demo/css/app.css 转换而来 —— 那边是唯一出处。
+ *   这一页只写【demo 里没有、只有小程序才有的结构】：
+ *     · demo 的 <div> 是浏览器标签，小程序是 <view> / <text>
+ *     · demo 的图标是内联 <svg>，小程序用 <k-icon>
+ *     · demo 的横向照片条用 overflow-x，小程序用 <scroll-view>
+ *
+ * ⚠️【不要在这里重复定义 tokens 里已有的类】
+ *   重复定义 = 同一份样式有两个出处，改 demo 时这边不会跟着变，早晚走形。
+ * ========================================================================== */
 
-/* 头部 */
-.head {
+/* --------------------------------------------------------------------------
+ * 一、导航栏里的身份条与档位
+ *   小程序的 .navbar 是 flex 三段式（返回键 / 标题 / 右侧），
+ *   demo 的 .nav-id / .nav-tier 要塞进中间和右侧。
+    10| * ------------------------------------------------------------------------- */
+
+.navbar-title-left {
+  text-align: left;
   display: flex;
   align-items: center;
-  gap: 16rpx;
-  margin-bottom: 20rpx;
 }
 
-.avatar {
-  width: 72rpx;
-  height: 72rpx;
-  border-radius: 36rpx;
-  background: #1F5F4E;
-  color: #FFFFFF;
-  font-size: 30rpx;
-  text-align: center;
-  line-height: 72rpx;
-  flex-shrink: 0;
+.navbar .nav-id {
+  font-size: 24rpx;
 }
 
-.who {
+.navbar .avatar-xs {
+  width: 48rpx;
+  height: 48rpx;
+  flex: 0 0 48rpx;
+  font-size: 21rpx;
+  border-radius: 24rpx;
+}
+
+.navbar .nav-tier {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+  flex: 0 0 auto;
+}
+
+.navbar .nav-tier-dep {
+  font-size: 24rpx;
+  font-weight: 700;
+}
+
+.navbar .nav-tier-t {
+  font-size: 20rpx;
+  padding: 2rpx 10rpx;
+  border-radius: 8rpx;
+}
+
+/* --------------------------------------------------------------------------
+ * 二、本人视角的身份小标签
+    20| * ------------------------------------------------------------------------- */
+
+.fd-mine-main {
   flex: 1;
   min-width: 0;
 }
 
-.who-name {
+.fd-mine-name {
   display: block;
-  font-size: 28rpx;
-  font-weight: 600;
+  font-size: 29rpx;
+  font-weight: 650;
 }
 
-.who-sub {
+.fd-mine-sub {
   display: block;
   font-size: 23rpx;
-  color: #6B6560;
+  color: #857A6F;
+  margin-top: 2rpx;
 }
 
-.title {
-  display: block;
-  font-size: 36rpx;
-  font-weight: 700;
-  line-height: 1.35;
-  margin-bottom: 10rpx;
+.avatar-sm {
+  width: 64rpx;
+  height: 64rpx;
+  flex: 0 0 64rpx;
+  font-size: 25rpx;
+  border-radius: 32rpx;
 }
 
-.reason {
-  display: block;
-  font-size: 26rpx;
-  color: #6B6560;
-  margin-bottom: 24rpx;
-}
+/* --------------------------------------------------------------------------
+ * 三、今天的照片行
+ *   demo 的 .tr-cell 是 flex:0 0 calc((100% - 21px)/4)，
+ *   小程序里父容器是 .today-row（flex），
+ *   这里补一条让 4 格等宽且不留缝。
+    40| * ------------------------------------------------------------------------- */
 
-/* 数字 */
-.nums {
+.today-row {
   display: flex;
-  margin-bottom: 20rpx;
+  gap: 14rpx;
+  padding: 0 32rpx;
 }
 
-.n {
-  flex: 1;
+.today-row .tr-cell {
+  flex: 0 0 calc((100% - 42rpx) / 4);
+  min-width: 0;
+  height: 160rpx;
+}
+
+.today-row .tr-cell image {
+  width: 100%;
+  height: 100%;
+}
+
+/* --------------------------------------------------------------------------
+ * 四、打卡照片条（横向可滑）
+ *   demo 用 overflow-x:auto，小程序要用 <scroll-view scroll-x>。
+    50| * ------------------------------------------------------------------------- */
+
+.photo-strip {
+  display: flex;
+  gap: 12rpx;
+  padding: 20rpx 26rpx 4rpx;
+  white-space: nowrap;
+}
+
+.photo-strip .ps-cell {
+  flex: 0 0 156rpx;
+  width: 156rpx;
+  height: 156rpx;
+  border-radius: 22rpx;
+  overflow: hidden;
+  position: relative;
+  background: #F0E9E1;
+}
+
+.photo-strip .ps-cell image {
+  width: 100%;
+  height: 100%;
+}
+
+.photo-strip .ps-d {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 16rpx 8rpx 6rpx;
+  text-align: center;
+  font-size: 19rpx;
+  font-weight: 700;
+  color: #FFFFFF;
+  background: linear-gradient(transparent, rgba(0, 0, 0, 0.55));
+}
+
+.photo-strip .fs-badge {
+  position: absolute;
+  top: 2rpx;
+  right: 2rpx;
+  font-size: 16rpx;
+  font-weight: 800;
+  line-height: 1;
+  background: #FFB020;
+  color: #FFFFFF;
+  padding: 3rpx 6rpx;
+  border-radius: 6rpx;
+}
+
+/* --------------------------------------------------------------------------
+ * 五、生活照（demo 的 .ex-gallery）
+    70| * ------------------------------------------------------------------------- */
+
+.ex-gallery {
+  display: flex;
+  gap: 16rpx;
+  flex-wrap: wrap;
+  padding: 0 36rpx;
+}
+
+.ex-gallery .eg-cell {
+  position: relative;
+  width: 208rpx;
+  height: 208rpx;
+  border-radius: 26rpx;
+  overflow: hidden;
+  background: #F0E9E1;
+  flex: 0 0 208rpx;
+}
+
+.ex-gallery .eg-cell image {
+  width: 100%;
+  height: 100%;
+}
+
+.ex-gallery .eg-badge {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(255, 107, 0, 0.92);
+  color: #FFFFFF;
+  font-size: 19rpx;
+  font-weight: 700;
+  line-height: 1;
+  padding: 7rpx 0;
   text-align: center;
 }
 
-.n-v {
-  display: block;
-  font-size: 42rpx;
-  font-weight: 700;
-  color: #1F5F4E;
+/* --------------------------------------------------------------------------
+ * 六、日历折叠头
+ *   demo 的 .fold-btn 里是「文字 + 右侧备注 + 箭头」三段，
+ *   小程序要把右侧备注和箭头包进一个 flex 容器里。
+    90| * ------------------------------------------------------------------------- */
+
+.cal-fold-right {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+  margin-left: auto;
+  padding-left: 16rpx;
 }
 
-.n-k {
+.cal .cal-h,
+.cal .cal-d {
+  width: auto;
+}
+
+.cal {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10rpx;
+  padding: 0 28rpx 8rpx;
+}
+
+.cal .cal-h {
+  flex: 0 0 calc((100% - 60rpx) / 7);
+  text-align: center;
+  font-size: 21rpx;
+  color: #B3A79A;
+  font-weight: 600;
+  padding-bottom: 8rpx;
+}
+
+.cal .cal-d {
+  flex: 0 0 calc((100% - 60rpx) / 7);
+  height: 76rpx;
+  border-radius: 18rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 23rpx;
+  color: #B3A79A;
+  font-weight: 550;
+  background: #F3EDE7;
+}
+
+.cal .cal-d.done {
+  background: #F3EDE7;
+  color: #B3A79A;
+  font-weight: 550;
+}
+
+.cal .cal-d.brk {
+  background: #FDECEC;
+  color: #F0413E;
+  font-weight: 750;
+  position: relative;
+}
+
+.cal .cal-d.future {
+  opacity: 0.42;
+}
+
+.cal .cal-d.today {
+  box-shadow: 0 0 0 4rpx #FF6B00;
+  color: #FF6B00;
+  font-weight: 700;
+}
+
+.cal .cal-legend {
+  display: flex;
+  gap: 28rpx;
+  padding: 0 28rpx 28rpx;
+  font-size: 23rpx;
+  color: #857A6F;
+}
+
+.cal-dot-mark {
+  display: inline-block;
+  width: 16rpx;
+  height: 16rpx;
+  border-radius: 50%;
+  background: #F0413E;
+  margin-right: 10rpx;
+}
+
+/* --------------------------------------------------------------------------
+ * 七、动态流行
+ *   demo 的 .act-row 里那个文字块需要能撑开宽度。
+ * ------------------------------------------------------------------------- */
+
+.act-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.act-main .act-txt {
+  display: block;
+}
+
+.act-main .act-time {
+  display: block;
+}
+
+/* --------------------------------------------------------------------------
+ * 八、判定汇总半屏
+ *   demo 没有这个组件（小程序要自己长出来）。
+ * ------------------------------------------------------------------------- */
+
+.verdict-sum {
+  padding: 8rpx 0 16rpx;
+}
+
+.verdict-sum-t {
+  display: block;
+  font-size: 28rpx;
+  font-weight: 650;
+  margin-bottom: 20rpx;
+}
+
+.verdict-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16rpx;
+  margin-bottom: 16rpx;
+}
+
+.verdict-cell {
+  flex: 0 0 calc((100% - 32rpx) / 3);
+  padding: 18rpx 12rpx;
+  border-radius: 20rpx;
+  background: #F3EDE7;
+  text-align: center;
+}
+
+.verdict-v {
+  display: block;
+  font-size: 38rpx;
+  font-weight: 750;
+  line-height: 1.1;
+}
+
+.verdict-v.ok { color: #0FBE7E; }
+.verdict-v.mid { color: #A97108; }
+.verdict-v.bad { color: #F0413E; }
+
+.verdict-l {
   display: block;
   font-size: 21rpx;
-  color: #6B6560;
+  color: #857A6F;
+  margin-top: 6rpx;
 }
 
-.progress {
-  height: 12rpx;
-  background: #EFECE7;
-  border-radius: 6rpx;
-  overflow: hidden;
-}
+/* --------------------------------------------------------------------------
+ * 九、见证席名单半屏
+ * ------------------------------------------------------------------------- */
 
-.progress-bar {
-  height: 100%;
-  background: #1F5F4E;
-}
-
-.prog-foot {
-  display: flex;
-  justify-content: space-between;
-  margin-top: 12rpx;
-}
-
-/* 卡片头 */
-.card-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-}
-
-/* 见证席 */
 .witness-list {
-  margin-top: 8rpx;
+  padding: 8rpx 0 16rpx;
 }
 
 .witness {
   display: flex;
   align-items: center;
-  gap: 14rpx;
-  padding: 12rpx 0;
-}
-
-.w-avatar {
-  width: 56rpx;
-  height: 56rpx;
-  border-radius: 28rpx;
-  background: #EFECE7;
-  color: #1F5F4E;
-  font-size: 24rpx;
-  text-align: center;
-  line-height: 56rpx;
-  flex-shrink: 0;
-}
-
-.w-name {
-  flex: 1;
-  font-size: 26rpx;
-}
-
-.quorum {
-  margin-top: 16rpx;
-  padding: 16rpx 20rpx;
-  border-radius: 12rpx;
-  background: rgba(194, 87, 26, 0.08);
-  color: #C2571A;
-  font-size: 24rpx;
-}
-
-/* 节点 */
-.nodes {
-  margin-top: 8rpx;
-}
-
-.node {
-  display: flex;
-  align-items: center;
   gap: 16rpx;
-  padding: 14rpx 0;
+  padding: 16rpx 0;
 }
 
-.node-dot {
-  width: 20rpx;
-  height: 20rpx;
-  border-radius: 10rpx;
-  background: #E5E1DB;
-  flex-shrink: 0;
-}
-
-.node-dot.done { background: #1F5F4E; }
-.node-dot.now { background: #C2571A; }
-.node-dot.rejected { background: #B3261E; }
-
-.node-info {
+.witness .w-name {
   flex: 1;
-}
-
-.node-name {
-  display: block;
   font-size: 27rpx;
-  font-weight: 500;
+  color: #1C1613;
 }
 
-.node-sub {
-  display: block;
-  font-size: 22rpx;
-  color: #6B6560;
-}
+/* --------------------------------------------------------------------------
+ * 十、留言列表（半屏里）
+ * ------------------------------------------------------------------------- */
 
-.node-w {
-  font-size: 26rpx;
-  color: #1F5F4E;
-  font-weight: 600;
-}
-
-/* 留言 */
 .msg-list {
   margin: 8rpx 0 20rpx;
 }
 
 .msg {
-  padding: 18rpx 0;
+  padding: 20rpx 0;
   border-bottom: 2rpx solid #F0EDE8;
 }
 
@@ -204,33 +402,33 @@
 .msg-name {
   font-size: 25rpx;
   font-weight: 600;
-  color: #1F5F4E;
+  color: #FF6B00;
 }
 
 .msg-text {
   display: block;
   font-size: 27rpx;
-  margin-top: 6rpx;
+  margin-top: 8rpx;
   line-height: 1.55;
 }
 
 .msg-reply {
-  margin-top: 10rpx;
-  padding: 14rpx 18rpx;
+  margin-top: 12rpx;
+  padding: 16rpx 20rpx;
   background: #F5F2EE;
-  border-radius: 12rpx;
+  border-radius: 16rpx;
   font-size: 25rpx;
 }
 
 .msg-reply-name {
-  color: #1F5F4E;
+  color: #FF6B00;
   font-weight: 600;
 }
 
 .msg-act {
   font-size: 23rpx;
-  color: #6B6560;
-  margin-top: 8rpx;
+  color: #857A6F;
+  margin-top: 10rpx;
 }
 
 .msg-input {
@@ -242,16 +440,23 @@
 .m-input {
   flex: 1;
   height: 72rpx;
-  border: 2rpx solid #E5E1DB;
+  border: 2rpx solid #F0E8E0;
   border-radius: 36rpx;
   padding: 0 28rpx;
   font-size: 26rpx;
+  background: #FFFFFF;
 }
 
-/* 回复弹层 */
+/* --------------------------------------------------------------------------
+ * 十一、回复弹层
+ * ------------------------------------------------------------------------- */
+
 .reply-mask {
   position: fixed;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   background: rgba(0, 0, 0, 0.45);
   z-index: 100;
   display: flex;
@@ -260,7 +465,7 @@
 
 .reply-box {
   width: 100%;
-  background: #F7F5F2;
+  background: #FAF7F4;
   border-radius: 32rpx 32rpx 0 0;
   padding: 32rpx 32rpx calc(32rpx + env(safe-area-inset-bottom));
 }
@@ -274,4 +479,19 @@
 
 .reply-box .textarea {
   margin-bottom: 20rpx;
+}
+
+/* --------------------------------------------------------------------------
+ * 十二、底部操作条
+ * ------------------------------------------------------------------------- */
+
+.fd-sup {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12rpx;
+}
+
+.footer-bar .btn {
+  flex: 1;
 }

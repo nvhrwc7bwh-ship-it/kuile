@@ -1,0 +1,6 @@
+<!-- 分段控件（对应 demo 的 <div class="seg">） -->
+<view class="seg {{cls}}">
+  <button class="seg-item {{item.key === value ? 'on' : ''}}" wx:for="{{list}}" wx:key="key"
+          data-key="{{item.key}}" data-index="{{index}}"
+          bindtap="onTap">{{item.label}}</button>
+</view>

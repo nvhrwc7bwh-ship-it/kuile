@@ -1,4 +1,8 @@
 {
-    "enablePullDownRefresh":  true,
-    "navigationBarTitleText":  "广场"
+    "navigationBarTitleText": "广场",
+    "navigationStyle": "custom",
+    "enablePullDownRefresh": true,
+    "usingComponents": {
+        "k-icon": "/components/icon/index"
+    }
 }

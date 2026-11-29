@@ -1,0 +1,24 @@
+{
+  "name": "kuile-miniprogram-styles",
+  "version": "1.0.0",
+  "private": true,
+  "description": "亏了 · 小程序样式构建工具（demo CSS → WXSS）",
+  "scripts": {
+    "build": "node tools/build-wxss.js && node tools/build-app-wxss.js",
+    "build:styles": "npm run build",
+    "build:tokens": "node tools/build-wxss.js",
+    "build:app": "node tools/build-app-wxss.js",
+    "check": "node tools/check-wxss.js && node tools/check-wxml.js && node tools/check-styles.js && node tools/check-display-override.js && node tools/check-controls.js && node tools/check-page-js.js && node tools/test-api-param.js && node tools/check-deploy-scripts.js",
+    "check:wxss": "node tools/check-wxss.js",
+    "check:wxml": "node tools/check-wxml.js",
+    "check:styles": "node tools/check-styles.js",
+    "check:display": "node tools/check-display-override.js",
+    "check:controls": "node tools/check-controls.js",
+    "check:pagejs": "node tools/check-page-js.js",
+    "check:apiparam": "node tools/test-api-param.js",
+    "check:deploy": "node tools/check-deploy-scripts.js",
+    "preview": "node tools/preview.js",
+    "serve": "node tools/serve.js",
+    "migrate:colors": "node tools/migrate-colors.js"
+  }
+}

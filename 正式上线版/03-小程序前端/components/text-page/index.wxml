@@ -1,0 +1,20 @@
+<!-- 文本页（对应 demo 的 textPage(title, html)） -->
+<view class="page text-page">
+
+  <view class="status-bar"></view>
+
+  <!-- 导航栏 -->
+  <view class="navbar">
+    <view class="navbar-back" bindtap="onBack">
+      <k-icon name="chevL" color="#1C1613" size="30" />
+    </view>
+    <text class="navbar-title">{{title}}</text>
+    <view class="navbar-action"></view>
+  </view>
+
+  <!-- 正文卡片 -->
+  <view class="card text-page-card">
+    <rich-text class="text-page-body" nodes="{{content}}"></rich-text>
+  </view>
+
+</view>

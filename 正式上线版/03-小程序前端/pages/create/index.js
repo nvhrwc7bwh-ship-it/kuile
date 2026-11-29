@@ -4,12 +4,12 @@
  * 【这个页面回答什么】
  *   「我要立什么 Flag、押多少、怎么开始」
  *
- * 【分三步】
- *   ① 立什么    —— 标题 / 理由 / 起始体重 / 目标体重
+ * 【分三步（对齐 demo 的 createGoal / createPeriod / createDeposit）】
+ *   ① 立什么    —— 一句话目标 + 起始/目标体重
  *   ② 立多久    —— 7 / 14 / 30 / 90 天（受信用分限制）
- *   ③ 确认并支付 —— 押金档位（新人保护可能免押金）→ 调起微信支付
+ *   ③ 确认并支付 —— 押金档位 → 「失败你会损失」卡 → 支付方式 → 打钩确认
  *
- * 【重要】所有规则（哪些周期能选、押金能押多少）都从服务器拉，
+ * 【重要】所有规则（哪些周期能选、押金能押多少、失败扣多少）都从服务器拉，
  *   前端不写死。信用分变了，前端自动跟着变。
  *
  * 【内测阶段 · 暂不收押金】
@@ -26,24 +26,30 @@ const store = require('../../utils/store');
 Page({
   data: {
     step: 1,             // 1 / 2 / 3
+    stepTitle: '① 立什么',
     config: null,
     periods: [],
     credit: null,
 
     /* 第一步 */
     title: '',
-    reason: '',
     startWeight: '',
     targetWeight: '',
 
     /* 第二步 */
     periodDays: 14,
+    currentPeriod: {},      // 当前选中周期的完整信息（断卡次数等）
+    maxPeriodDays: 7,       // 当前信用分能立的最长周期
 
     /* 第三步 */
     depositOptions: [],
     depositAmount: 0,
     depositIndex: 0,
     isFree: false,
+    lossAmount: 0,          // 失败实际会损失多少
+    failRate: 0,            // 失败扣收比例（%）
+    agreed: false,          // 打钩确认（不可逆后果必须读到才有效）
+
     /* 服务器是否开启真实收押金（false = 内测阶段暂不收取押金）
      * ⚠️ 仅作参考显示用，【不要用它做分支判断】——
      *    它可能来自本地缓存（会过期）。
@@ -75,41 +81,57 @@ Page({
   },
 
   applyConfig(cfg) {
-    const that = this;
     const periods = (cfg.periods || []).map(function (p) {
       return Object.assign({}, p, {
         label: p.days + ' 天',
         sub: p.judgeCount + ' 次见证判定 · 可断卡 ' + p.breakLimit + ' 次',
       });
     });
+
     /* 默认选中第一个能选的周期 */
-    const firstOk = periods.filter(function (p) { return p.allowed; })[0];
+    const allowed = periods.filter(function (p) { return p.allowed; });
+    const firstOk = allowed[0];
     const periodDays = firstOk ? firstOk.days : 14;
+
+    /* 当前信用分能立的最长周期 */
+    const maxPeriodDays = allowed.length
+      ? allowed.map(function (p) { return p.days; }).sort(function (a, b) { return b - a; })[0]
+      : 7;
 
     this.setData({
       config: cfg,
       periods: periods,
-      credit: cfg.credit,
+      credit: cfg.credit || { score: 60, tier: '普通', failRate: 35 },
       periodDays: periodDays,
+      maxPeriodDays: maxPeriodDays,
+      failRate: Math.round(((cfg.credit && cfg.credit.failRate) || 0.35) * 100),
       /* 内测阶段标记（服务器没给就按正式收押金处理，避免误判） */
       depositEnabled: cfg.depositEnabled === undefined ? true : !!cfg.depositEnabled,
     });
     this.refreshDepositOptions();
   },
 
-  /** 根据当前周期刷新押金档位 */
+  /** 根据当前周期刷新押金档位 + 失败损失 */
   refreshDepositOptions() {
+    const that = this;
     const p = (this.data.periods || []).filter(function (x) {
-      return x.days === this.data.periodDays;
-    }, this)[0];
+      return x.days === that.data.periodDays;
+    })[0];
     if (!p) return;
+
+    this.setData({ currentPeriod: p });
 
     if (p.free) {
       this.setData({
-        depositOptions: [{ amount: 0, label: '免费', disabled: false }],
+        depositOptions: [{
+          amount: 0,
+          label: '免费',
+          disabled: false,
+        }],
         depositAmount: 0,
         depositIndex: 0,
         isFree: true,
+        lossAmount: 0,
       });
       return;
     }
@@ -127,18 +149,28 @@ Page({
     });
     const firstOk = options.filter(function (o) { return !o.disabled; })[0];
 
+    const depositIndex = firstOk ? options.indexOf(firstOk) : 0;
+    const depositAmount = firstOk ? firstOk.amount : p.depositMin;
+
     this.setData({
       depositOptions: options,
-      depositAmount: firstOk ? firstOk.amount : p.depositMin,
-      depositIndex: firstOk ? options.indexOf(firstOk) : 0,
+      depositAmount: depositAmount,
+      depositIndex: depositIndex,
       isFree: false,
     });
+    this.refreshLoss();
+  },
+
+  /** 刷新「失败你会损失」的金额 */
+  refreshLoss() {
+    const rate = this.data.failRate || 0;
+    const loss = this.data.isFree ? 0 : Math.round(this.data.depositAmount * rate / 100);
+    this.setData({ lossAmount: loss });
   },
 
   /* ---------------- 第一步表单 ---------------- */
 
   onTitle(e) { this.setData({ title: e.detail.value }); },
-  onReason(e) { this.setData({ reason: e.detail.value }); },
   onStartWeight(e) { this.setData({ startWeight: e.detail.value }); },
   onTargetWeight(e) { this.setData({ targetWeight: e.detail.value }); },
 
@@ -158,13 +190,14 @@ Page({
       wx.showToast({ title: '目标体重要小于起始体重', icon: 'none' });
       return;
     }
-    this.setData({ step: 2 });
+    this.setData({ step: 2, stepTitle: '② 立多久', agreed: false });
   },
 
   /* ---------------- 第二步：选周期 ---------------- */
 
   selectPeriod(e) {
     const days = Number(e.currentTarget.dataset.days);
+    const that = this;
     const p = (this.data.periods || []).filter(function (x) { return x.days === days; })[0];
     if (!p) return;
     if (!p.allowed) {
@@ -176,10 +209,10 @@ Page({
   },
 
   nextFromStep2() {
-    this.setData({ step: 3 });
+    this.setData({ step: 3, stepTitle: '③ 确认并支付', agreed: false });
   },
 
-  /* ---------------- 第三步：选押金 ---------------- */
+  /* ---------------- 第三步：选押金 + 打钩 ---------------- */
 
   selectDeposit(e) {
     const idx = Number(e.currentTarget.dataset.index);
@@ -190,12 +223,17 @@ Page({
       return;
     }
     this.setData({ depositIndex: idx, depositAmount: opt.amount });
+    this.refreshLoss();
+  },
+
+  toggleAgree() {
+    this.setData({ agreed: !this.data.agreed });
   },
 
   /* ---------------- 提交 ---------------- */
 
   /**
-   * 点「确认并支付」
+   * 点「确认支付」
    *
    * 【重要】这里【不判断】是不是内测阶段 —— 判断权交给服务器。
    *   原因：前端把参数存在本地缓存里，如果服务器把开关从 true 改成 false
@@ -206,15 +244,20 @@ Page({
    */
   submit() {
     const {
-      title, reason, startWeight, targetWeight, periodDays, depositAmount,
+      title, startWeight, targetWeight, periodDays, depositAmount, agreed,
     } = this.data;
+
+    /* 合规：不可逆后果必须「读到才有效」—— 没打钩就不让提交 */
+    if (!agreed) {
+      wx.showToast({ title: '请先勾选确认', icon: 'none' });
+      return;
+    }
 
     const that = this;
     this.setData({ submitting: true });
 
     api.post('/api/flags', {
       title: title.trim(),
-      reason: (reason || '').trim(),
       startWeight: Number(startWeight),
       targetWeight: Number(targetWeight),
       periodDays: periodDays,
@@ -319,11 +362,16 @@ Page({
     });
   },
 
-  back() {
+  onBack() {
     if (this.data.step === 1) {
       wx.navigateBack();
-    } else {
-      this.setData({ step: this.data.step - 1 });
+      return;
     }
+    const step = this.data.step - 1;
+    this.setData({
+      step: step,
+      stepTitle: step === 1 ? '① 立什么' : '② 立多久',
+      agreed: false,
+    });
   },
 });

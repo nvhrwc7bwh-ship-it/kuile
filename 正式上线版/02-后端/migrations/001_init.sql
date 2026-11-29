@@ -186,6 +186,8 @@ CREATE TABLE `checkin` (
   `handwrite`     VARCHAR(200) NOT NULL DEFAULT '' COMMENT '手写词',
   `photo_url`     VARCHAR(512) NOT NULL DEFAULT '' COMMENT '打卡照 URL（COS）',
   `photo_ocr`     VARCHAR(200) NOT NULL DEFAULT '' COMMENT 'OCR 读出的秤面读数',
+  `random_word`   VARCHAR(32)  NOT NULL DEFAULT '' COMMENT '当日随机词（防模板化，服务端下发）',
+  `note`          VARCHAR(60)  NOT NULL DEFAULT '' COMMENT '心情 / 体悟（最多 15 字）',
   `is_makeup`     TINYINT(1)  NOT NULL DEFAULT 0 COMMENT '是否补卡',
   `status`        ENUM('pending','ok','rejected') NOT NULL DEFAULT 'pending'
                   COMMENT '模型判定结果：待审/通过/驳回',

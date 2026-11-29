@@ -1,87 +1,75 @@
-/* 亏了 · 通知页专属样式 */
+/* ============================================================================
+ * 亏了 · 通知页专属样式
+ * ---------------------------------------------------------------------------
+ * 【定位】
+ *   这一层【只放 demo 里没有的样式】。
+ *   demo 有的（.notif-seg / .notif-row / .notif-ico / .notif-main /
+ *   .notif-title / .notif-line / .notif-body / .notif-ts / .notif-acts /
+ *   .notif-act / .notif-dot / .notif-list / .swipe-*）
+ *   全部由 styles/tokens.wxss 提供。
+ *
+ * 【⚠️ 关于左滑删除】
+ *   demo 的 .swipe 是纯 CSS + JS 拖拽（浏览器鼠标事件）。
+ *   小程序没有鼠标拖拽，但有 touch 事件 ——
+ *   所以这里把 .swipe-content 的位移用 transform 表达，
+ *   由 JS 加 .open 类来切换（tokens 里已经有 .swipe.open .swipe-content）。
+ *   这一层只补一条：让 .swipe-del 在小程序里也能显示图标 + 文字。
+ * ========================================================================== */
 
-.head {
+/* ---------------------------------------------------------------------------
+ * 一、删除按钮
+ *   demo 里是 <button>（浏览器默认按钮）。
+ *   小程序里用 <view>，所以要自己补齐按钮的排版。
+ * ------------------------------------------------------------------------- */
+
+.swipe-del {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  padding: 16rpx 32rpx 24rpx;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6rpx;
+  font-size: 22rpx;
+  font-weight: 650;
 }
 
-.head-title {
-  font-size: 40rpx;
-  font-weight: 700;
-}
+/* ---------------------------------------------------------------------------
+ * 二、右上角「全部已读」
+ *   demo 是 navBig('通知', '<span class="tiny muted">全部已读</span>')。
+ *   tokens 里没有这一条（它是导航栏右边的文字按钮）—— 这里补。
+ * ------------------------------------------------------------------------- */
 
-.head-sub {
+.read-all {
   font-size: 25rpx;
-  color: #1F5F4E;
+  color: #857A6F;
+  white-space: nowrap;
 }
 
-.filters {
-  display: flex;
-  gap: 16rpx;
-  padding: 0 32rpx 20rpx;
+/* ---------------------------------------------------------------------------
+ * 三、异议行的副标题（更小的一行：时间）
+ * ------------------------------------------------------------------------- */
+
+.row-sub-xs {
+  font-size: 22rpx;
+  margin-top: 8rpx;
 }
 
-.filter {
-  padding: 10rpx 24rpx;
-  border-radius: 28rpx;
-  background: #FFFFFF;
-  color: #6B6560;
-  font-size: 25rpx;
+/* ---------------------------------------------------------------------------
+ * 四、异议行的图标底色（玫红 —— demo 用 --rose-tint）
+ * ------------------------------------------------------------------------- */
+
+.row-icon-rose {
+  background: #FFECEC;
 }
 
-.filter.on {
-  background: #1F5F4E;
-  color: #FFFFFF;
-}
+/* ---------------------------------------------------------------------------
+ * 五、分栏里的未读徽标
+ *   tokens 里 .notif-seg .seg-n 已经有了（玫红小圆点）。
+ *   小程序里 <text> 是行内的 —— 徽标要跟文字基线对齐，
+ *   所以补一条垂直居中。
+ * ------------------------------------------------------------------------- */
 
-.notif-list {
-  padding: 0 32rpx;
-}
-
-.notif {
-  position: relative;
-  background: #FFFFFF;
-  border-radius: 20rpx;
-  padding: 26rpx 28rpx;
-  margin-bottom: 16rpx;
-  box-shadow: 0 2rpx 10rpx rgba(0, 0, 0, 0.03);
-}
-
-.notif.unread {
-  background: rgba(31, 95, 78, 0.04);
-}
-
-.notif-dot {
-  position: absolute;
-  top: 28rpx;
-  right: 24rpx;
-  width: 14rpx;
-  height: 14rpx;
-  border-radius: 7rpx;
-  background: #B3261E;
-}
-
-.notif-title {
-  display: block;
-  font-size: 28rpx;
-  font-weight: 600;
-  margin-bottom: 6rpx;
-  padding-right: 30rpx;
-}
-
-.notif-content {
-  display: block;
-  font-size: 25rpx;
-  color: #6B6560;
-  margin-bottom: 8rpx;
-  line-height: 1.5;
-}
-
-.loading {
-  text-align: center;
-  color: #9A938A;
-  font-size: 26rpx;
-  padding: 40rpx 0;
+.notif-seg .seg-n {
+  display: inline-block;
+  vertical-align: middle;
+  margin-left: 6rpx;
 }

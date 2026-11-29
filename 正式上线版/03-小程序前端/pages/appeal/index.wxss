@@ -1,0 +1,26 @@
+/* ============================================================================
+ * 亏了 · 客服 / 申诉页 · 本页专属样式
+ * ========================================================================== */
+
+/* 「我要申诉」那个标题 */
+.appeal-head {
+  display: block;
+  margin-bottom: 22rpx;
+  font-size: 29rpx;
+  font-weight: 680;
+}
+
+/* 入口列表 —— demo 是 list 嵌在 card 里，边框自己画 */
+.appeal-list {
+  box-shadow: none;
+  border: 2rpx solid #F0E8E0;
+  border-radius: 24rpx;
+}
+
+/* .mini 的第三行（补充说明） */
+.mini-extra {
+  width: 100%;
+  margin-top: 4rpx;
+  font-size: 23rpx;
+  color: #B3A79A;
+}

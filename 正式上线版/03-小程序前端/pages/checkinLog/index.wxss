@@ -1,0 +1,85 @@
+/* ============================================================================
+ * 亏了 · 打卡历史页 · 本页专属样式
+ * ---------------------------------------------------------------------------
+ * 【这一页为什么要单独的 wxss】
+ *   demo 的 .cal 是 CSS Grid（grid-template-columns:repeat(7,1fr)），
+ *   小程序不支持 Grid，tokens.wxss 里被转换成了 flex。
+ *   但 Grid 的「七列、自动换行」这两个能力，
+ *   flex 光靠 tokens 那条 .cal{display:flex;gap:10rpx} 是不够的 ——
+ *   flex 默认不换行，几十个日期会挤在一行里。
+ *
+ *   所以这里把「七列 + 换行」在页面层补齐：
+ *     每个格子 flex:0 0 calc((100% - 60rpx) / 7)  → 正好一行七个
+ *     容器 flex-wrap:wrap                          → 超过七个自动换行
+ *
+ * 【颜色口径】
+ *   这一页是【完整版】日历（不是详情页里那个 .cal-lite「只标断卡」版），
+ *   所以每种状态都是整格底色，跟 demo 的 .cal-d.done / .miss / .makeup 一致。
+ * ========================================================================== */
+
+.cal {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10rpx;
+  padding: 0 28rpx 8rpx;
+}
+
+.cal .cal-h {
+  flex: 0 0 calc((100% - 60rpx) / 7);
+  text-align: center;
+  font-size: 21rpx;
+  color: #B3A79A;
+  font-weight: 600;
+  padding-bottom: 8rpx;
+}
+
+.cal .cal-d,
+.cal .cal-pad {
+  flex: 0 0 calc((100% - 60rpx) / 7);
+  height: 76rpx;
+  border-radius: 18rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 23rpx;
+  color: #B3A79A;
+  font-weight: 550;
+  background: #FDFAF7;
+}
+
+.cal .cal-d.done {
+  background: #FFF1E4;
+  color: #FF6B00;
+  font-weight: 700;
+}
+
+.cal .cal-d.miss {
+  background: #FFECEC;
+  color: #F0413E;
+  font-weight: 700;
+}
+
+.cal .cal-d.makeup {
+  background: #FFF4DC;
+  color: #A97108;
+  font-weight: 700;
+  position: relative;
+}
+
+.cal .cal-d.future {
+  opacity: 0.42;
+}
+
+.cal .cal-d.today {
+  box-shadow: 0 0 0 4rpx #FF6B00;
+  color: #FF6B00;
+  font-weight: 700;
+}
+
+.cal .cal-legend {
+  display: flex;
+  gap: 28rpx;
+  padding: 0 28rpx 28rpx;
+  font-size: 23rpx;
+  color: #857A6F;
+}

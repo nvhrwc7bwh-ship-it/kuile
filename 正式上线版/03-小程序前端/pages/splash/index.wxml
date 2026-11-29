@@ -1,0 +1,10 @@
+<!-- 启动页（对应 demo: PAGES.splash） -->
+<view class="splash">
+  <text class="sp-logo">亏了</text>
+  <text class="sp-q">你还能穿回那件衣服吗？</text>
+  <text class="sp-s">公开立减肥目标，熟人见证&#10;陌生人围观，失败留痕</text>
+
+  <button class="btn block sp-btn" bindtap="onStart">开始</button>
+
+  <text class="sp-foot">本产品不提供医疗建议</text>
+</view>

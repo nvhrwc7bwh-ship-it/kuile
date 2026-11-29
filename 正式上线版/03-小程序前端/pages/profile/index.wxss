@@ -1,65 +1,79 @@
-/* 亏了 · 用户主页专属样式 */
+/* ============================================================================
+ * 亏了 · 用户主页（Ta 的主页）专属样式
+ * ---------------------------------------------------------------------------
+ * 【定位】
+ *   这一层【只放 demo 里没有的样式】。
+ *
+ * 【⚠️ 关键约束】
+ *   资料卡的样式【全部由 tokens.wxss 提供】（.me-card / .me-top / .me-ava /
+ *   .me-info / .me-name / .me-id / .me-sub / .me-bio / .me-stats / .me-stat），
+ *   「我的」页和这一页共用 —— 所以两个页面长得一模一样。
+ *
+ *   —— 这里【绝对不要】重新定义 .me-card / .me-top 之类，
+ *      否则两边会打架（check-styles.js 会报「重复定义」），
+ *      而且一旦两边定义得不一样，用户就会觉得是两个产品。
+ *
+ * 【本页独有】
+ *   只有一处：「Ta 的 Flag」空态（.empty-record）。
+ * ========================================================================== */
 
-.user-card {
+/* ---------------------------------------------------------------------------
+ * 一、资料卡
+ *   tokens.wxss 里已经有 .me-card（padding:36rpx 36rpx 0）——
+ *   和「我的」页完全一样 —— 这里【不需要】再覆盖一次。
+ *   （第一版这里写了 padding-left/right:36rpx，是多余的：
+ *     跟 tokens 的值一样，白写一份，两处以后改起来还会打架。）
+ *
+ *   本页真正需要的只有一处：头像那一格在 demo 里是 .me-ava（66px 圆角方），
+ *   小程序这边 .avatar-xl 是 70px —— 尺寸由 tokens 的 .me-ava .avatar 统一管，
+ *   这里不动。
+ * ------------------------------------------------------------------------- */
+
+/* ---------------------------------------------------------------------------
+ * 二、空态（Ta 没有公开的 Flag）
+ *   ⚠️ 小程序的页面 wxss 是【每个页面独立的】，
+ *      app.wxss 只拼了 tokens + adapter，【不含各页面的 wxss】。
+ *      —— 所以这一页用到的 .empty-record 必须在本页的 wxss 里带一份。
+ *      （「我的」页也有一份 —— 两份内容一样，但它们在不同的文件里，
+ *        不算 tokens/adapter 打架，check-styles.js 也不会报。）
+ *
+ *   为什么不把 .empty-record 提到 adapter.wxss（全局共用）：
+ *   —— 它只被两个页面用，而提上去之后这两个页面都得删掉自己那份，
+ *      改一处要改三个文件，反而更容易走形。
+ *      保持「每个页面自带一份」，改的时候两个页面一起改即可。
+ * ------------------------------------------------------------------------- */
+
+.empty-record {
   display: flex;
-  align-items: flex-start;
-  gap: 20rpx;
-}
-
-.u-avatar {
-  width: 96rpx;
-  height: 96rpx;
-  border-radius: 48rpx;
-  background: #1F5F4E;
-  color: #FFFFFF;
-  font-size: 40rpx;
+  flex-direction: column;
+  align-items: center;
   text-align: center;
-  line-height: 96rpx;
-  flex-shrink: 0;
+  padding: 52rpx 40rpx 44rpx;
 }
 
-.u-info {
-  flex: 1;
-  min-width: 0;
-}
-
-.u-name {
-  display: block;
-  font-size: 34rpx;
-  font-weight: 700;
-}
-
-.u-bio {
-  display: block;
-  font-size: 23rpx;
-  color: #6B6560;
-  margin: 4rpx 0 10rpx;
-}
-
-.u-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10rpx;
-}
-
-.pf {
-  padding: 20rpx 0;
-  border-bottom: 2rpx solid #F0EDE8;
-}
-
-.pf:last-child {
-  border-bottom: none;
-}
-
-.pf-title {
-  display: block;
-  font-size: 28rpx;
-  font-weight: 500;
-  margin-bottom: 10rpx;
-}
-
-.pf-foot {
+.empty-record .empty-ico {
+  width: 100rpx;
+  height: 100rpx;
+  border-radius: 32rpx;
+  background: #FFF1E4;
+  color: #FF6B00;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: center;
+  margin-bottom: 24rpx;
+}
+
+.empty-record .empty-t {
+  display: block;
+  font-size: 30rpx;
+  font-weight: 680;
+  color: #1C1613;
+}
+
+.empty-record .empty-s {
+  display: block;
+  font-size: 25rpx;
+  color: #857A6F;
+  margin-top: 12rpx;
+  line-height: 1.7;
 }

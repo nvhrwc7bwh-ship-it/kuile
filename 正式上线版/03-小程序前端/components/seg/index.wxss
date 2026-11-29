@@ -1,0 +1,34 @@
+/* ============================================================================
+ * 亏了 · 分段控件样式
+ * ---------------------------------------------------------------------------
+ * 【说明】
+ *   .seg / .seg button / .seg button.on 全部来自 tokens.wxss
+ *   （demo 的 .seg 规则转换而来），这里只做两件小事：
+ *     ① 清掉小程序 button 自带的边框、背景和外边距
+ *        （demo 的 button 没有边框；小程序 button 默认 margin:auto 会跑偏）
+ *     ② 补 .seg-item.on 的选中态（tokens 里是 `.seg button.on`，
+ *        这里用组件自己的类名兜底，防止样式隔离导致选择器不命中）
+ *
+ * 【⚠️ 注意】
+ *   不要在这里写 padding —— tokens 的 `.seg button` 已经设了 padding，
+ *   它的选择器权重更高（0,1,1 > 0,1,0），写了也会被盖掉。
+ * ========================================================================== */
+
+/* 小程序 button 自带边框和背景 —— demo 的没有，要清掉 */
+.seg-item {
+  margin: 0;
+  border: none;
+  background: transparent;
+  text-align: center;
+}
+
+.seg-item::after {
+  border: none;
+}
+
+/* 选中态 —— 与 demo 的 .seg button.on 一致 */
+.seg-item.on {
+  background: #FFFFFF;
+  color: #1C1613;
+  box-shadow: 0 2rpx 4rpx rgba(74, 52, 32, 0.04), 0 4rpx 16rpx rgba(74, 52, 32, 0.05);
+}

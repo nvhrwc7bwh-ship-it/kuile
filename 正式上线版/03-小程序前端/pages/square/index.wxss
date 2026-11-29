@@ -1,163 +1,195 @@
-/* 亏了 · 广场页专属样式 */
+/* ============================================================================
+ * 亏了 · 广场页专属样式
+ * ---------------------------------------------------------------------------
+ * 【分工】
+ *   demo 里已有的组件（.feed-card / .feed-cover / .feed-body / .feed-title /
+ *   .feed-meta-line / .fml-w / .feed-prog / .feed-actions / .feed-like /
+ *   .feed-sup / .recruit-strip / .rs-* / .seg / .sq-seg / .chip /
+ *   .filter-panel / .empty-hero ...）
+ *   全部由 styles/tokens.wxss 从 demo/css/app.css 转换而来 —— 那边是唯一出处。
+ *   这一页只写【demo 里没有、只有小程序才有的结构】：
+ *     · 双列瀑布流的容器（demo 用 CSS Grid，小程序不支持 → 用 flex）
+ *     · 封面 3:4 的比例（小程序不支持 aspect-ratio → 用 padding-top 撑）
+ *     · 底部抽屉里的筛选面板（小程序要自己带遮罩）
+ * ========================================================================== */
 
-/* 筛选条 */
-.filters {
+/* ---------------------------------------------------------------------------
+ * 一、双列瀑布流
+ *   demo 的 .feed-grid 是 display:grid + repeat(2,minmax(0,1fr))，
+ *   小程序不支持 grid —— tokens 里已经把它转成 flex，
+ *   这里补上「两列各占一半 + 换行」：
+ *     · flex-wrap:wrap 让第 3 张卡换到下一行
+ *     · width:calc(50% - 5rpx) 让两列均分并留出间隙
+ *   ⚠️ 只写 flex:1 是不够的 —— 那样所有卡会挤成一行。
+ * ------------------------------------------------------------------------- */
+
+.feed-grid {
   display: flex;
-  gap: 16rpx;
-  padding: 16rpx 32rpx 8rpx;
-  overflow-x: auto;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 20rpx;
+  padding: 0 24rpx 40rpx;
 }
 
-.filter {
-  flex-shrink: 0;
-  padding: 10rpx 24rpx;
-  border-radius: 28rpx;
-  background: #FFFFFF;
-  color: #6B6560;
-  font-size: 25rpx;
+.feed-grid > .feed-card {
+  width: calc(50% - 10rpx);
+  flex: 0 0 auto;
+  margin-bottom: 0;
 }
 
-.filter.on {
-  background: #1F5F4E;
-  color: #FFFFFF;
+/* ---------------------------------------------------------------------------
+ * 二、封面 3:4
+ *   demo 的 .feed-cover 用 aspect-ratio:3/4，
+ *   小程序不支持 aspect-ratio —— 用 padding-top 百分比撑出同样的比例。
+ *   （padding 的百分比是相对【父元素宽度】算的，父元素就是卡片宽度。）
+ * ------------------------------------------------------------------------- */
+
+.feed-grid .feed-cover {
+  position: relative;
+  width: 100%;
+  height: 0;
+  padding-top: 133.33%;
+  overflow: hidden;
+  background: #FDFAF7;
 }
 
-/* 排序条 */
-.sorts {
+.feed-grid .feed-cover image {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* 占位块（还没拍照时）也要撑满 */
+.feed-grid .feed-cover-fb {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
   display: flex;
-  gap: 12rpx;
-  padding: 12rpx 32rpx 20rpx;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6rpx;
 }
 
-.sort {
-  font-size: 24rpx;
-  color: #9A938A;
-  padding: 6rpx 16rpx;
-  border-radius: 8rpx;
+/* 浮层元素（作者 / 状态 / 押金 / 已关注）要盖在图上 */
+.feed-grid .feed-cover-top,
+.feed-grid .feed-followed,
+.feed-grid .feed-cover-n {
+  z-index: 2;
 }
 
-.sort.on {
-  color: #1F5F4E;
-  background: rgba(31, 95, 78, 0.08);
-  font-weight: 600;
+/* ---------------------------------------------------------------------------
+ * 三、数据条里的单位 / 箭头
+ *   demo 用 <b> 和 <i>，小程序里对应 .em-b（加粗）和普通 text。
+ *   这里给单位一个跟 demo 一样的弱化样式。
+ * ------------------------------------------------------------------------- */
+
+.fml-unit {
+  font-size: 20rpx;
+  color: #B3A79A;
+  font-weight: 550;
 }
 
-/* Flag 卡片 */
-.flag-card {
-  background: #FFFFFF;
-  border-radius: 24rpx;
-  padding: 28rpx 32rpx;
-  margin: 0 32rpx 20rpx;
-  box-shadow: 0 2rpx 12rpx rgba(0, 0, 0, 0.04);
-}
+/* ---------------------------------------------------------------------------
+ * 四、招募横条
+ *   demo 的 .recruit-strip 是横向 flex，小程序直接用，
+ *   这里只补两件 demo 没有的事：
+ *     ① 按钮不换行（flex:0 0 auto，tokens 里已有，这里再确认一次）
+ *     ② 倒计时快到时标红
+ * ------------------------------------------------------------------------- */
 
-.flag-head {
+.recruit-strip {
   display: flex;
   align-items: center;
-  gap: 16rpx;
-  margin-bottom: 18rpx;
+  gap: 20rpx;
+  padding: 22rpx 24rpx;
+  border-radius: 28rpx;
+  background: #FFFFFF;
+  border: 2rpx solid #F0E8E0;
 }
 
-.avatar {
-  width: 64rpx;
-  height: 64rpx;
-  border-radius: 32rpx;
-  background: #1F5F4E;
-  color: #FFFFFF;
-  font-size: 28rpx;
-  text-align: center;
-  line-height: 64rpx;
-  flex-shrink: 0;
+.recruit-strip.joined {
+  background: #F3EDE7;
 }
 
-.flag-who {
-  flex: 1;
-  min-width: 0;
-}
-
-.who-name {
+.recruit-strip .rs-title {
   display: block;
-  font-size: 27rpx;
-  font-weight: 600;
 }
 
-.who-reason {
-  display: block;
+.recruit-strip .rs-sub {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12rpx;
+  margin-top: 6rpx;
   font-size: 23rpx;
-  color: #6B6560;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  color: #B3A79A;
 }
 
-.flag-title {
+.recruit-strip .rs-clock {
+  font-weight: 700;
+  color: #FF6B00;
+}
+
+.recruit-strip .rs-clock-urgent {
+  color: #F0413E;
+}
+
+.recruit-strip .btn {
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+
+/* ---------------------------------------------------------------------------
+ * 五、筛选抽屉
+ *   demo 的 .filter-panel 是直接放在页面流里的，
+ *   小程序这边放在 .sheet（半屏抽屉）里。
+ * ------------------------------------------------------------------------- */
+
+.filter-panel {
+  margin-top: 8rpx;
+}
+
+.filter-panel .fp-t {
   display: block;
-  font-size: 31rpx;
-  font-weight: 600;
-  line-height: 1.4;
-  margin-bottom: 20rpx;
 }
 
-.flag-nums {
-  display: flex;
-  margin-bottom: 16rpx;
+.filter-panel .chip {
+  margin-bottom: 0;
 }
 
-.fn {
-  flex: 1;
-  text-align: center;
-}
+/* ---------------------------------------------------------------------------
+ * 六、导航栏筛选角标
+ *   demo 的 .fp-badge 是相对 .nav-btn 定位的小圆点，
+ *   小程序这里用同样的相对定位。
+ *   ⚠️ .nav-btn 本身已有 position:relative（tokens 里），这里只调位置。
+ * ------------------------------------------------------------------------- */
 
-.fn-v {
-  display: block;
-  font-size: 32rpx;
-  font-weight: 600;
-  color: #1F5F4E;
-}
-
-.fn-k {
-  display: block;
-  font-size: 21rpx;
-  color: #6B6560;
-}
-
-.progress {
-  height: 10rpx;
-  background: #EFECE7;
-  border-radius: 5rpx;
-  overflow: hidden;
-}
-
-.progress-bar {
-  height: 100%;
-  background: #1F5F4E;
-}
-
-.flag-foot {
-  display: flex;
-  justify-content: space-between;
-  margin-top: 14rpx;
-}
-
-/* 悬浮按钮 */
-.fab {
-  position: fixed;
-  right: 40rpx;
-  bottom: 140rpx;
-  width: 104rpx;
-  height: 104rpx;
-  border-radius: 52rpx;
-  background: #1F5F4E;
+.navbar-action .fp-badge {
+  position: absolute;
+  right: -8rpx;
+  top: -4rpx;
+  min-width: 28rpx;
+  height: 28rpx;
+  padding: 0 6rpx;
+  border-radius: 14rpx;
+  background: #FF6B00;
   color: #FFFFFF;
-  font-size: 60rpx;
-  line-height: 104rpx;
+  font-size: 19rpx;
+  font-weight: 700;
+  line-height: 28rpx;
   text-align: center;
-  box-shadow: 0 8rpx 24rpx rgba(31, 95, 78, 0.3);
 }
 
-.loading {
-  text-align: center;
-  color: #9A938A;
-  font-size: 26rpx;
-  padding: 40rpx 0;
+/* ---------------------------------------------------------------------------
+ * 七、页面底部
+ *   广场是 tabBar 页，最后一张卡下面要留出 tabBar 的高度。
+ * ------------------------------------------------------------------------- */
+
+.square-page {
+  padding-bottom: 40rpx;
 }

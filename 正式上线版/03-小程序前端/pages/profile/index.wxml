@@ -1,42 +1,177 @@
-<view class="page" wx:if="{{user}}">
+<!--
+  亏了 · 正式上线版 · 用户主页（Ta 的主页）
+  ===========================================================================
+  【这个页面回答什么】
+    「这个人是谁、他立过哪些 Flag、他的信用分怎么样」
+
+  【⚠️ 关键约束 —— 资料卡必须和「我的」页长得一样】
+    demo 的用户口径：「点击看其他用户的主页的时候也是这样这个卡片的形式」
+    —— 所以这里【直接复用「我的」页的类名】（.me-card / .me-top / .me-ava /
+       .me-info / .me-name / .me-id / .me-sub / .me-bio / .me-stats / .me-stat），
+       两边共用同一套 CSS，天生长得一样。
+
+    如果这里另起一套（.user-card / .u-avatar），
+    用户会以为这是两个不同的产品 —— 用户口径明确反对。
+-->
+<view class="page">
+
   <view class="status-bar"></view>
 
+  <!-- ============ 导航栏（demo: navRow(名字)）============ -->
   <view class="navbar">
-    <view class="navbar-back" bindtap="onBack">‹</view>
-    <text class="navbar-title">用户主页</text>
-    <view class="navbar-back"></view>
+    <view class="navbar-back" bindtap="onBack">
+      <k-icon name="chevL" color="#1C1613" size="32" />
+    </view>
+    <text class="navbar-title">{{user.name || '用户主页'}}</text>
+    <view class="navbar-action"></view>
   </view>
 
-  <view class="card user-card">
-    <view class="u-avatar">{{user.name[0]}}</view>
-    <view class="u-info">
-      <text class="u-name">{{user.name}}</text>
-      <text class="u-bio" wx:if="{{user.bio}}">{{user.bio}}</text>
-      <view class="u-tags">
-        <text class="tag tag-green">{{user.creditTier}} {{user.creditScore}}</text>
-        <text class="tag tag-gray">{{user.flagCount}} 个 Flag</text>
-        <text class="tag tag-gray" wx:if="{{user.witnessRate !== null}}">见证率 {{user.witnessRate * 100}}%</text>
+  <block wx:if="{{user}}">
+
+    <!-- ============ 资料卡（与「我的」页完全同款）============ -->
+    <view class="card me-card">
+      <view class="me-top">
+        <view class="me-ava">
+          <view class="avatar avatar-xl avatar-ring">{{user.initial}}</view>
+        </view>
+        <view class="me-info">
+          <text class="me-name">{{user.name}}</text>
+          <text class="me-id">ID：{{user.userCode || '—'}}</text>
+          <view class="me-sub">
+            <text wx:if="{{user.gender}}">{{user.gender}}</text>
+            <text wx:if="{{user.age}}">{{user.age}}岁</text>
+            <text>{{user.province || '中国'}}</text>
+            <text wx:if="{{user.daysInApp}}">加入亏了 {{user.daysInApp}} 天</text>
+          </view>
+          <text class="me-bio" wx:if="{{user.bio}}">{{user.bio}}</text>
+        </view>
+      </view>
+
+      <!-- 三格社交数据（与「我的」页一致） -->
+      <view class="me-stats cols3">
+        <view class="me-stat">
+          <text class="me-stat-v">{{user.likeCount || 0}}</text>
+          <text class="me-stat-l">累计点赞</text>
+        </view>
+        <view class="me-stat">
+          <text class="me-stat-v">{{user.followerCount || 0}}</text>
+          <text class="me-stat-l">关注我</text>
+        </view>
+        <view class="me-stat">
+          <text class="me-stat-v">{{user.witnessCount || 0}}</text>
+          <text class="me-stat-l">我见证过</text>
+        </view>
+      </view>
+
+      <!-- 关注按钮（自己的主页不显示） -->
+      <view class="me-follow" wx:if="{{!user.isMe}}">
+        <button class="btn block {{user.isFollowing ? 'btn-ghost' : ''}}"
+                bindtap="toggleFollow">
+          <k-icon name="{{user.isFollowing ? 'check' : 'plus'}}"
+                  color="{{user.isFollowing ? '#1C1613' : '#FFFFFF'}}" size="28" />
+          <text>{{user.isFollowing ? '已关注' : '关注'}}</text>
+        </button>
       </view>
     </view>
-    <button class="btn btn-sm {{user.isFollowing ? 'btn-plain' : 'btn-primary'}}"
-            wx:if="{{!user.isMe}}" bindtap="toggleFollow">
-      {{user.isFollowing ? '已关注' : '关注'}}
-    </button>
+
+    <!-- ============ 信用分面板 ============ -->
+    <view class="section">
+      <view class="section-head">
+        <text class="section-title">信用分</text>
+        <text class="section-sub">决定他能押多少、失败扣多少</text>
+      </view>
+      <view class="card credit-panel">
+        <view class="credit-v">
+          <text>{{credit.score}}</text>
+          <text class="credit-v-tier {{credit.tierCls}}">{{credit.tierName}}</text>
+        </view>
+        <text class="credit-lv" wx:if="{{credit.atTop}}">已到顶</text>
+        <text class="credit-lv" wx:else>距下一等级还差 {{credit.gap}} 分</text>
+        <view class="bar">
+          <view style="width: {{credit.percent}}%"></view>
+        </view>
+        <view class="credit-scale">
+          <text wx:for="{{credit.scale}}" wx:key="text">{{item.text}}</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- ============ 见证情况 ============ -->
+    <view class="section">
+      <view class="section-head">
+        <text class="section-title">见证情况</text>
+      </view>
+      <view class="list">
+        <view class="row">
+          <view class="row-icon">
+            <k-icon name="gavel" color="#FF6B00" size="28" />
+          </view>
+          <view class="row-main">
+            <text class="row-title">当过见证席</text>
+            <text class="row-sub">为别人的 Flag 背过书</text>
+          </view>
+          <text class="row-val">{{user.witnessCount || 0}} 次</text>
+        </view>
+        <view class="row">
+          <view class="row-icon">
+            <k-icon name="scale2" color="#FF6B00" size="28" />
+          </view>
+          <view class="row-main">
+            <text class="row-title">完整监督</text>
+            <text class="row-sub">从头跟到尾的局</text>
+          </view>
+          <text class="row-val">{{user.flagCount || 0}} 次</text>
+        </view>
+        <view class="row">
+          <view class="row-icon">
+            <k-icon name="checkCircle" color="#FF6B00" size="28" />
+          </view>
+          <view class="row-main">
+            <text class="row-title">判定成立率</text>
+            <text class="row-sub">判过的节点里成立的比例</text>
+          </view>
+          <text class="row-val">{{user.witnessRate ? user.witnessRate + '%' : '—'}}</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- ============ Ta 的 Flag ============ -->
+    <view class="section">
+      <view class="section-head">
+        <text class="section-title">Ta 的 Flag</text>
+        <text class="section-sub">{{flags.length}} 局</text>
+      </view>
+      <view class="list" wx:if="{{flags.length > 0}}">
+        <view class="row tap" wx:for="{{flags}}" wx:key="id"
+              data-id="{{item.id}}" bindtap="goFlag">
+          <view class="row-ava">
+            <view class="avatar avatar-sm">{{item.initial}}</view>
+          </view>
+          <view class="row-main">
+            <text class="row-title">{{item.title}}</text>
+            <text class="row-sub">{{item.totalDays}} 天 · 打卡 {{item.checkedDays}}/{{item.totalDays}} · {{item.tierName}}</text>
+          </view>
+          <text class="tag {{item.tagCls}}">{{item.tagText}}</text>
+        </view>
+      </view>
+      <view class="card empty-record" wx:else>
+        <view class="empty-ico">
+          <k-icon name="flag" color="#FFFFFF" size="48" />
+        </view>
+        <text class="empty-t">Ta 还没有公开的 Flag</text>
+        <text class="empty-s">公开立目标、熟人见证 —— 他立了之后就会出现在这里</text>
+      </view>
+    </view>
+  </block>
+
+  <!-- 找不到这个人 -->
+  <view class="empty-hero" wx:elif="{{!loading}}">
+    <view class="empty-ico">
+      <k-icon name="user" color="#FFFFFF" size="56" />
+    </view>
+    <text class="empty-t">找不到这个人</text>
+    <text class="empty-s">他可能已经注销了账号</text>
   </view>
 
-  <view class="card">
-    <text class="card-title">公开的 Flag</text>
-    <view class="pf" wx:for="{{flags}}" wx:key="id" data-id="{{item.id}}" bindtap="goFlag">
-      <text class="pf-title">{{item.title}}</text>
-      <view class="pf-foot">
-        <text class="t-muted t-small">{{item.days}} 天 · 打卡 {{item.checkedDays}}/{{item.days}}</text>
-        <text class="tag {{item.status === 'success' ? 'tag-green' : (item.status === 'failed' ? 'tag-red' : 'tag-gray')}}">
-          {{item.status === 'success' ? '已达标' : (item.status === 'failed' ? '未达标' : '进行中')}}
-        </text>
-      </view>
-    </view>
-    <text class="t-muted t-small" wx:if="{{flags.length === 0}}">还没有公开的 Flag</text>
-  </view>
+  <view class="loading-text" wx:if="{{loading}}">加载中…</view>
 </view>
-
-<view class="empty" wx:if="{{loading}}">加载中…</view>

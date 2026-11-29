@@ -1,60 +1,174 @@
-<view class="page" wx:if="{{card}}">
+<!--
+  亏了 · 正式上线版 · 记录卡
+  ===========================================================================
+  【这个页面回答什么】
+    「这一局的结果是什么」—— 结局产物，可以分享出去。
+
+  【结构对齐 demo: PAGES.recordCard + recordCardPoster()】
+    ⚠️ demo 的核心口径（用户原话）：
+      「用户点击『分享这张记录卡』，直接这个这卡片，包括下面的 4 个记录，
+        截一张图分享就很好。」
+    —— 所以【凭据主体 + 4 个互动计数 + 品牌落款】必须裹在同一个 .rc-poster 里：
+      它就是「一张可分享的图」的完整边界（截图时不会把 4 个计数切在图外）。
+
+    ① .rc-poster
+       ├─ .receipt（凭据主体）
+       │   ├─ .receipt-head（品牌橙渐变卡头 + 右上角 .rc-badge 徽标）
+       │   │   ├─ .rc-kicker   记录卡
+       │   │   ├─ .rc-title    我说到做到 / 我按自己的方式记录了这些天
+       │   │   └─ .rc-sub      XX 的 21 天 · 挣了 200 元
+       │   ├─ .receipt-body
+       │   │   ├─ .receipt-weight（起始 → 最终，单位 kg）
+       │   │   └─ .receipt-stats（3 格：坚持天数 / 打卡天数 / 减重 kg）
+       │   ├─ .rc-proud（3 行「拿到了什么 / 坚持了什么」）
+       │   ├─ .receipt-quote（结语，可选）
+       │   └─ .receipt-foot（档位标签 + 结果标签 + 开始日期）
+       ├─ .rc-counts（4 个互动计数：点赞 / 留言 / 监督 / 见证席）
+       └─ .rc-brand（品牌落款：狗头 + 亏了 + 公开立目标，熟人见证）
+
+    ② .sticky-cta（分享这张记录卡）
+-->
+<view class="page rc-page">
+
   <view class="status-bar"></view>
 
-  <view class="banner {{card.outcome === 'success' ? 'ok' : 'no'}}">
-    <text class="banner-icon">{{card.outcome === 'success' ? '🏆' : '📋'}}</text>
-    <text class="banner-title">{{card.outcome === 'success' ? '达标了' : '这次没成'}}</text>
-    <text class="banner-sub">{{card.tier}} 档 · {{card.witnesses ? card.witnesses.length : 0}} 位见证</text>
+  <!-- ============ 导航栏（demo: navRow('记录卡', ?按钮)）============ -->
+  <view class="navbar">
+    <view class="navbar-back" bindtap="onBack">
+      <k-icon name="chevL" color="#1C1613" size="34" />
+    </view>
+    <text class="navbar-title">记录卡</text>
+    <view class="navbar-action">
+      <view class="nav-btn" bindtap="showRule">
+        <text class="nav-btn-q">?</text>
+      </view>
+    </view>
   </view>
 
-  <view class="card">
-    <text class="card-title">{{card.title}}</text>
+  <block wx:if="{{card}}">
 
-    <view class="nums">
-      <view class="n">
-        <text class="n-v">{{card.startWeight}}</text>
-        <text class="n-k">起始 kg</text>
-      </view>
-      <view class="n">
-        <text class="n-v">{{card.finalWeight || '—'}}</text>
-        <text class="n-k">最终 kg</text>
-      </view>
-      <view class="n">
-        <text class="n-v">{{card.targetWeight}}</text>
-        <text class="n-k">目标 kg</text>
-      </view>
-      <view class="n">
-        <text class="n-v {{card.delta < 0 ? 'down' : (card.delta > 0 ? 'up' : '')}}">{{card.deltaText}}</text>
-        <text class="n-k">变化 kg</text>
-      </view>
-    </view>
+    <!-- ============ 海报（可分享的整张图）============ -->
+    <view class="rc-poster">
 
-    <view class="meta">
-      <text class="meta-item">坚持 {{card.days}} 天</text>
-      <text class="meta-item" wx:if="{{card.finishedAt}}">{{card.finishedAt}}</text>
-    </view>
+      <!-- ---- 凭据主体 ---- -->
+      <view class="receipt">
 
-    <view class="witness" wx:if="{{card.witnesses && card.witnesses.length}}">
-      <text class="witness-label">见证人</text>
-      <view class="witness-list">
-        <view class="witness-item" wx:for="{{card.witnesses}}" wx:key="id">
-          <image class="avatar" src="{{item.avatar}}" mode="aspectFill" />
-          <text class="witness-name">{{item.name}}</text>
+        <!-- 卡头：品牌橙渐变 + 右上角徽标（狗头 + 亏了） -->
+        <view class="receipt-head">
+          <view class="rc-badge">
+            <image class="rcb-dog" src="/images/brand-dog.png" mode="aspectFit" />
+            <text class="rcb-word">亏了</text>
+          </view>
+          <text class="rc-kicker">{{card.badge || '记录卡'}}</text>
+          <text class="rc-title">{{card.cardTitle}}</text>
+          <text class="rc-sub">{{card.cardSub}}</text>
+        </view>
+
+        <!-- 卡身：体重变化 + 三格数据 -->
+        <view class="receipt-body">
+          <view class="receipt-weight">
+            <text class="w-from">{{card.startWeight}}</text>
+            <text class="w-arrow">→</text>
+            <text class="w-to">{{card.finalWeight}}</text>
+            <text class="w-unit">kg</text>
+          </view>
+          <view class="receipt-stats">
+            <view class="receipt-stat" wx:for="{{card.cardStats}}" wx:key="l">
+              <text class="rs-v">{{item.v}}</text>
+              <text class="rs-l">{{item.l}}</text>
+            </view>
+          </view>
+        </view>
+
+        <!-- 三行「拿到了什么 / 坚持了什么」 -->
+        <view class="rc-proud" wx:if="{{card.proud && card.proud.length > 0}}">
+          <view class="rc-proud-row" wx:for="{{card.proud}}" wx:key="k">
+            <text class="rpp-k">{{item.k}}</text>
+            <text class="rpp-v">{{item.v}}</text>
+            <text class="rpp-d">{{item.d}}</text>
+          </view>
+        </view>
+
+        <!-- 结语 -->
+        <view class="receipt-quote" wx:if="{{card.quote}}">
+          <text>{{card.quote}}</text>
+        </view>
+
+        <!-- 卡脚：档位标签（轻见证不显示）+ 结果标签 + 开始日期 -->
+        <view class="receipt-foot">
+          <view class="rc-foot-tags">
+            <text class="tag {{card.tierTagCls}}" wx:if="{{card.showTier}}">{{card.tier}}</text>
+            <text class="tag {{card.resultTagCls}}">{{card.result}}</text>
+          </view>
+          <text class="rc-foot-date">{{card.startDateText}}</text>
         </view>
       </view>
+
+      <!-- ---- 4 个互动计数（点赞 / 留言 / 监督 / 见证席）---- -->
+      <view class="rc-counts">
+        <view class="rc-count">
+          <view class="rcc-ico">
+            <k-icon name="thumbsUp" color="#B3A79A" size="28" />
+          </view>
+          <text class="rcc-v">{{card.likeCount || 0}}</text>
+          <text class="rcc-l">点赞</text>
+        </view>
+        <view class="rc-count">
+          <view class="rcc-ico">
+            <k-icon name="message" color="#B3A79A" size="28" />
+          </view>
+          <text class="rcc-v">{{card.msgCount || 0}}</text>
+          <text class="rcc-l">留言</text>
+        </view>
+        <view class="rc-count">
+          <view class="rcc-ico">
+            <k-icon name="eyeOpen" color="#B3A79A" size="28" />
+          </view>
+          <text class="rcc-v">{{card.superviseCount || 0}}</text>
+          <text class="rcc-l">监督</text>
+        </view>
+        <view class="rc-count">
+          <view class="rcc-ico">
+            <k-icon name="users" color="#B3A79A" size="28" />
+          </view>
+          <text class="rcc-v">{{card.witnessCount || 0}}</text>
+          <text class="rcc-l">见证席</text>
+        </view>
+      </view>
+
+      <!-- ---- 品牌落款 ---- -->
+      <view class="rc-brand">
+        <image class="rcb-dog" src="/images/brand-dog.png" mode="aspectFit" />
+        <text class="rcb-name">亏了</text>
+        <view class="rcb-sep"></view>
+        <text class="rcb-slogan">公开立目标，熟人见证</text>
+      </view>
     </view>
 
-    <view class="quote" wx:if="{{card.note}}">
-      <text class="quote-text">{{card.note}}</text>
+    <!-- ============ 底部固定分享 ============ -->
+    <view class="sticky-cta">
+      <button class="btn block" open-type="share" hover-class="btn-hover">
+        <k-icon name="upload" color="#FFFFFF" size="30" />
+        <text>分享这张记录卡</text>
+      </button>
+    </view>
+  </block>
+
+  <!-- 加载中 -->
+  <view class="loading-text" wx:if="{{loading}}">加载中…</view>
+
+  <!-- 规则说明半屏（demo: info 半屏 → 小程序用 .mask + .sheet） -->
+  <view class="mask" wx:if="{{showRule}}" bindtap="closeRule">
+    <view class="sheet" catchtap="noop">
+      <view class="sheet-handle"></view>
+      <text class="sheet-title">记录卡是什么</text>
+      <text class="sheet-sub">一局 Flag 结束后的公开凭据</text>
+
+      <view class="sheet-body">
+        <text class="sheet-p">记录卡公开这一局的目标、过程和结果，任何人都能看到。</text>
+        <text class="sheet-p">档位 T0/T2 表示见证强度较高；T1 是轻见证，不在卡上显示档位标签。</text>
+        <text class="sheet-p">押金按实收口径计算 —— 内测阶段不收押金，卡片会写「未收押金」，不会写成已退。</text>
+      </view>
     </view>
   </view>
-
-  <view class="actions">
-    <button class="btn ghost" hover-class="btn-hover" bindtap="onShare">分享战绩</button>
-    <button class="btn primary" hover-class="btn-hover" bindtap="onAgain">再来一次</button>
-  </view>
-</view>
-
-<view class="page loading" wx:else>
-  <text class="loading-text">加载中…</text>
 </view>

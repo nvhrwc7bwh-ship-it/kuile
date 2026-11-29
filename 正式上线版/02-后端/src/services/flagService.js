@@ -78,9 +78,9 @@ async function createFlag(p) {
 
   /* 第 1 天 = 生效日，起始称重当天必须打卡 */
   await db.execute(
-    `INSERT INTO checkin (id, flag_id, user_id, day_index, check_date, weight, handwrite, status, is_node_day)
-     VALUES (?, ?, ?, 1, ?, ?, '', 'pending', 1)`,
-    [newId('cki'), flagId, userId, startDate, startWeight]
+    `INSERT INTO checkin (id, flag_id, user_id, day_index, check_date, weight, handwrite, random_word, note, status, is_node_day)
+     VALUES (?, ?, ?, 1, ?, ?, '', ?, '', 'pending', 1)`,
+    [newId('cki'), flagId, userId, startDate, startWeight, R.randomCheckinWord()]
   );
 
   /* 累计发起数 +1 —— 新人保护「第 1 个 Flag 免费」靠这个字段判断。
@@ -119,10 +119,37 @@ async function getFlag(flagId, viewerId) {
   );
 
   const checkins = await db.query(
-    `SELECT day_index, check_date, weight, handwrite, status, is_makeup, is_node_day
+    `SELECT day_index, check_date, weight, handwrite, random_word, note, photo_url,
+            status, is_makeup, is_node_day
        FROM checkin WHERE flag_id = ? ORDER BY day_index ASC`,
     [flagId]
   );
+
+  /* ---- 见证席判定记录（节点条点开半屏要看：应判 / 实判 / 通过 / 存疑 / 作弊）---- */
+  const verdicts = await db.query(
+    `SELECT node_index, decision, decided_at
+       FROM verdict WHERE flag_id = ?`,
+    [flagId]
+  );
+
+  /* 补充照片（生活照）：一次查完，按打卡日分组 */
+  const photoRows = await db.query(
+    `SELECT cp.checkin_id, cp.slot, cp.photo_url, cp.is_cover, c.day_index
+       FROM checkin_photo cp JOIN checkin c ON c.id = cp.checkin_id
+      WHERE c.flag_id = ?
+      ORDER BY cp.slot ASC`,
+    [flagId]
+  );
+  const photosByDay = new Map();
+  photoRows.forEach(p => {
+    const key = p.day_index;
+    if (!photosByDay.has(key)) photosByDay.set(key, []);
+    photosByDay.get(key).push({
+      slot: p.slot,
+      url: p.photo_url,
+      isCover: !!p.is_cover,
+    });
+  });
 
   const msgs = await db.query(
     `SELECT m.id, m.content, m.is_anonymous, m.reply_content, m.reply_at, m.is_owner_reply,
@@ -132,7 +159,34 @@ async function getFlag(flagId, viewerId) {
     [flagId]
   );
 
+  /* ---- 点赞明细（做「刚刚发生了什么」的动态流，demo: activityOf）---- */
+  const likes = await db.query(
+    `SELECT l.id, l.created_at, l.user_id, u.nickname, u.avatar_url
+       FROM \`like\` l JOIN user u ON u.id = l.user_id
+      WHERE l.flag_id = ? ORDER BY l.created_at DESC LIMIT 20`,
+    [flagId]
+  );
+
+  /* ---- 异议状态（demo: 「这一局有异议」横幅，围观者也可见）---- */
+  const objection = await db.queryOne(
+    `SELECT id, type, reason_code, status, created_at
+       FROM objection WHERE flag_id = ? AND status IN ('pending','upheld')
+      ORDER BY created_at DESC LIMIT 1`,
+    [flagId]
+  );
+
+  /* ---- 监督席（围观）名单：用于「N 人监督」与监督这一局按钮状态 ---- */
+  const supervisors = await db.query(
+    `SELECT s.user_id, u.nickname, u.avatar_url
+       FROM supervise s JOIN user u ON u.id = s.user_id
+      WHERE s.flag_id = ?`,
+    [flagId]
+  );
+
   const names = R.nodeNames(f.period_days);
+  const judgeCount = R.PERIODS[f.period_days].judgeCount;
+  const settled = f.status === 'success' || f.status === 'failed';
+
   const nodes = R.PERIODS[f.period_days].nodeDays.map((day, i) => {
     const ck = checkins.find(c => c.day_index === day);
     let state = 'future';
@@ -141,18 +195,62 @@ async function getFlag(flagId, viewerId) {
       else if (ck.status === 'pending') state = 'now';
       else state = 'rejected';
     }
+
+    /* ---- 节点判定汇总（点开半屏要看）---- */
+    const nv = verdicts.filter(v => v.node_index === i + 1);
+    const agg = R.aggregateVerdict(nv);
+
+    /* ⚠️ 已结算的局：没走到的节点不再是「未来」，而是「没走到这里」。
+     *   留着半透明的「未来」格是在说一件假话 —— 这一局早就结束了。 */
+    let note = '';
+    if (settled && (state === 'future' || state === 'now')) {
+      state = 'skip';
+      note = '这一局没走到这里';
+    }
+
     return {
       index: i + 1,
       name: names[i],
       day,
       date: addDays(f.start_date, day - 1),
       state,
+      note,
       weight: ck && ck.weight !== null ? Number(ck.weight) : null,
+      /* 判定汇总：应判多少人 / 实判多少人 / 通过 / 存疑 / 作弊 */
+      verdict: {
+        shouldJudge: judgeCount,
+        actualJudge: agg.total,
+        pass: agg.pass,
+        doubt: agg.doubt,
+        cheat: agg.cheatVotes,
+        none: agg.none,
+        outcome: agg.outcome,
+        lastAt: nv.length
+          ? nv.map(v => v.decided_at).sort().slice(-1)[0]
+          : '',
+      },
     };
   });
 
   const dayNow = R.dayIndexOf(f.period_days, f.start_date);
   const accepted = witnessList.filter(w => w.status === 'accepted').length;
+  const isMine = viewerId === f.user_id;
+
+  /* ---- 已结算判定（demo: settled）----
+   * 已结算的局要用「结局视图」：日历按实际发生的样子渲染、进度走到结算为止、
+   * 底部条换成「分享记录卡」。 */
+
+  /* ---- 档位名（demo: TIER_META[tier].name）---- */
+  const tierName = R.tierNameOf(f.tier);
+
+  /* ---- 结局文案 ---- */
+  let outcomeText = '';
+  if (f.status === 'success') outcomeText = '挣回了全部押金';
+  else if (f.status === 'failed') {
+    outcomeText = f.result === 'break' ? '断卡超出上限，这一局没做成'
+      : f.result === 'cheat' ? '作弊成立，这一局没做成'
+      : '未在周期内达到目标体重';
+  }
 
   return {
     id: f.id,
@@ -168,11 +266,15 @@ async function getFlag(flagId, viewerId) {
     curWeight: f.cur_weight === null ? null : Number(f.cur_weight),
     targetWeight: Number(f.target_weight),
     days: f.period_days,
+    totalDays: f.period_days,
     startDate: f.start_date,
     endDate: f.end_date,
     status: f.status,
     tier: f.tier,
+    tierName,
     deposit: Number(f.deposit_amount),
+    /* ⚠️ 押金在结算后会被清零 —— 详情页要显示「这局当时押了多少钱」 */
+    depositPaid: Number(f.deposit_paid) || Number(f.deposit_amount),
     depositStatus: f.deposit_status,
     checkedDays: f.checked_days,
     streak: f.streak,
@@ -181,6 +283,10 @@ async function getFlag(flagId, viewerId) {
     watchCount: f.watch_count,
     likeCount: f.like_count,
     dayNow,
+    settled,
+    outcomeText,
+    lostAmount: Number(f.lost_amount) || 0,
+    creditDelta: Number(f.credit_delta) || 0,
     nodes,
     witnesses: witnessList.map(w => ({
       userId: w.user_id,
@@ -190,14 +296,33 @@ async function getFlag(flagId, viewerId) {
     })),
     acceptedWitnessCount: accepted,
     quorum: R.witnessQuorum(accepted, R.PERIODS[f.period_days].judgeCount),
+    /* ---- 围观者 / 本人 相关 ---- */
+    supervisorCount: supervisors.length,
+    /* 我有没有在监督这一局（决定「监督这一局 / 已监督」按钮）*/
+    isSupervising: !!viewerId && supervisors.some(s => s.user_id === viewerId),
+    /* ---- 异议状态（围观者也可见）---- */
+    objection: objection ? {
+      id: objection.id,
+      type: objection.type,
+      reasonCode: objection.reason_code,
+      status: objection.status,
+      createdAt: objection.created_at,
+    } : null,
+    /* ---- 「刚刚发生了什么」动态流（点赞 + 留言混排）---- */
+    activity: buildActivity(likes, msgs),
     checkins: checkins.map(c => ({
       day: c.day_index,
       date: c.check_date,
       weight: c.weight === null ? null : Number(c.weight),
       handwrite: c.handwrite,
+      randomWord: c.random_word || '',
+      note: c.note || '',
+      /* 打卡照（物证）—— 目标详情页的「今天的照片」和照片条要用 */
+      photoUrl: c.photo_url || '',
       status: c.status,
       isMakeup: !!c.is_makeup,
       isNodeDay: !!c.is_node_day,
+      photos: photosByDay.get(c.day_index) || [],
     })),
     messages: msgs.map(m => ({
       id: m.id,
@@ -213,8 +338,55 @@ async function getFlag(flagId, viewerId) {
       } : null,
       createdAt: m.created_at,
     })),
-    isMine: viewerId === f.user_id,
+    isMine,
   };
+}
+
+/**
+ * 「刚刚发生了什么」动态流（demo: activityOf）
+ * ---------------------------------------------------------------------------
+ * 【为什么后端拼】
+ *   demo 里点赞 / 短语 / 留言 / 回声是四类事件混排的一条流，
+ *   按时间倒序。前端只负责渲染，排序与文案都在这里定，
+ *   免得小程序和 demo 排序不一致。
+ *
+ * @param {Array} likes 点赞记录
+ * @param {Array} msgs  留言记录
+ * @returns {Array<{type:string,who:string,text:string,time:string}>}
+ */
+function buildActivity(likes, msgs) {
+  const items = [];
+
+  likes.forEach(l => {
+    items.push({
+      type: 'like',
+      who: l.nickname,
+      text: '',
+      time: l.created_at,
+    });
+  });
+
+  msgs.forEach(m => {
+    items.push({
+      type: 'msg',
+      who: m.is_anonymous ? '监督席' : m.nickname,
+      text: m.content,
+      time: m.created_at,
+    });
+    /* 发起人回复 = 一条「回声」 */
+    if (m.reply_content && m.is_owner_reply) {
+      items.push({
+        type: 'echo',
+        who: '你',
+        text: m.reply_content,
+        time: m.reply_at || m.created_at,
+      });
+    }
+  });
+
+  /* 时间倒序 —— 后端返回的是字符串，字典序对 ISO 时间戳有效 */
+  items.sort((a, b) => String(b.time).localeCompare(String(a.time)));
+  return items.slice(0, 20);
 }
 
 /* ===========================================================================
@@ -333,7 +505,17 @@ async function ensureCheckin(f, day) {
     'SELECT * FROM checkin WHERE flag_id = ? AND day_index = ?',
     [f.id, day]
   );
-  if (existing) return existing;
+  if (existing) {
+    /* ⚠️ 老数据没有随机词（迁移前建的记录）→ 补一个并写回。
+     *   必须写回而不是每次现算 ——
+     *   否则同一天每次进来看到的词都不一样，用户会拍错。 */
+    if (!existing.random_word) {
+      const w = R.randomCheckinWord();
+      await db.execute('UPDATE checkin SET random_word = ? WHERE id = ?', [w, existing.id]);
+      existing.random_word = w;
+    }
+    return existing;
+  }
 
   /* 第 1 天由 createFlag 预生成，走到这里说明数据异常 */
   if (day === 1) {
@@ -351,11 +533,16 @@ async function ensureCheckin(f, day) {
   const nodeDay = R.isNodeDay(f.period_days, day) ? 1 : 0;
 
   const id = newId('cki');
+  /* ⚠️ 随机词在【记录生成的那一刻】就定下来，并写进库里 ——
+   *   目的：同一天的词必须【稳定】，
+   *   用户中途退出再进来，看到的词不能变（否则会手忙脚乱）。
+   *   同时不同的一天词不一样 → 旧照片不能复用。 */
+  const randomWord = R.randomCheckinWord();
   await db.execute(
     `INSERT INTO checkin
-       (id, flag_id, user_id, day_index, check_date, weight, handwrite, status, is_makeup, is_node_day)
-     VALUES (?, ?, ?, ?, ?, 0, '', 'pending', ?, ?)`,
-    [id, f.id, f.user_id, day, checkDate, isMakeup, nodeDay]
+       (id, flag_id, user_id, day_index, check_date, weight, handwrite, random_word, note, status, is_makeup, is_node_day)
+     VALUES (?, ?, ?, ?, ?, 0, '', ?, '', 'pending', ?, ?)`,
+    [id, f.id, f.user_id, day, checkDate, randomWord, isMakeup, nodeDay]
   );
 
   logger.info('按需补生成打卡记录', { flagId: f.id, day, checkDate, isMakeup: !!isMakeup });
@@ -365,8 +552,15 @@ async function ensureCheckin(f, day) {
 
 /**
  * 提交打卡
+ * ---------------------------------------------------------------------------
+ * 【参数】
+ *   userId / flagId / dayIndex / weight —— 必填
+ *   photoUrl   打卡照（物证，必填）
+ *   handwrite  用户手写的词（可选）—— 不填就默认用服务端下发的随机词
+ *   note       心情 / 体悟（可选，最多 15 字）
+ *   photos     补充照片 URL 数组（可选，最多 3 张，第 1 张为封面）
  */
-async function submitCheckin({ userId, flagId, dayIndex, weight, handwrite, photoUrl }) {
+async function submitCheckin({ userId, flagId, dayIndex, weight, handwrite, photoUrl, note, photos }) {
   const f = await db.queryOne('SELECT * FROM flag WHERE id = ?', [flagId]);
   if (!f) throw new BizError(ERR.NOT_FOUND, '这个 Flag 不存在');
   if (f.user_id !== userId) throw new BizError(ERR.FORBIDDEN, '这不是你的 Flag');
@@ -385,26 +579,49 @@ async function submitCheckin({ userId, flagId, dayIndex, weight, handwrite, phot
     throw new BizError(ERR.CONFLICT, '还没到这一天，不能提前打卡');
   }
   if (!(Number(weight) > 0)) throw new BizError(ERR.PARAM, '请填写体重秤读数');
-  if (!handwrite || !handwrite.trim()) {
-    throw new BizError(ERR.PARAM, '请写一个手写词');
+
+  /* 心情 / 体悟：最多 15 字，超了直接拒收（需求规格 R2.11） */
+  const noteText = String(note || '').trim();
+  if (noteText.length > R.CHECKIN_NOTE_MAX) {
+    throw new BizError(ERR.PARAM, `心情最多 ${R.CHECKIN_NOTE_MAX} 字`);
   }
-  if (handwrite.length > 200) throw new BizError(ERR.PARAM, '手写词最多 200 字');
+
+  /* 补充照片：最多 3 张 */
+  const photoList = Array.isArray(photos) ? photos.filter(Boolean).slice(0, R.MAX_EXTRA_PHOTOS) : [];
 
   const ck = await ensureCheckin(f, day);
   if (ck.status === 'ok') throw new BizError(ERR.CONFLICT, '这天已经打过卡了');
   if (ck.status === 'rejected') throw new BizError(ERR.CONFLICT, '这天已经错过补卡窗口');
 
+  /* ⚠️ 手写词以【服务端下发的随机词】为准 ——
+   *   用户在页面上看到的是哪个词，库里就得是哪个词。
+   *   AI 判定时会拿照片里的手写词跟这个比对，
+   *   所以这里不能信任前端传回来的值 —— 前端传错了就以服务端为准。 */
+  const randomWord = ck.random_word || R.randomCheckinWord();
+  const handwriteText = String(handwrite || '').trim() || randomWord;
+  if (handwriteText.length > 200) throw new BizError(ERR.PARAM, '手写词最多 200 字');
+
   await db.execute(
     `UPDATE checkin
-        SET weight = ?, handwrite = ?, photo_url = ?, status = 'pending',
+        SET weight = ?, handwrite = ?, photo_url = ?, note = ?, status = 'pending',
             is_node_day = ?, updated_at = NOW()
       WHERE id = ?`,
-    [weight, handwrite.trim(), photoUrl || '', R.isNodeDay(f.period_days, day) ? 1 : 0, ck.id]
+    [weight, handwriteText, photoUrl || '', noteText, R.isNodeDay(f.period_days, day) ? 1 : 0, ck.id]
   );
+
+  /* 补充照片：整份替换（重拍后重新提交时不会留下旧图） */
+  await db.execute('DELETE FROM checkin_photo WHERE checkin_id = ?', [ck.id]);
+  for (let i = 0; i < photoList.length; i++) {
+    await db.execute(
+      `INSERT INTO checkin_photo (id, checkin_id, slot, photo_url, is_cover)
+       VALUES (?, ?, ?, ?, ?)`,
+      [newId('pho'), ck.id, i, photoList[i], i === 0 ? 1 : 0]
+    );
+  }
 
   await db.execute('UPDATE flag SET cur_weight = ? WHERE id = ?', [weight, flagId]);
 
-  logger.info('打卡已提交，等待 AI 判定', { flagId, day, weight });
+  logger.info('打卡已提交，等待 AI 判定', { flagId, day, weight, randomWord, extraPhotos: photoList.length });
 
   /* ---- 触发 AI 判定（异步，不阻塞接口返回）----
    * 前端提交后立刻返回「已提交」，然后轮询 GET /api/flags/:id/checkins 看结果。
@@ -415,13 +632,14 @@ async function submitCheckin({ userId, flagId, dayIndex, weight, handwrite, phot
     flagId,
     day,
     weight,
-    handwrite: handwrite.trim(),
+    handwrite: handwriteText,
+    randomWord,
     photoUrl: photoUrl || '',
   }).catch((e) => {
     logger.error('AI 判定调度失败', { checkinId: ck.id, err: e.message });
   });
 
-  return { checkinId: ck.id, status: 'pending' };
+  return { checkinId: ck.id, status: 'pending', randomWord };
 }
 
 /**
@@ -431,7 +649,7 @@ async function submitCheckin({ userId, flagId, dayIndex, weight, handwrite, phot
  *   AI 调用要几秒到几十秒。放在接口里同步等，用户会以为卡死了；
  *   抛错还会让「打卡」直接失败。所以拆成异步任务，由前端轮询结果。
  */
-async function runAiReview({ checkinId, flagId, day, weight, handwrite, photoUrl }) {
+async function runAiReview({ checkinId, flagId, day, weight, handwrite, randomWord, photoUrl }) {
   /* 没有照片没法判 —— 直接置为通过，交给人工复核 */
   if (!photoUrl) {
     await applyVerdict({ checkinId, flagId, day, verdict: 'pass', score: null, reason: '未上传照片，转人工复核' });
@@ -440,7 +658,13 @@ async function runAiReview({ checkinId, flagId, day, weight, handwrite, photoUrl
 
   let r;
   try {
-    r = await aiReview.reviewCheckin({ photoUrl, userWeight: weight, userHandwrite: handwrite, checkinId });
+    r = await aiReview.reviewCheckin({
+      photoUrl,
+      userWeight: weight,
+      userHandwrite: handwrite,
+      randomWord: randomWord || handwrite,
+      checkinId,
+    });
   } catch (e) {
     logger.error('AI 判定异常，转人工复核', { checkinId, err: e.message });
     /* 模型故障不能直接驳回用户 —— 一律「存疑」转人工 */
@@ -732,4 +956,5 @@ module.exports = {
   syncLifecycles,
   runAiReview,
   applyVerdict,
+  ensureCheckin,
 };

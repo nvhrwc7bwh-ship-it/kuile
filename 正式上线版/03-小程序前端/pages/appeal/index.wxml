@@ -1,0 +1,105 @@
+<!--
+  亏了 · 正式上线版 · 客服 / 申诉
+  ===========================================================================
+  【这个页面回答什么】
+    「我提的东西现在到哪一步了」
+
+  【结构对齐 demo: PAGES.appeal】
+    ① 正在进行的申诉（状态 + 进度步骤条）
+    ② 我提的异议
+    ③ 已结案
+    ④ 「我要申诉」五个入口
+    ⑤ 一行说明（受理时限）
+
+  【⚠️ 步骤条不是装饰】
+    demo 的 .ap-steps 是四步：已提交 / 材料核验 / 人工复核 / 出结果。
+    —— 正式版按【当前状态】真的推到哪一步：
+       pending   → 只到「已提交」
+       reviewing → 到「人工复核」
+       结案      → 四步全 done
+-->
+<view class="page">
+  <view class="status-bar"></view>
+
+  <!-- 导航（demo: navRow('客服 / 申诉')） -->
+  <view class="navbar">
+    <view class="navbar-back" bindtap="onBack">‹</view>
+    <text class="navbar-title">客服 / 申诉</text>
+    <view class="navbar-back"></view>
+  </view>
+
+  <!-- ① 正在进行的申诉 -->
+  <view class="pad" wx:if="{{reviewing.length > 0}}">
+    <view class="st-banner amber" wx:for="{{reviewing}}" wx:key="id">
+      <view class="st-ico">
+        <k-icon name="clock" color="#F59300" size="32" />
+      </view>
+      <view class="st-main">
+        <text class="st-t">{{item.typeText}} · 审核中</text>
+        <text class="st-d">{{item.flagTitle}} · 提交于 {{item.submittedText}}</text>
+        <text class="st-r">{{item.content}}</text>
+        <view class="ap-steps mt">
+          <view class="ap-step done"><text class="ap-ico">✓</text><text>已提交</text></view>
+          <view class="ap-step done"><text class="ap-ico">✓</text><text>材料核验</text></view>
+          <view class="ap-step now"><text class="ap-ico">3</text><text>人工复核</text></view>
+          <view class="ap-step"><text class="ap-ico">4</text><text>出结果</text></view>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <!-- ② 我提的异议 -->
+  <view class="section" wx:if="{{objections.length > 0}}">
+    <view class="section-head">
+      <text class="section-title">我提的异议</text>
+    </view>
+    <view class="card">
+      <view class="mini" wx:for="{{objections}}" wx:key="id">
+        <text class="mini-k">{{item.flagTitle}}</text>
+        <text class="mini-v {{item.statusCls}}">{{item.statusText}}</text>
+        <view class="mini-extra">
+          <text>{{item.reasonText}} · {{item.createdText}}</text>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <!-- ③ 已结案 -->
+  <view class="section" wx:if="{{closed.length > 0}}">
+    <view class="section-head">
+      <text class="section-title">已结案</text>
+    </view>
+    <view class="card">
+      <view class="mini" wx:for="{{closed}}" wx:key="id">
+        <text class="mini-k">{{item.typeText}}</text>
+        <text class="mini-v">{{item.statusText}}</text>
+        <view class="mini-extra">
+          <text>{{item.flagTitle}} · {{item.submittedText}}</text>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <!-- ④ 我要申诉 -->
+  <view class="pad">
+    <view class="card">
+      <text class="appeal-head">我要申诉</text>
+      <view class="list appeal-list">
+        <view class="row tap" wx:for="{{entries}}" wx:key="key"
+              data-key="{{item.key}}" bindtap="goEntry">
+          <view class="row-main">
+            <text class="row-title">{{item.title}}</text>
+            <text class="row-sub" wx:if="{{item.sub}}">{{item.sub}}</text>
+          </view>
+          <k-icon name="chevR" color="#B3A79A" size="26" />
+        </view>
+      </view>
+    </view>
+
+    <view class="note">
+      <text class="em-b">受理时限</text>：15 个工作日
+    </view>
+  </view>
+
+  <view class="loading-text" wx:if="{{loading}}">加载中…</view>
+</view>

@@ -1,109 +1,217 @@
 <view class="page">
   <view class="status-bar"></view>
 
-  <!-- 步骤指示 -->
-  <view class="steps">
-    <view class="step {{step >= 1 ? 'on' : ''}}"><text>1 立什么</text></view>
-    <view class="step-line {{step >= 2 ? 'on' : ''}}"></view>
-    <view class="step {{step >= 2 ? 'on' : ''}}"><text>2 立多久</text></view>
-    <view class="step-line {{step >= 3 ? 'on' : ''}}"></view>
-    <view class="step {{step >= 3 ? 'on' : ''}}"><text>3 支付</text></view>
+  <!-- 导航 -->
+  <view class="navbar">
+    <view class="navbar-back" bindtap="onBack">‹</view>
+    <text class="navbar-title">{{stepTitle}}</text>
+    <view class="navbar-back"></view>
   </view>
 
-  <!-- ① 立什么 -->
+  <!-- ============ 步骤指示（demo: wizSteps） ============ -->
+  <view class="pad">
+    <view class="wiz-steps">
+      <view class="wiz-step">
+        <view class="wiz-dot {{step > 1 ? 'done' : (step === 1 ? 'on' : '')}}">
+          <text wx:if="{{step > 1}}">✓</text>
+          <text wx:else>1</text>
+        </view>
+      </view>
+      <view class="wiz-bar {{step > 1 ? 'done' : ''}}"></view>
+      <view class="wiz-step">
+        <view class="wiz-dot {{step > 2 ? 'done' : (step === 2 ? 'on' : '')}}">
+          <text wx:if="{{step > 2}}">✓</text>
+          <text wx:else>2</text>
+        </view>
+      </view>
+      <view class="wiz-bar {{step > 2 ? 'done' : ''}}"></view>
+      <view class="wiz-step">
+        <view class="wiz-dot {{step === 3 ? 'on' : ''}}">
+          <text>3</text>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <!-- ============ ① 立什么 ============ -->
   <block wx:if="{{step === 1}}">
-    <view class="card">
-      <view class="field">
-        <text class="label">标题（公开可见）</text>
-        <input class="input" placeholder="例：婚礼前 90 天，瘦到能穿回那件西装"
-               value="{{title}}" bindinput="onTitle" maxlength="60" />
-      </view>
-
-      <view class="field">
-        <text class="label">为什么（可选）</text>
-        <input class="input" placeholder="例：同事都说我胖了两年了"
-               value="{{reason}}" bindinput="onReason" maxlength="120" />
-      </view>
-
-      <view class="field">
-        <text class="label">起始体重（kg）</text>
-        <input class="input" type="digit" placeholder="例：68.4"
-               value="{{startWeight}}" bindinput="onStartWeight" />
-      </view>
-
-      <view class="field">
-        <text class="label">目标体重（kg）</text>
-        <input class="input" type="digit" placeholder="例：60.0"
-               value="{{targetWeight}}" bindinput="onTargetWeight" />
-      </view>
-    </view>
-
     <view class="pad">
-      <button class="btn btn-primary" bindtap="nextFromStep1">下一步</button>
-    </view>
-  </block>
+      <!-- 引导条（demo: wiz-lead） -->
+      <view class="wiz-lead">
+        <k-icon name="target" color="#9C4308" size="30" />
+        <view class="wiz-lead-body">
+          <text class="wl-t">你在立一个<text class="em-b">可被公开验证的承诺</text></text>
+          <text>目标、周期、押金一经提交，<text class="em-b">不再允许调整</text>。</text>
+        </view>
+      </view>
 
-  <!-- ② 立多久 -->
-  <block wx:elif="{{step === 2}}">
-    <view class="card">
-      <text class="card-title">选一个周期</text>
-      <view class="period-list">
-        <view class="period {{periodDays === p.days ? 'on' : ''}} {{p.allowed ? '' : 'off'}}"
-              wx:for="{{periods}}" wx:key="days"
-              data-days="{{p.days}}" bindtap="selectPeriod">
-          <view class="period-left">
-            <text class="period-days">{{p.label}}</text>
-            <text class="period-sub">{{p.sub}}</text>
-            <text class="period-free" wx:if="{{p.free}}">新人免费</text>
+      <view class="section">
+        <view class="section-head">
+          <text class="section-title">目标</text>
+        </view>
+        <view class="card">
+          <view class="field">
+            <view class="field-label">一句话目标 <text class="req">*</text></view>
+            <input class="input" placeholder-class="ph"
+                   placeholder="例如：婚礼前 30 天，瘦到能穿回那件西装"
+                   value="{{title}}" bindinput="onTitle" maxlength="60" />
+            <view class="field-hint">目标将展示在广场。</view>
           </view>
-          <view class="period-right">
-            <text class="period-dep" wx:if="{{!p.free}}">{{p.depositMin}}~{{p.depositMax}} 元</text>
-            <text class="period-off" wx:if="{{!p.allowed}}">{{p.disabledReason}}</text>
+        </view>
+      </view>
+
+      <view class="section">
+        <view class="section-head">
+          <text class="section-title">体重</text>
+        </view>
+        <view class="card">
+          <view class="wiz-2col">
+            <view class="field">
+              <view class="field-label">起始 (kg) <text class="req">*</text></view>
+              <input class="input" type="digit" placeholder-class="ph"
+                     placeholder="68.4"
+                     value="{{startWeight}}" bindinput="onStartWeight" />
+            </view>
+            <view class="field">
+              <view class="field-label">目标 (kg) <text class="req">*</text></view>
+              <input class="input" type="digit" placeholder-class="ph"
+                     placeholder="63.4"
+                     value="{{targetWeight}}" bindinput="onTargetWeight" />
+            </view>
           </view>
         </view>
       </view>
     </view>
 
-    <view class="pad">
-      <button class="btn btn-primary" bindtap="nextFromStep2">下一步</button>
-    </view>
-  </block>
-
-  <!-- ③ 确认并支付 -->
-  <block wx:else>
-    <view class="card">
-      <text class="card-title">确认</text>
-      <view class="kv"><text class="k">标题</text><text class="v">{{title}}</text></view>
-      <view class="kv"><text class="k">周期</text><text class="v">{{periodDays}} 天</text></view>
-      <view class="kv"><text class="k">体重目标</text><text class="v">{{startWeight}} → {{targetWeight}} kg</text></view>
-      <view class="kv"><text class="k">见证判定</text><text class="v">{{periodDays === 7 ? 2 : (periodDays === 14 ? 3 : 4)}} 次</text></view>
-    </view>
-
-    <view class="card">
-      <text class="card-title">押金</text>
-      <view wx:if="{{isFree}}" class="free-box">
-        <text class="free-title">新人保护：第 1 个 Flag 免费</text>
-        <text class="free-sub">你的第一个 7 天或 14 天 Flag 不用押押金</text>
-      </view>
-      <view wx:else class="deposit-list">
-        <view class="deposit {{depositIndex === index ? 'on' : ''}} {{item.disabled ? 'off' : ''}}"
-              wx:for="{{depositOptions}}" wx:key="amount"
-              data-index="{{index}}" bindtap="selectDeposit">
-          <text class="deposit-label">{{item.label}}</text>
-          <text class="deposit-off" wx:if="{{item.disabled}}">{{item.disabledReason}}</text>
-        </view>
-      </view>
-      <text class="t-muted t-small tip" wx:if="{{!isFree}}">
-        达标全额退还；失败按信用分等级扣收一部分，剩下退给你。
-      </text>
-    </view>
-
-    <view class="pad">
-      <button class="btn btn-primary" bindtap="submit"
-              loading="{{submitting}}" disabled="{{submitting}}">
-        {{submitting ? '处理中…' : (isFree ? '确认立 Flag' : '确认并支付 ' + depositAmount + ' 元')}}
+    <view class="footer-bar">
+      <button class="btn btn-primary btn-block" bindtap="nextFromStep1">
+        下一步：立多久
       </button>
-      <button class="btn btn-plain back-btn" bindtap="back">上一步</button>
+    </view>
+  </block>
+
+  <!-- ============ ② 立多久 ============ -->
+  <block wx:elif="{{step === 2}}">
+    <view class="pad">
+      <view class="wiz-lead wiz-lead-1line">
+        <k-icon name="calendar" color="#9C4308" size="30" />
+        <view class="wiz-lead-body">
+          <text class="wl-t">周期决定这局有多重</text>
+          <text class="wl-1line">周期越长，<text class="em-b">押金要求越高</text>，完成后<text class="em-b">增加的信用分越多</text>。</text>
+        </view>
+      </view>
+
+      <view class="section">
+        <view class="section-head">
+          <text class="section-title">选一个周期</text>
+        </view>
+        <view class="opt-grid">
+          <view class="opt-card {{periodDays === item.days ? 'opt-card-on' : ''}} {{item.allowed ? '' : 'opt-card-locked'}}"
+                wx:for="{{periods}}" wx:key="days"
+                data-days="{{item.days}}" bindtap="selectPeriod">
+            <text class="o-t">{{item.days}} 天</text>
+            <text class="o-s">{{item.allowed ? item.depositMin + '–' + item.depositMax + ' 元' : '信用分不够'}}</text>
+          </view>
+        </view>
+
+        <!-- 断卡次数说明（demo: note brand） -->
+        <view class="note note-brand note-inline">
+          <k-icon name="shield" color="#9C4308" size="28" />
+          <view class="note-body">
+            <text class="em-b">{{periodDays}} 天周期可以断卡 {{currentPeriod.breakLimit}} 次</text>
+            <text>断卡 = 当天没打卡，12 小时内没补卡。</text>
+          </view>
+        </view>
+
+        <view class="field-hint field-hint-block">
+          以你现在的信用分（{{credit.score}} 分），能立的最长周期是
+          <text class="em-b">{{maxPeriodDays}} 天</text>。
+        </view>
+      </view>
+    </view>
+
+    <view class="footer-bar">
+      <button class="btn btn-primary btn-block" bindtap="nextFromStep2">
+        下一步：确认并支付
+      </button>
+    </view>
+  </block>
+
+  <!-- ============ ③ 确认并支付 ============ -->
+  <block wx:else>
+    <view class="pad">
+      <view class="wiz-lead">
+        <k-icon name="wallet" color="#9C4308" size="30" />
+        <view class="wiz-lead-body">
+          <text class="wl-t">押的不是钱，是对那个更好的自己的承诺</text>
+          <text wx:if="{{isFree}}">你的第一个 Flag —— 押金 <text class="em-b">0 元</text>，照常加分，只有一次。</text>
+          <text wx:else>完成目标，押金 <text class="em-b">100% 退还</text>。失败按信用比例扣收。</text>
+        </view>
+      </view>
+
+      <view class="section">
+        <view class="section-head">
+          <text class="section-title">选一个档位</text>
+        </view>
+        <view class="dep-grid {{depositOptions.length >= 5 ? 'g5' : 'g4'}}">
+          <view class="dep-pick {{item.disabled ? 'dep-pick-lock' : ''}} {{item.amount === 0 ? 'dep-pick-zero' : ''}} {{depositIndex === index && !item.disabled ? 'dep-pick-on' : ''}}"
+                wx:for="{{depositOptions}}" wx:key="amount"
+                data-index="{{index}}" bindtap="selectDeposit">
+            <text class="dep-v">{{item.amount}} 元</text>
+            <text class="dep-s" wx:if="{{item.amount === 0}}">首次免费</text>
+            <text class="dep-s" wx:elif="{{item.disabled}}">信用分不够</text>
+            <view class="dep-radio"></view>
+          </view>
+        </view>
+      </view>
+
+      <!-- 失败实际损失 -->
+      <view class="section">
+        <view class="section-head">
+          <text class="section-title">{{isFree ? '首次免费 · 这一局怎么算' : '失败你会损失'}}</text>
+        </view>
+        <view class="vault vault-center {{isFree ? 'zero-vault' : ''}}">
+          <view class="v-amount loss">{{lossAmount}} <text class="v-unit">元</text></view>
+          <view class="v-sub">信用 {{credit.score}} 分 · {{credit.tier}} · 失败扣收 {{failRate}}%</view>
+        </view>
+      </view>
+
+      <!-- 支付方式 -->
+      <view class="section" wx:if="{{!isFree}}">
+        <view class="section-head">
+          <text class="section-title">支付方式</text>
+        </view>
+        <view class="list">
+          <view class="row">
+            <view class="row-icon">
+              <k-icon name="wechat" color="#FF6B00" size="32" />
+            </view>
+            <view class="row-main">
+              <text class="row-title">微信支付</text>
+            </view>
+            <k-icon name="check" color="#FF6B00" size="30" />
+          </view>
+        </view>
+      </view>
+
+      <!-- 打钩确认：不可逆后果必须「读到才有效」 -->
+      <view class="check {{agreed ? 'check-on' : ''}}" bindtap="toggleAgree">
+        <view class="box">
+          <k-icon wx:if="{{agreed}}" name="check" color="#FFFFFF" size="22" />
+        </view>
+        <view class="check-body">
+          <text wx:if="{{isFree}}">我已知晓<text class="em-b">这是我的第一个 Flag，押金 0 元（仅此一次）</text>，并理解承诺<text class="em-b">同样公开生效、同样不能改目标、不能改周期</text>，且<text class="em-b">这一局照常产生信用分</text>。</text>
+          <text wx:else>我已知晓<text class="em-b">押金一经支付，目标任务完成前不退还</text>，并理解交押金后<text class="em-b">不能改目标、不能改周期</text>。</text>
+        </view>
+      </view>
+    </view>
+
+    <view class="footer-bar">
+      <button class="btn btn-primary btn-block {{agreed ? '' : 'btn-disabled'}}"
+              bindtap="submit"
+              loading="{{submitting}}" disabled="{{submitting || !agreed}}">
+        {{submitting ? '处理中…' : (isFree ? '确认立 Flag' : '确认支付 ¥' + depositAmount + '.00')}}
+      </button>
     </view>
   </block>
 </view>
