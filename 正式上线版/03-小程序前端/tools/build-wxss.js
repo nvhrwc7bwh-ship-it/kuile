@@ -1204,20 +1204,145 @@ function main() {
     return !tagUsage.inlineClasses.has(c);
   });
 
-  /* 已经【显式】写了 display 的类，不用补（demo 说了就算） */
-  const hasExplicitDisplay = new Set();
+  /* ========================================================================
+   * 【收集每个类自己声明过的 display】
+   * ---------------------------------------------------------------------
+   * ⚠️⚠️ 这里曾经埋着一个【全站排版错乱】的根因，必须记住：
+   *
+   *   原来的写法是：
+   *     finalOut.forEach(function (r) {
+   *       if (r.sel.indexOf(',') >= 0) return;   // ← BUG
+   *       const m = r.sel.match(/^\.([\w-]+)$/);
+   *       ...
+   *     });
+   *
+   *   它遇到【逗号选择器】就整条跳过。问题在于别名展开会把
+   *   .btn 的声明复制给 .btn-primary，于是原始规则变成：
+   *     .btn,.btn-primary { display:inline-flex; ... }
+   *   —— 这条规则带逗号，被上面那行 return 跳过了，
+   *      于是 .btn 被当成「没有显式 display」。
+   *
+   *   接下来「块级语义对齐」就给 .btn 追加了一条 display:block，
+   *   追加在文件【末尾】—— 同优先级、源码在后，所以它赢。
+   *   结果 .btn 的 inline-flex 被改成了 block：
+   *     · 按钮里的图标和文字不再居中（align-items/justify-content 失效）
+   *     · 按钮变成整行块级，看起来「按键缺失」
+   *   全站所有按钮都这样。
+   *
+   * 【正确做法】
+   *   按逗号【切分】选择器，逐段取类名 —— 一个逗号都不放过。
+   * ======================================================================== */
+  const selfDisplay = new Map();   /* 类名 -> display 值 */
+
+  function recordDisplay(sel, decls) {
+    const d = decls.find(function (x) { return /^display\s*:/.test(x); });
+    if (!d) return;
+    const val = d.replace(/^display\s*:\s*/, '').replace(/;.*$/, '').trim();
+    /* 逗号切分 —— 逐段处理，.btn,.btn-primary 各自记录 */
+    sel.split(',').forEach(function (part) {
+      const s = part.trim();
+      const m = s.match(/^\.([\w-]+)$/);
+      if (!m) return;
+      const cls = m[1];
+      /* 同优先级：后面的规则赢（与 CSS 源码顺序一致） */
+      selfDisplay.set(cls, val);
+    });
+  }
+
   finalOut.forEach(function (r) {
-    if (r.sel.indexOf(',') >= 0) return;
-    const m = r.sel.match(/^\.([\w-]+)$/);
-    if (!m) return;
-    if (r.decls.some(function (d) { return /^display\s*:/.test(d); })) {
-      hasExplicitDisplay.add(m[1]);
-    }
+    recordDisplay(r.sel, r.decls);
   });
 
+  /* 【显式声明过 display 的类】—— 值的集合 */
+  const hasExplicitDisplay = new Set(selfDisplay.keys());
+
+  /* ========================================================================
+   * 【破坏性拦截：哪些类【绝对不能】被降级成 block】
+   * ---------------------------------------------------------------------
+   * 上面的 bug 只暴露了 .btn 一个类，但根因是通用的 ——
+   * 任何「自身已声明 display 且值不是 block」的类，
+   * 被追加 display:block 都会覆盖掉原本的布局。
+   *
+   * 典型受害者：
+   *   .btn / .btn-*   inline-flex → 按钮图标文字不居中
+   *   .chip           inline-flex → 筛选胶囊撑满整行、竖着堆
+   *   .seg / .sq-seg  flex        → 分段控件塌成竖排
+   *   .tag / .tag-*   inline-flex → 标签变形
+   *   .status-pill    inline-flex → 状态标签变形
+   *   .info-dot       inline-flex → 小圆点变形
+   *
+   * 【还要拦一种：与 flex 类【同元素】共用的修饰类】
+   *   demo 里大量用「类名组合」做变体：
+   *     <div class="seg sq-seg">       → .sq-seg 会覆盖 .seg 的 flex
+   *     <div class="cal cal-lite">     → .cal-lite 会覆盖 .cal 的 flex
+   *     <div class="wiz-lead wiz-lead-1line">
+   *     <div class="lead lead-range">
+   *     <button class="btn block">     → .block 会覆盖 .btn 的 inline-flex
+   *     <button class="btn mt">
+   *   这些修饰类在 demo 里【本来就没有自己的 display】，
+   *   它只是加一点间距/字号，追加 display:block 会把父容器的 flex 布局毁掉。
+   * ======================================================================== */
+  const FLEX_DISPLAY_VALUES = ['flex', 'inline-flex'];
+
+  /* 收集「有 flex / inline-flex 的类」 */
+  const flexClasses = new Set();
+  selfDisplay.forEach(function (val, cls) {
+    if (FLEX_DISPLAY_VALUES.indexOf(val) >= 0) flexClasses.add(cls);
+  });
+
+  /* 扫描 demo 与小程序 WXML，找出「与 flex 类同元素」的修饰类 —— 这些不能被降级 */
+  const coClassedWithFlex = new Set();
+  function scanCoClasses(source) {
+    const re = /class="([^"{]*)"/g;
+    let m;
+    while ((m = re.exec(source)) !== null) {
+      const cls = m[1].split(/\s+/).filter(function (c) {
+        return c && c.indexOf('{') < 0;
+      });
+      cls.forEach(function (a) {
+        if (!flexClasses.has(a)) return;
+        cls.forEach(function (b) {
+          if (a !== b) coClassedWithFlex.add(b);
+        });
+      });
+    }
+  }
+  /* demo/js */
+  try {
+    fs.readdirSync(DEMO_JS_DIR).filter(function (f) {
+      return f.endsWith('.js');
+    }).forEach(function (f) {
+      scanCoClasses(fs.readFileSync(path.join(DEMO_JS_DIR, f), 'utf8'));
+    });
+  } catch (e) { /* 找不到 demo/js 就跳过，不影响构建 */ }
+  /* 小程序 pages/ */
+  (function walkPages(dir) {
+    let names = [];
+    try { names = fs.readdirSync(dir); } catch (e) { return; }
+    names.forEach(function (n) {
+      const p = path.join(dir, n);
+      let st;
+      try { st = fs.statSync(p); } catch (e) { return; }
+      if (st.isDirectory()) { walkPages(p); return; }
+      if (!n.endsWith('.wxml')) return;
+      scanCoClasses(fs.readFileSync(p, 'utf8'));
+    });
+  })(path.join(MP_DIR, 'pages'));
+
   const blockRules = [];
+  const skipped = { explicit: 0, flexSibling: 0 };
+
   blockOnly.forEach(function (c) {
-    if (hasExplicitDisplay.has(c)) return;
+    /* ① 自身已显式声明 display —— 一律不补（demo 说了就算） */
+    if (hasExplicitDisplay.has(c)) {
+      skipped.explicit++;
+      return;
+    }
+    /* ② 与 flex 类同元素 —— 补 block 会毁掉父容器的 flex 布局 */
+    if (coClassedWithFlex.has(c)) {
+      skipped.flexSibling++;
+      return;
+    }
     /* 只补「真的会被用到的」类 —— 也就是【已经进了 finalOut】的。
      * ⚠️ 判断条件是「这个类名在【任何一条选择器】里出现过」，
      *    而不是「有一条选择器【正好等于】.类名」。
@@ -1235,7 +1360,8 @@ function main() {
     blockRules.push({ sel: '.' + c, decls: ['display:block'] });
   });
 
-  console.log('【5.2】块级语义对齐：补 display:block ' + blockRules.length + ' 个类');
+  console.log('【5.2】块级语义对齐：补 display:block ' + blockRules.length + ' 个类' +
+    '（跳过：已有 display ' + skipped.explicit + ' 个，与 flex 同元素 ' + skipped.flexSibling + ' 个）');
 
   // --- keyframes ---
   /* ⚠️ 结构要点（踩过的坑）：
