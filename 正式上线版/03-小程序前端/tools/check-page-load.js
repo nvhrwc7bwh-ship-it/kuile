@@ -122,11 +122,63 @@ for (const f of files) {
   }
 }
 
+/* ---------------------------------------------------------------------------
+ * 附带检查：pages/ 下有没有「孤儿文件」
+ * ---------------------------------------------------------------------------
+ * ⚠️【为什么要查这个】
+ *   微信开发者工具会监听项目目录里的每一���文件变化。
+ *   如果某个临时目录（比如测试用的 _tmp_old/）被留在了 pages/ 下面，
+ *   开发者工具会去编译它 —— 而那个目录里的 JS 并不是一个合法页面，
+ *   于是工具报：
+ *       Error: ENOENT: no such file or directory,
+ *       open '.../pages/_tmp_old/index.js'
+ *
+ *   ⚠️【这个报错的迷惑性】
+ *   它看起来像「文件丢了」，其实是「文件被删了但工具还在读」。
+ *   工具的文件监听有延迟，删除操作触发 unlinkDir 之后，
+ *   编译队列里还残留着 add 记录 —— 于是它去读一个已经不存在��文件。
+ *
+ *   判断方法：去开发者工具的日志里搜 unlinkDir / addDir，
+ *   如果能看到对应的目录被删了，那就是这个原因。
+ *
+ *   所以这里加一条静态检查：pages/ 下每个 .js 都必须能对上同名 .wxml。
+ *   多出来的（没有对应 .wxml 的）就是残留，删掉即可。
+ */
+const pageDirs = path.join(MP_DIR, 'pages');
+if (fs.existsSync(pageDirs)) {
+  for (const entry of fs.readdirSync(pageDirs, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const dir = path.join(pageDirs, entry.name);
+
+    // 目录名必须和 app.json 里注册的路径对得上
+    const js = path.join(dir, 'index.js');
+    const wxml = path.join(dir, 'index.wxml');
+    if (!fs.existsSync(js) && !fs.existsSync(wxml)) {
+      problems.push({
+        file: path.relative(MP_DIR, dir) + '/',
+        line: '',
+        msg: '这个目录里既没有 index.js 也没有 index.wxml —— 多半是临时目录残留。'
+          + '开发者工具会去编译它并报 ENOENT。请删掉整个目录。',
+      });
+      continue;
+    }
+
+    // 有 .js 但没有对应的 .wxml → 开发者工具同样会编译失败
+    if (fs.existsSync(js) && !fs.existsSync(wxml)) {
+      problems.push({
+        file: path.relative(MP_DIR, js),
+        line: '',
+        msg: '有 index.js 但没有 index.wxml —— 开发者工具会把它当成页面去编译并报错。',
+      });
+    }
+  }
+}
+
 console.log('检查了 ' + files.length + ' 个页面 JS 文件');
 console.log('');
 
 if (!problems.length) {
-  console.log('✅ 全部通过 —— 所有页面都能正常注册（不会有「注册即白屏」）');
+  console.log('✅ 全部通过 —— 所有页面都能正常注册（不会有「注册即白屏」），pages/ 下也没有残留目录');
 } else {
   console.log('❌ 发现 ' + problems.length + ' 处问题：');
   console.log('');
