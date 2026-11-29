@@ -157,6 +157,20 @@ const FAMILIES = [
   'feed-card', 'feed-head', 'feed-title', 'feed-body', 'feed-meta*',
   'feed-actions', 'feed-cover*', 'feed-foot', 'feed-prog*', 'feed-strip',
   'feed-like', 'feed-join', 'feed-weight', 'feed-name', 'feed-rc',
+  /* ---- 第二阶段新增：广场信息流的补充类 ----
+   * ⚠️ 这些类在 demo/css/app.css 里是【独立定义】的（不是某个家族的后代），
+   *    白名单不列出来就整组丢失 —— 卡片就没有作者名、押金角标、起始→目标体重。
+   *    · fcv-name       封面左上角作者名
+   *    · feed-followed  「已关注」角标
+   *    · fml-*          起始体重 → 目标体重那一行
+   *    · feed-sup       监督按钮（眼睛图标 + 数字）
+   *    · feed-msg       留言按钮（当前 demo 已从广场卡移除，保留以防回滚）
+   *    · feed-grid      双列瀑布流容器
+   *    · recruit-strip / rs-*  「招募中」视图的横条
+   */
+  'feed-grid', 'fcv-name', 'feed-followed', 'fml*',
+  'feed-sup', 'feed-msg',
+  'recruit-strip', 'rs*',
   /* ---- 首页 · 筹备期 ---- */
   'prep-hero*', 'prep-clock-block', 'prep-recruit*', 'prep-timer*',
   'prep-badge', 'prep-act-h', 'prep-bar-row', 'prep-bar-note',
@@ -609,6 +623,44 @@ function gridToFlex(text) {
   return out;
 }
 
+/**
+ * 【第二阶段修复】单条声明层面的 Grid 处理
+ * ---------------------------------------------------------------------------
+ * 【原来错在哪 —— 这是第一阶段漏掉的一个真 bug】
+ *   gridToFlex() 是【整条声明串】级别的转换，但 splitDecls() 早就把
+ *   一条规则拆成了「一条一声明」。于是 cleanDecl() 里拿到的是
+ *   prop='display', value='grid' —— 再调用 gridToFlex('grid') 时，
+ *   正则 /display\s*:\s*grid/ 匹配不到（值里没有 'display:'），
+ *   转换【静默失效】。
+ *
+ *   后果：tokens.wxss 里到处残留 display:grid，
+ *   而小程序【不支持 grid】 —— 那条声明直接被忽略，
+ *   容器退化成块级流式布局，「一行 N 格」变成「N 行 1 格」。
+ *   同时 GRID_CHILD_FLEX 给子元素加的 flex:1 也因为父级不是
+ *   flex 容器而完全无效 —— 两边一起错，
+ *   页面看起来就是「竖着一列」（.feed-grid 双列瀑布流、.cal 七列日历…）。
+ *
+ * 【正确做法】
+ *   在声明层面判断：
+ *     prop === 'display' && value 含 grid → 改成 flex
+ *     prop 以 grid- 开头                → 整条丢掉
+ * ========================================================================== */
+function fixGridDecl(prop, value) {
+  const p = prop.toLowerCase();
+
+  /* ① display:grid / inline-grid → flex */
+  if (p === 'display') {
+    const v = value.toLowerCase();
+    if (v.indexOf('grid') >= 0) return 'display:flex';
+    return null;
+  }
+
+  /* ② grid-* 的布局属性在 Flex 里没有意义 → 整条丢掉 */
+  if (p.indexOf('grid-') === 0) return null;
+
+  return null;
+}
+
 /** 清理单条声明 */
 function cleanDecl(decl, warnings) {
   const idx = decl.indexOf(':');
@@ -647,8 +699,25 @@ function cleanDecl(decl, warnings) {
   // ⑥ font-family 里带引号的字体名在 WXSS 里容易出问题，换成无引号写法
   value = value.replace(/"([^"]+)"/g, '$1');
 
-  // ⑦ CSS Grid → Flex（小程序不支持 grid）
-  value = gridToFlex(value);
+  /* ⑦ CSS Grid → Flex（小程序不支持 grid）
+   * ⚠️ 必须【在这一层】做 —— 声明已经被 splitDecls 拆开了，
+   *    值里只有 'grid'，整条声明串级别的 gridToFlex() 匹配不到。
+   *    （第二阶段修复，见 fixGridDecl 的注释） */
+  const gridFix = fixGridDecl(prop, value);
+  if (gridFix) return gridFix;
+
+  /* ⑦之二 grid-* 的布局属性在 Flex 里没有意义 → 整条丢掉 */
+  if (prop.toLowerCase().indexOf('grid-') === 0) return null;
+
+  /* ⑦之三 transition 里引用了 grid-template-rows
+   * ⚠️ demo 的 .fold-body 用 grid-template-rows:0fr/1fr 做展开动画，
+   *    小程序不支持 grid —— 声明被丢掉了，但 transition 里还留着
+   *    `transition:grid-template-rows .3s ...`，
+   *    那是一条【引用了不存在的属性】的过渡，不报错但没有意义。
+   *    这里把 transition 值里提到的 grid-* 属性名一并去掉。 */
+  if (prop.toLowerCase() === 'transition' || prop.toLowerCase() === 'transition-property') {
+    value = value.replace(/grid-(template|column|row|area|auto-flow)[a-z-]*/gi, 'max-height');
+  }
 
   return prop + ':' + value;
 }
@@ -784,6 +853,8 @@ const ALIAS_ROOTS = [
   'chip', 'st-banner', 'cal', 'ci-hero', 'ci-shot', 'wf-step', 'sq-seg', 'notif-row',
   'me-card', 'rc-poster', 'opt-grid', 'wiz-step', 'feed-card', 'brand',
   'ex-cell',
+  /* ---- 第二阶段新增：广场卡片的状态修饰类（.feed-like.on / .feed-sup.on / .recruit-strip.joined）---- */
+  'feed-like', 'feed-sup', 'feed-msg', 'recruit-strip',
 ];
 
 /* 这些类由 adapter.wxss 负责，tokens 不生成（避免两边打架） */

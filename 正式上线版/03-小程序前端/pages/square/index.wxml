@@ -1,60 +1,171 @@
-<view class="page">
+<view class="page square-page">
+
   <view class="status-bar"></view>
 
-  <!-- 筛选条 -->
-  <view class="filters">
-    <view class="filter {{statusFilter === item.key ? 'on' : ''}}"
-          wx:for="{{filters}}" wx:key="key"
-          data-key="{{item.key}}" bindtap="selectFilter">{{item.label}}</view>
-  </view>
-
-  <!-- 排序条 -->
-  <view class="sorts">
-    <view class="sort {{sort === item.key ? 'on' : ''}}"
-          wx:for="{{sorts}}" wx:key="key"
-          data-key="{{item.key}}" bindtap="selectSort">{{item.label}}</view>
-  </view>
-
-  <!-- 列表 -->
-  <view class="flag-list">
-    <view class="flag-card" wx:for="{{list}}" wx:key="id"
-          data-id="{{item.id}}" bindtap="goFlag">
-      <view class="flag-head">
-        <view class="avatar">{{item.user.name[0]}}</view>
-        <view class="flag-who">
-          <text class="who-name">{{item.user.name}}</text>
-          <text class="who-reason" wx:if="{{item.reason}}">{{item.reason}}</text>
-        </view>
-        <text class="tag {{item.tier === 'T3' ? 'tag-green' : 'tag-gray'}}">{{item.tier}}</text>
-      </view>
-
-      <text class="flag-title">{{item.title}}</text>
-
-      <view class="flag-nums">
-        <view class="fn"><text class="fn-v">{{item.startWeight}}</text><text class="fn-k">起始</text></view>
-        <view class="fn"><text class="fn-v">{{item.curWeight || '—'}}</text><text class="fn-k">当前</text></view>
-        <view class="fn"><text class="fn-v">{{item.targetWeight}}</text><text class="fn-k">目标</text></view>
-        <view class="fn"><text class="fn-v">{{item.checkedDays}}/{{item.days}}</text><text class="fn-k">打卡</text></view>
-      </view>
-
-      <view class="progress">
-        <view class="progress-bar" style="width: {{item.checkedDays / item.days * 100}}%"></view>
-      </view>
-
-      <view class="flag-foot">
-        <text class="t-muted t-small">👁 {{item.watchCount}}　❤️ {{item.likeCount}}　🤝 {{item.witnessCount}} 见证</text>
-        <text class="t-muted t-small">押金 {{item.deposit}} 元</text>
+  <!-- ============ 导航栏（demo: navBig('广场') + 筛选按钮）============ -->
+  <view class="navbar navbar-big">
+    <text class="navbar-brand">广场</text>
+    <view class="navbar-action">
+      <view class="nav-btn" bindtap="openFilter">
+        <k-icon name="filter" color="#1C1613" size="32" />
+        <view class="fp-badge" wx:if="{{filterCount > 0}}">{{filterCount}}</view>
       </view>
     </view>
   </view>
 
-  <!-- 空 -->
-  <view class="empty" wx:if="{{!loading && list.length === 0}}">
-    还没有符合条件的 Flag
+  <!-- ============ 三个内容视图（demo: seg.sq-seg）============ -->
+  <view class="seg sq-seg">
+    <button wx:for="{{views}}" wx:key="key"
+            class="{{view === item.key ? 'on' : ''}}"
+            data-key="{{item.key}}" bindtap="setView">{{item.label}}</button>
   </view>
 
-  <view class="loading" wx:if="{{loading}}">加载中…</view>
+  <!-- ============ 筛选状态条（有条件时才出现）============ -->
+  <view class="sq-filterbar" wx:if="{{filterLabel}}">
+    <k-icon name="filter" color="#FF6B00" size="24" />
+    <text>{{filterLabel}}</text>
+    <text class="sq-filterbar-x" bindtap="clearFilter">清除</text>
+  </view>
 
-  <!-- 悬浮立 Flag 按钮 -->
-  <view class="fab" bindtap="goCreate">+</view>
+  <!-- ============ 内容区 ============ -->
+  <block wx:if="{{list.length > 0}}">
+
+    <!-- 「招募中」视图：横条（不是双列卡片） -->
+    <view class="recruit-list" wx:if="{{view === 'recruit'}}">
+      <view class="recruit-strip {{item.myApplied ? 'joined' : ''}}"
+            wx:for="{{list}}" wx:key="id"
+            data-id="{{item.id}}" bindtap="goFlag">
+        <view class="rs-ava">
+          <view class="avatar avatar-sm">{{item.initial}}</view>
+        </view>
+        <view class="rs-main">
+          <text class="rs-title">{{item.user.name}} · {{item.title}}</text>
+          <view class="rs-sub">
+            <text>{{item.days}} 天</text>
+            <text>押金 ¥{{item.depositPaid}}</text>
+            <text>已有 {{item.witnessCount}} 位见证席</text>
+            <text class="rs-clock {{item.remainUrgent ? 'rs-clock-urgent' : ''}}">{{item.remainText}}</text>
+          </view>
+        </view>
+        <button class="btn btn-xs {{item.myApplied ? 'btn-ghost' : 'btn-primary'}}"
+                data-rid="{{item.recruitId}}" catchtap="applyRecruit"
+                disabled="{{item.myApplied}}">{{item.myApplied ? '已报名' : '我想参加'}}</button>
+      </view>
+    </view>
+
+    <!-- 推荐 / 关注的人：双列瀑布流 -->
+    <view class="feed-grid" wx:else>
+      <view class="feed-card" wx:for="{{list}}" wx:key="id"
+            data-id="{{item.id}}" bindtap="goFlag">
+
+        <!-- 封面（3:4 竖图） -->
+        <view class="feed-cover">
+          <image wx:if="{{item.cover}}" src="{{item.cover}}" mode="aspectFill"></image>
+          <view class="feed-cover-fb" wx:else>
+            <text class="fcf-l">{{item.startWeight}} → {{item.targetWeight}}</text>
+            <text class="fcf-s">{{item.days}} 天</text>
+          </view>
+
+          <!-- 左上角：作者 + 状态 -->
+          <view class="feed-cover-top">
+            <view class="avatar avatar-sm">{{item.initial}}</view>
+            <text class="fcv-name">{{item.user.name}}</text>
+            <text class="status-pill {{item.pillCls}}">{{item.statusText}}</text>
+          </view>
+
+          <!-- 「已关注」角标（标的是作者，不是这一局） -->
+          <view class="feed-followed" wx:if="{{item.myFollow}}">
+            <k-icon name="check" color="#FFFFFF" size="18" />
+            <text>已关注</text>
+          </view>
+
+          <!-- 右下角：押金金额 -->
+          <view class="feed-cover-n">
+            <k-icon name="coin" color="#FFFFFF" size="20" />
+            <text>{{item.depositText}}</text>
+          </view>
+        </view>
+
+        <!-- 图下：标题 + 数据条 + 进度 + 互动 -->
+        <view class="feed-body">
+          <text class="feed-title clamp2">{{item.title}}</text>
+
+          <!-- 起始体重 → 目标体重（用户自己定的两个数） -->
+          <view class="feed-meta-line">
+            <view class="fml-w">
+              <text class="em-b">{{item.startWeight}}</text>
+              <text class="fml-unit">kg</text>
+              <text class="fml-arrow">→</text>
+              <text class="em-b">{{item.targetWeight}}</text>
+              <text class="fml-unit">kg</text>
+            </view>
+          </view>
+
+          <!-- 进展条 -->
+          <view class="feed-prog">
+            <view class="bar {{item.barCls}}"><view style="width: {{item.prog}}%"></view></view>
+            <view class="feed-prog-l">
+              <text>{{item.progText}}</text>
+            </view>
+          </view>
+
+          <!-- 互动：点赞 + 监督（窄栏只放得下「图标 + 数字」） -->
+          <view class="feed-actions">
+            <view class="feed-like {{item.myLike ? 'on' : ''}}"
+                  data-id="{{item.id}}" catchtap="toggleLike">
+              <k-icon name="thumbsUp" color="{{item.myLike ? '#FF6B00' : '#857A6F'}}" size="24" />
+              <text>{{item.likeCount}}</text>
+            </view>
+            <view class="feed-sup {{item.mySupervise ? 'on' : ''}}"
+                  data-id="{{item.id}}" catchtap="toggleSupervise">
+              <k-icon name="eyeOpen" color="{{item.mySupervise ? '#FF6B00' : '#857A6F'}}" size="24" />
+              <text>{{item.supervisorCount}}</text>
+            </view>
+          </view>
+        </view>
+      </view>
+    </view>
+  </block>
+
+  <!-- ============ 空态（demo: empty-hero）============ -->
+  <view class="empty-hero" wx:elif="{{!loading}}">
+    <view class="empty-ico">
+      <k-icon name="{{view === 'follow' ? 'users' : (view === 'recruit' ? 'clipboard' : 'filter')}}"
+              color="#FFFFFF" size="56" />
+    </view>
+    <text class="empty-t">{{view === 'follow' ? '你关注的人还没有在跑的局' : (view === 'recruit' ? '暂时没有在招见证席的局' : '没有符合条件的 Flag')}}</text>
+    <text class="empty-s">{{view === 'follow' ? '关注之后，他新开的局会出现在这里' : (view === 'recruit' ? '有局在招人的时候会出现在这里' : '换个条件试试，或者清除筛选')}}</text>
+    <button class="btn btn-primary block empty-cta" wx:if="{{filterLabel}}" bindtap="clearFilter">清除筛选</button>
+    <button class="btn btn-primary block empty-cta" wx:else bindtap="setView" data-view="rec">回到推荐</button>
+  </view>
+
+  <!-- ============ 加载中 ============ -->
+  <view class="loading-text" wx:if="{{loading}}">加载中…</view>
+  <view class="loading-text" wx:if="{{loadingMore}}">加载更多…</view>
+
+  <!-- ============ 筛选半屏抽屉 ============ -->
+  <view class="mask" wx:if="{{showFilter}}" bindtap="closeFilter">
+    <view class="sheet" catchtap="noop">
+      <view class="sheet-handle"></view>
+      <text class="sheet-title">筛选</text>
+
+      <view class="filter-panel">
+        <view class="fp-sec" wx:for="{{filterGroups}}" wx:key="key" wx:for-item="grp">
+          <text class="fp-t">{{grp.title}}</text>
+          <view class="chips">
+            <view class="chip {{opt.on ? 'on' : ''}}"
+                  wx:for="{{grp.options}}" wx:key="val" wx:for-item="opt"
+                  data-key="{{grp.key}}" data-val="{{opt.val}}"
+                  bindtap="pickFilter">{{opt.label}}</view>
+          </view>
+        </view>
+
+        <view class="fp-foot">
+          <button class="btn btn-ghost fp-clear" bindtap="clearFilter">清除条件</button>
+          <button class="btn btn-primary fp-cta" bindtap="closeFilter">查看 {{total}} 个 Flag</button>
+        </view>
+      </view>
+    </view>
+  </view>
+
 </view>

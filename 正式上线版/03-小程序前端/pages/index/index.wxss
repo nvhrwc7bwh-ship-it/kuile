@@ -1,53 +1,8 @@
 /* 亏了 · 首页专属样式（对齐 demo 的 homeEmpty / homePrep / 进行中） */
 
-/* ---------- 顶部导航（demo: navBig('亏了')） ---------- */
-
-.navbar-big {
-  height: 116rpx;
-  align-items: center;
-}
-
-.navbar-brand {
-  flex: 1;
-  font-size: 58rpx;
-  font-weight: 760;
-  letter-spacing: -1.4rpx;
-  color: #1C1613;
-  line-height: 1.2;
-}
-
-.nav-btn {
-  width: 68rpx;
-  height: 68rpx;
-  border-radius: 50%;
-  background: rgba(17, 19, 24, 0.05);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.nav-btn:active {
-  transform: scale(0.9);
-  background: rgba(17, 19, 24, 0.11);
-}
-
-.nav-btn-q {
-  font-size: 30rpx;
-  font-weight: 700;
-  color: #857A6F;
-  line-height: 1;
-}
-
-/* ---------- 空态卡片（demo: .empty-hero） ---------- */
-
-.empty-hero {
-  margin-top: 12rpx;
-}
-
-.empty-cta {
-  margin-top: 40rpx;
-  gap: 12rpx;
-}
+/* ⚠️ 大标题导航栏（.navbar-big / .navbar-brand / .nav-btn）已经移到
+ *    styles/adapter.wxss —— 广场页也要同样的结构，放在适配层两边共用一份。
+ *    空态卡（.empty-hero / .empty-cta）同理，也移到了适配层。 */
 
 /* ---------- 主卡（demo: .hero） ---------- */
 

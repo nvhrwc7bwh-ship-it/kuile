@@ -89,7 +89,7 @@ router.get('/config', requireAuth, async (req, res, next) => {
 
 router.get('/', optionalAuth, async (req, res, next) => {
   try {
-    const { status, sort = 'new', page = 1, size = 20, keyword } = req.query;
+    const { status, sort = 'new', page = 1, size = 20, keyword, view } = req.query;
     const where = [];
     const params = [];
 
@@ -102,6 +102,45 @@ router.get('/', optionalAuth, async (req, res, next) => {
       where.push('(f.title LIKE ? OR f.reason LIKE ?)');
       params.push(`%${keyword}%`, `%${keyword}%`);
     }
+
+    /* ---- 周期筛选（demo 的 filterPanel: 7/14/30/90 天）---- */
+    if (req.query.days && req.query.days !== 'all') {
+      where.push('f.period_days = ?');
+      params.push(Number(req.query.days));
+    }
+
+    /* ---- 档位筛选（demo 的 filterPanel: T0~T3）---- */
+    if (req.query.tier && req.query.tier !== 'all') {
+      where.push('f.tier = ?');
+      params.push(String(req.query.tier));
+    }
+
+    /* ---- 视图筛选（demo: 推荐 / 关注的人 / 招募中）----
+     * ⚠️「关注的人」按【发起人】过滤，不是按「我关注了这个局」——
+     *   关注是人级关系（见需求规格 R2.14），关注了谁就能看到他的所有局。
+     *   数据库里没有 follow 表（第一版没做），
+     *   所以这里先按「登录用户关注的人」取；没登录就退化成不过滤。 */
+    const v = String(view || 'rec');
+    if (v === 'follow' && req.userId) {
+      const followed = await db.query(
+        'SELECT to_user FROM follow WHERE from_user = ?',
+        [req.userId]
+      );
+      if (!followed.length) {
+        /* 一个都没关注 → 直接返回空，别把所有局都拉出来 */
+        res.json(ok({ total: 0, page: Number(page) || 1, list: [] }));
+        return;
+      }
+      where.push(`f.user_id IN (${followed.map(() => '?').join(',')})`);
+      followed.forEach(f => params.push(f.to_user));
+    } else if (v === 'recruit') {
+      /* 「招募中」= 正在公开招见证席的局 */
+      where.push(`f.id IN (
+        SELECT r.flag_id FROM recruit r
+         WHERE r.status = 'open' AND r.deadline_at > NOW()
+      )`);
+    }
+
     const whereSql = where.length ? 'WHERE ' + where.join(' AND ') : '';
 
     const orderSql = sort === 'hot' ? 'ORDER BY f.watch_count DESC, f.like_count DESC'
@@ -113,12 +152,40 @@ router.get('/', optionalAuth, async (req, res, next) => {
 
     const rows = await db.query(
       `SELECT f.*, u.nickname, u.avatar_url,
-              (SELECT COUNT(*) FROM flag_witness fw WHERE fw.flag_id = f.id AND fw.status = 'accepted') AS witness_count
+              (SELECT COUNT(*) FROM flag_witness fw WHERE fw.flag_id = f.id AND fw.status = 'accepted') AS witness_count,
+              (SELECT COUNT(*) FROM flag_witness fw WHERE fw.flag_id = f.id AND fw.status = 'accepted' AND fw.user_id = ?) AS my_witness,
+              (SELECT COUNT(*) FROM supervise s WHERE s.flag_id = f.id AND s.user_id = ?) AS my_supervise,
+              (SELECT COUNT(*) FROM \`like\` l WHERE l.flag_id = f.id AND l.user_id = ?) AS my_like,
+              (SELECT COUNT(*) FROM follow fo WHERE fo.to_user = f.user_id AND fo.from_user = ?) AS my_follow,
+              (SELECT cp.photo_url FROM checkin_photo cp
+                 JOIN checkin c ON c.id = cp.checkin_id
+                WHERE c.flag_id = f.id
+                ORDER BY cp.is_cover DESC, c.day_index DESC, cp.slot ASC LIMIT 1) AS cover_photo,
+              (SELECT c.photo_url FROM checkin c
+                WHERE c.flag_id = f.id AND c.photo_url <> ''
+                ORDER BY c.day_index DESC LIMIT 1) AS cover_main,
+              (SELECT r.id FROM recruit r
+                WHERE r.flag_id = f.id AND r.status = 'open' AND r.deadline_at > NOW()
+                ORDER BY r.created_at DESC LIMIT 1) AS recruit_id,
+              (SELECT r.slots FROM recruit r
+                WHERE r.flag_id = f.id AND r.status = 'open' AND r.deadline_at > NOW()
+                ORDER BY r.created_at DESC LIMIT 1) AS recruit_slots,
+              (SELECT r.deadline_at FROM recruit r
+                WHERE r.flag_id = f.id AND r.status = 'open' AND r.deadline_at > NOW()
+                ORDER BY r.created_at DESC LIMIT 1) AS recruit_deadline,
+              (SELECT COUNT(*) FROM recruit_applicant ra
+                JOIN recruit r2 ON r2.id = ra.recruit_id
+                WHERE r2.flag_id = f.id AND r2.status = 'open' AND ra.user_id = ? AND ra.status <> 'declined'
+                LIMIT 1) AS my_applied
          FROM flag f JOIN user u ON u.id = f.user_id
          ${whereSql}
          ${orderSql}
          LIMIT ${limit} OFFSET ${offset}`,
-      params
+      [
+        req.userId || '', req.userId || '', req.userId || '', req.userId || '',
+        req.userId || '',
+        ...params,
+      ]
     );
 
     const total = await db.queryOne(
@@ -129,30 +196,72 @@ router.get('/', optionalAuth, async (req, res, next) => {
     res.json(ok({
       total: Number(total.c) || 0,
       page: Number(page) || 1,
-      list: rows.map(f => ({
-        id: f.id,
-        title: f.title,
-        reason: f.reason,
-        user: { id: f.user_id, name: f.nickname, avatar: f.avatar_url },
-        startWeight: Number(f.start_weight),
-        curWeight: f.cur_weight === null ? null : Number(f.cur_weight),
-        targetWeight: Number(f.target_weight),
-        days: f.period_days,
-        startDate: f.start_date,
-        endDate: f.end_date,
-        status: f.status,
-        tier: f.tier,
-        deposit: Number(f.deposit_amount),
-        checkedDays: f.checked_days,
-        totalDays: f.period_days,
-        streak: f.streak,
-        breaks: f.breaks,
-        breakLimit: f.break_limit,
-        watchCount: f.watch_count,
-        likeCount: f.like_count,
-        witnessCount: Number(f.witness_count) || 0,
-        createdAt: f.created_at,
-      })),
+      view: v,
+      list: rows.map(f => {
+        /* ---- 封面图 ----
+         * demo 的 feed-card 有一张 3:4 的竖版封面（视觉主体）。
+         * 优先用补充照片（生活照），没有就退回打卡主图，都沒有就用「体重箭头」占位。 */
+        const cover = f.cover_photo || f.cover_main || '';
+
+        /* ---- 剩余天数 ---- */
+        const totalDays = f.period_days;
+        const left = Math.max(0, totalDays - (f.checked_days || 0));
+
+        return {
+          id: f.id,
+          title: f.title,
+          reason: f.reason,
+          user: { id: f.user_id, name: f.nickname, avatar: f.avatar_url },
+          startWeight: Number(f.start_weight),
+          curWeight: f.cur_weight === null ? null : Number(f.cur_weight),
+          targetWeight: Number(f.target_weight),
+          days: f.period_days,
+          startDate: f.start_date,
+          endDate: f.end_date,
+          status: f.status,
+          /* ---- 状态文案（对齐 demo 的 statusPill）----
+           * demo 的映射：
+           *   running 进行中 / broken 已断卡 / ending 即将结算
+           *   failed 亏了 / success 挣了 / prep 筹备中
+           * 数据库的 status 枚举是 prep/running/settling/success/failed/cancelled，
+           * 跟 demo 不是一套 —— 这里做一次翻译。 */
+          statusText: ({
+            prep: '筹备中',
+            running: '进行中',
+            settling: '即将结算',
+            success: '挣了',
+            failed: '亏了',
+            cancelled: '已取消',
+          })[f.status] || f.status,
+          tier: f.tier,
+          deposit: Number(f.deposit_paid || f.deposit_amount),
+          depositPaid: Number(f.deposit_paid || f.deposit_amount),
+          isZeroDeposit: !(Number(f.deposit_paid || f.deposit_amount) > 0),
+          checkedDays: f.checked_days,
+          totalDays: totalDays,
+          leftDays: left,
+          streak: f.streak,
+          breaks: f.breaks,
+          breakLimit: f.break_limit,
+          watchCount: f.watch_count,
+          supervisorCount: f.watch_count,
+          likeCount: f.like_count,
+          witnessCount: Number(f.witness_count) || 0,
+          cover: cover,
+          /* ---- 招募信息（「招募中」视图用）---- */
+          recruiting: !!f.recruit_id,
+          recruitId: f.recruit_id || '',
+          recruitSlots: Number(f.recruit_slots) || 0,
+          recruitDeadline: f.recruit_deadline,
+          myApplied: Number(f.my_applied) > 0,
+          /* ---- 「我」跟这局的关系 ---- */
+          myLike: Number(f.my_like) > 0,
+          mySupervise: Number(f.my_supervise) > 0,
+          myFollow: Number(f.my_follow) > 0,
+          myWitness: Number(f.my_witness) > 0,
+          createdAt: f.created_at,
+        };
+      }),
     }));
   } catch (e) {
     next(e);
