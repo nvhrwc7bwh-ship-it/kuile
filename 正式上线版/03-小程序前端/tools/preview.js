@@ -440,13 +440,20 @@ function wxmlToHtml(src, mock) {
 
       /* --- 自定义组件 k-* --- */
       if (tagName.startsWith('k-')) {
-        if (!skip) out += renderCustomComponent(tagName, attrs);
         i = tagEnd + 1;
+        /* ⚠️ k-check 的 slot 内容（组件里的文字）要传给渲染器，
+         *    所以先把组件【内部】的 WXML 渲染成 HTML。 */
+        let innerHtml = '';
         if (!selfClose) {
           const closeTag = '</' + tagName + '>';
           const ce = src.indexOf(closeTag, i);
+          const innerSrc = ce < 0 ? src.slice(i) : src.slice(i, ce);
+          if (innerSrc.trim()) {
+            innerHtml = wxmlToHtml(innerSrc, mock);
+          }
           i = ce < 0 ? src.length : ce + closeTag.length;
         }
+        if (!skip) out += renderCustomComponent(tagName, attrs, mock, innerHtml);
         continue;
       }
 
@@ -739,17 +746,139 @@ function evalClassAttr(raw, mock) {
   return out;
 }
 
-/** 渲染自定义组件 */
-function renderCustomComponent(tagName, attrs) {  if (tagName === 'k-icon') {
+/* 组件属性求值：把 {{...}} 表达式换成实际值
+ * ---------------------------------------------------------------------------
+ * 【为什么需要】
+ *   组件的属性写在 WXML 里时是表达式：
+ *     <k-seg items="{{views}}" value="{{view}}" />
+ *   不求值的话，拿到的就是字面量字符串 "{{views}}"，
+ *   渲染出来会是空的。
+ *
+ * ⚠️【注意：数组/对象属性必须【原样保留】，不能转成字符串】
+ *   k-seg 的 items、k-picker 的 range 都是数组 ——
+ *   一旦用 String() 转成 "…,…,…"，数组就散了，渲染不出选项。
+ *   所以这里返回【原始值】，由调用方按需再转字符串。
+ * --------------------------------------------------------------------- */
+function evalAttr(raw, mock) {
+  if (raw === undefined || raw === null) return undefined;
+  const s = String(raw).trim();
+  /* 整串就是一个 {{...}} → 直接返回原始值（可能是数组/对象） */
+  const whole = s.match(/^\{\{([\s\S]*)\}\}$/);
+  if (whole) return evalValue(whole[1], mock);
+  /* 混合了字面量和表达式 → 只有字符串场景才这么用 */
+  return s.replace(/\{\{([^}]*)\}\}/g, function (m, ex) {
+    const v = evalValue(ex, mock);
+    if (v === undefined || v === null) return '';
+    if (typeof v === 'object') return '';
+    return toText(v);
+  });
+}
+
+/* 从属性里取一个「可能带表达式」的值
+ * ⚠️ 返回【原始值】—— 数组/对象保持原样，不要转字符串 */
+function attrValue(attrs, name, mock) {
+  if (attrs[name] === undefined) return undefined;
+  return evalAttr(attrs[name], mock);
+}
+
+/* 取一个「一定是字符串」的属性值 */
+function attrStr(attrs, name, mock) {
+  const v = attrValue(attrs, name, mock);
+  if (v === undefined || v === null) return '';
+  if (typeof v === 'object') return '';
+  return String(v);
+}
+
+/** 渲染自定义组件
+ * ---------------------------------------------------------------------------
+ * 【为什么不能只输出一个占位】
+ *   预览器的意义是「不用开开发者工具就能肉眼验收」。
+ *   如果 k-picker 渲染成一行文字「k-picker」，那下拉框长什么样、
+ *   勾选框勾上是什么颜色、分段控件选中态对不对 —— 全都看不到。
+ *   所以这里把每个组件的【最终视觉】直接模拟出来。
+ * ------------------------------------------------------------------------- */
+function renderCustomComponent(tagName, attrs, mock, innerHtml) {
+  /* --- k-icon：占位圆点（真图标要靠小程序运行时渲染）--- */
+  if (tagName === 'k-icon') {
     const size = attrs.size || '32';
     return `<span class="preview-icon" style="width:${size}px;height:${size}px;"></span>`;
   }
+
+  /* --- k-dialog：居中弹窗 --- */
   if (tagName === 'k-dialog') {
     if (attrs.visible === 'false' || attrs.visible === undefined) return '';
     return `<div class="preview-dialog">${attrs.title || ''}</div>`;
   }
+
+  /* --- k-picker：下拉选择（对应 demo 的 .select）--- */
+  if (tagName === 'k-picker') {
+    const label = attrStr(attrs, 'label', mock);
+    const required = attrStr(attrs, 'required', mock) === 'true';
+    const range = attrValue(attrs, 'range', mock);
+    const value = attrStr(attrs, 'value', mock);
+    const valueKey = attrs['value-key'] || '';
+    let display = '';
+    if (Array.isArray(range) && range.length) {
+      const hit = range.find(function (it) {
+        if (it === null || it === undefined) return false;
+        const v = (typeof it === 'object') ? it[valueKey || 'label'] : it;
+        return String(v) === String(value);
+      });
+      const pick = hit !== undefined ? hit : range[0];
+      display = String((typeof pick === 'object') ? pick[valueKey || 'label'] : pick);
+    }
+    const labelHtml = label
+      ? '<div class="field-label"><span>' + label + '</span>' +
+        (required ? '<span class="req">*</span>' : '') + '</div>'
+      : '';
+    return '<div class="field k-picker-field">' + labelHtml +
+      '<div class="select k-picker"><div class="k-picker-box">' +
+      '<span class="k-picker-text' + (display ? '' : ' k-picker-ph') + '">' +
+      (display || (attrs.placeholder || '请选择')) + '</span>' +
+      '<span class="preview-icon" style="width:24px;height:24px;"></span>' +
+      '</div></div></div>';
+  }
+
+  /* --- k-check：勾选框（对应 demo 的 label.check）--- */
+  if (tagName === 'k-check') {
+    const checked = attrStr(attrs, 'checked', mock) === 'true';
+    const cls = evalClassAttr(attrs.cls, mock);
+    const clsAttr = cls.length ? ' ' + cls.join(' ') : '';
+    /* slot 内容 —— 组件内部的文字 */
+    const body = innerHtml
+      ? innerHtml.replace(/<div class="check-body">|<\/div>/g, '')
+      : '';
+    return '<div class="check' + (checked ? ' check-on' : '') + clsAttr + '">' +
+      '<div class="box">' + (checked ? ICON_CHECK : '') + '</div>' +
+      '<div class="check-body">' + body + '</div></div>';
+  }
+
+  /* --- k-seg：分段控件（对应 demo 的 .seg）--- */
+  if (tagName === 'k-seg') {
+    const items = attrValue(attrs, 'items', mock);
+    const value = attrStr(attrs, 'value', mock);
+    const cls = evalClassAttr(attrs.cls, mock);
+    const clsAttr = cls.length ? ' ' + cls.join(' ') : '';
+    let btns = '';
+    if (Array.isArray(items)) {
+      items.forEach(function (it) {
+        const key = (it && typeof it === 'object') ? (it.key !== undefined ? it.key : it.value) : it;
+        const label = (it && typeof it === 'object') ? (it.label !== undefined ? it.label : it.name) : it;
+        const on = String(key) === String(value) ? ' on' : '';
+        btns += '<button class="seg-item' + on + '">' + (label === undefined ? '' : label) + '</button>';
+      });
+    }
+    return '<div class="seg' + clsAttr + '">' + btns + '</div>';
+  }
+
   return `<span class="preview-custom">${tagName}</span>`;
 }
+
+/* 打勾图标（对齐 demo 的 ICON.check） */
+const ICON_CHECK =
+  '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" ' +
+  'stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round">' +
+  '<path d="M20 6L9 17l-5-5"/></svg>';
 
 /* -------------------------------------------------------------------------- */
 /* 三、CSS：rpx → px                                                         */
@@ -2145,6 +2274,31 @@ function main() {
     ? wxssSelectorToHtml(rpxToPx(fs.readFileSync(appWxssPath, 'utf8')))
     : '';
 
+  /* ------------------------------------------------------------------------
+   * 自定义组件的样式
+   * ---------------------------------------------------------------------
+   * 【为什么必须单独拼进来】
+   *   组件的样式写在 components/<name>/index.wxss 里，
+   *   而 app.wxss 只包含 tokens + adapter —— 不含组件样式。
+   *   不拼进来的话，预览里的 k-picker / k-check / k-seg 就是【没样式的裸元素】，
+   *   而真机上是有样式的 —— 预览就失真了。
+   *
+   * 【顺序】
+   *   组件样式放在 app.wxss 【之后】——
+   *   组件样式里对 .seg-item / .k-picker-box 的修正
+   *   （清掉小程序 button 原生边框）必须在 tokens 之后才生效。
+   * --------------------------------------------------------------------- */
+  const COMPONENT_STYLE_DIR = path.join(MP_DIR, 'components');
+  let componentCss = '';
+  try {
+    fs.readdirSync(COMPONENT_STYLE_DIR).forEach(function (name) {
+      const f = path.join(COMPONENT_STYLE_DIR, name, 'index.wxss');
+      if (!fs.existsSync(f)) return;
+      componentCss += '\n/* ==== components/' + name + ' ==== */\n' +
+        wxssSelectorToHtml(rpxToPx(fs.readFileSync(f, 'utf8')));
+    });
+  } catch (e) { /* 没有 components 目录就跳过 */ }
+
   const names = Object.keys(MOCKS).filter(n => !only || n.includes(only));
 
   names.forEach(name => {
@@ -2218,6 +2372,7 @@ function main() {
   }
   .preview-body { padding-bottom: 40px; }
 ${appCss}
+${componentCss}
 </style>
 </head>
 <body>

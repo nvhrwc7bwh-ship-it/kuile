@@ -1,0 +1,36 @@
+/* ============================================================================
+ * 亏了 · 勾选框样式
+ * ---------------------------------------------------------------------------
+ * 【核心思路】
+ *   交互用原生 <checkbox>（藏在下面看不见），视觉自己画。
+ *   .check / .check .box / .check-on .box 全部来自 tokens.wxss
+ *   （由 demo/css/app.css 的 .check 规则转换而来），
+ *   这里只补【原生 checkbox 的隐藏】和【slot 容器的排版】。
+ * ========================================================================== */
+
+/* 原生 checkbox：完全隐藏，但保留在布局里（能点） */
+.k-check-native {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 42rpx;
+  height: 42rpx;
+  opacity: 0;
+  z-index: 2;
+}
+
+.k-check-input {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 42rpx;
+  height: 42rpx;
+  opacity: 0;
+}
+
+/* 说明文字容器 —— demo 里是 <span>（行内），这里保持行内流 */
+.check-body {
+  display: block;
+  flex: 1;
+  min-width: 0;
+}

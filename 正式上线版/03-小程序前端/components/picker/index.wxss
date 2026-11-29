@@ -1,0 +1,61 @@
+/* ============================================================================
+ * 亏了 · 下拉选择器样式（对应 demo 的 .select）
+ * ---------------------------------------------------------------------------
+ * 【为什么单独一个 wxss】
+ *   demo 的 .select 靠一张内联的 SVG 箭头（background-image）。
+ *   小程序 WXSS 支持 background-image 的 data URI，
+ *   但这里改用 <k-icon> 画箭头 —— 更清晰、还能跟着主题色走。
+ *   所以只借用 demo 的「框」样式，箭头自己画。
+ * ========================================================================== */
+
+/* 触发区（就是那个带箭头的框） */
+.k-picker-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+  width: 100%;
+  min-height: 88rpx;
+  padding: 22rpx 28rpx;
+  background: #FFFFFF;
+  border: 3rpx solid #F0E8E0;
+  border-radius: 24rpx;
+  font-size: 30rpx;
+  color: #1C1613;
+}
+
+.k-picker-text {
+  display: block;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 未选择时的占位文案 */
+.k-picker-ph {
+  color: #B3A79A;
+}
+
+.k-picker-disabled {
+  opacity: 0.5;
+}
+
+/* picker 本身不吃 layout —— 交给 .k-picker-box 控制宽度 */
+.k-picker {
+  display: block;
+  width: 100%;
+}
+
+/* 标签行 —— demo 的 .field-label 是 flex + gap，这里只补必填星号 */
+.k-picker-field .field-label {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+}
+
+.k-picker-field .req {
+  color: #F0413E;
+  font-weight: 700;
+}

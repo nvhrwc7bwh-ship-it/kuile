@@ -14,11 +14,7 @@
   </view>
 
   <!-- ============ 三个内容视图（demo: seg.sq-seg）============ -->
-  <view class="seg sq-seg">
-    <button wx:for="{{views}}" wx:key="key"
-            class="{{view === item.key ? 'on' : ''}}"
-            data-key="{{item.key}}" bindtap="setView">{{item.label}}</button>
-  </view>
+  <k-seg items="{{views}}" value="{{view}}" cls="sq-seg" bind:change="setView" />
 
   <!-- ============ 筛选状态条（有条件时才出现）============ -->
   <view class="sq-filterbar" wx:if="{{filterLabel}}">

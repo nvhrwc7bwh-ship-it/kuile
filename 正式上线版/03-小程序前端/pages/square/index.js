@@ -277,9 +277,13 @@ Page({
    * 三、交互
    * ==================================================================== */
 
-  /** 切换视图（推荐 / 关注的人 / 招募中） */
+  /** 切换视图（推荐 / 关注的人 / 招募中）
+   *  ⚠️ 事件源是 <k-seg> 组件 —— 它统一发 change，
+   *     值在 e.detail.value 里（不是 e.currentTarget.dataset）。
+   *     保留 dataset 兜底，方便以后改回原生 button。 */
   setView(e) {
-    const key = e.currentTarget.dataset.key;
+    const key = (e.detail && e.detail.value) ||
+      (e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.key);
     if (!key || key === this.data.view) return;
     this.setData({ view: key, list: [], page: 1, hasMore: true });
     this.loadList();

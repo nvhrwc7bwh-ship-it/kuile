@@ -31,7 +31,10 @@
   "usingComponents": {
     "k-icon": "/components/icon/index",
     "k-sheet": "/components/sheet/index",
-    "k-dialog": "/components/dialog/index"
+    "k-dialog": "/components/dialog/index",
+    "k-picker": "/components/picker/index",
+    "k-check": "/components/check/index",
+    "k-seg": "/components/seg/index"
   },
   "style": "v2",
   "sitemapLocation": "sitemap.json",

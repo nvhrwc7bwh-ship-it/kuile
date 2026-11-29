@@ -1,0 +1,20 @@
+<!-- 勾选框（对应 demo 的 <label class="check">） -->
+<view class="check {{checked ? 'check-on' : ''}} {{cls}}">
+  <!-- 原生 checkbox：负责交互与取值，外观完全隐藏 -->
+  <checkbox-group class="k-check-native" bindchange="onChange">
+    <checkbox class="k-check-input"
+              value="{{value}}"
+              checked="{{checked}}"
+              disabled="{{disabled}}" />
+  </checkbox-group>
+
+  <!-- 自绘的勾选框（demo 的 .check .box） -->
+  <view class="box">
+    <k-icon wx:if="{{checked}}" name="check" color="#FFFFFF" size="22" />
+  </view>
+
+  <!-- 说明文字（slot） -->
+  <view class="check-body">
+    <slot></slot>
+  </view>
+</view>
