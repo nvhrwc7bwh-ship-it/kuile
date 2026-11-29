@@ -1,53 +1,342 @@
 <view class="page" wx:if="{{flag}}">
   <view class="status-bar"></view>
 
-  <!-- 导航 -->
+  <!-- ============ 导航栏（demo: navRow「目标详情」）============
+       本人：右侧「···」菜单
+       围观者：返回键右边是身份条（头像 + 名字），最右边是「押金 ¥X · T档」 -->
   <view class="navbar">
     <view class="navbar-back" bindtap="onBack">‹</view>
-    <text class="navbar-title">目标详情</text>
-    <view class="navbar-back" bindtap="shareFlag">⋯</view>
-  </view>
-
-  <!-- 主信息 -->
-  <view class="card">
-    <view class="head">
-      <view class="avatar" bindtap="goProfile" data-uid="{{flag.user.id}}">{{flag.user.name[0]}}</view>
-      <view class="who">
-        <text class="who-name">{{flag.user.name}}</text>
-        <text class="who-sub">{{flag.days}} 天 · 押金 {{flag.deposit}} 元</text>
+    <block wx:if="{{flag.isMine}}">
+      <text class="navbar-title">目标详情</text>
+      <view class="navbar-back" bindtap="shareFlag">⋯</view>
+    </block>
+    <block wx:else>
+      <view class="navbar-title navbar-title-left">
+        <view class="nav-id" bindtap="goProfile" data-uid="{{flag.user.id}}">
+          <view class="avatar avatar-xs">{{flag.user.name[0]}}</view>
+          <text class="nav-id-name">{{flag.user.name}}</text>
+        </view>
       </view>
-      <text class="tag {{flag.status === 'success' ? 'tag-green' : (flag.status === 'failed' ? 'tag-red' : 'tag-gray')}}">
-        {{flag.status === 'prep' ? '筹备中' : (flag.status === 'running' ? '进行中' : (flag.status === 'success' ? '已达标' : (flag.status === 'failed' ? '未达标' : '已取消')))}}
-      </text>
-    </view>
+      <view class="nav-tier">
+        <text class="nav-tier-dep">押金 ¥{{flag.depositPaid}}</text>
+        <text class="nav-id-sep">·</text>
+        <text class="nav-tier-t">{{flag.tier}}</text>
+      </view>
+    </block>
+  </view>
 
-    <text class="title">{{flag.title}}</text>
-    <text class="reason" wx:if="{{flag.reason}}">{{flag.reason}}</text>
-
-    <view class="nums">
-      <view class="n"><text class="n-v">{{flag.startWeight}}</text><text class="n-k">起始 kg</text></view>
-      <view class="n"><text class="n-v">{{flag.curWeight || '—'}}</text><text class="n-k">当前 kg</text></view>
-      <view class="n"><text class="n-v">{{flag.targetWeight}}</text><text class="n-k">目标 kg</text></view>
-    </view>
-
-    <view class="progress">
-      <view class="progress-bar" style="width: {{flag.checkedDays / flag.days * 100}}%"></view>
-    </view>
-    <view class="prog-foot">
-      <text class="t-muted t-small">已打卡 {{flag.checkedDays}} / {{flag.days}} 天</text>
-      <text class="t-muted t-small">连续 {{flag.streak}} 天 · 断卡 {{flag.breaks}}/{{flag.breakLimit}} 次</text>
+  <!-- ============ 本人视角的身份小标签（demo: .fd-mine-id）============
+       身份信息提到页面上方，不混在下面的目标卡里。 -->
+  <view class="pad" wx:if="{{flag.isMine}}">
+    <view class="fd-mine-id">
+      <view class="avatar avatar-sm">{{flag.user.name[0]}}</view>
+      <view class="fd-mine-main">
+        <text class="fd-mine-name">{{flag.user.name}}</text>
+        <text class="fd-mine-sub">{{flag.days}} 天 · {{flag.tierName}}</text>
+      </view>
+      <text class="tag {{flag.tier === 'T3' ? 'tag-violet' : (flag.tier === 'T2' ? 'tag-brand' : (flag.tier === 'T1' ? 'tag-sky' : 'tag-outline'))}}">{{flag.tier}}</text>
     </view>
   </view>
 
-  <!-- 见证席 -->
-  <view class="card">
-    <view class="card-head">
-      <text class="card-title">见证席</text>
-      <text class="t-muted t-small">{{flag.acceptedWitnessCount}} 位已接受</text>
+  <!-- ============ 我今天 / Ta 今天的照片（demo: todayRowBlock）============ -->
+  <view class="section">
+    <view class="section-head">
+      <text class="section-title">{{flag.isMine ? '我今天的照片' : 'Ta 今天的照片'}}</text>
     </view>
+    <view class="today-row">
+      <view class="tr-cell" wx:for="{{todayPhotos}}" wx:key="src">
+        <image src="{{item.src}}" mode="aspectFill" bindtap="previewPhoto" data-src="{{item.src}}"></image>
+        <text class="tr-d" wx:if="{{item.kind === 'checkin'}}">第 {{item.day}} 天</text>
+      </view>
+      <view class="tr-cell tr-empty" wx:for="{{todaySlots}}" wx:key="index"></view>
+    </view>
+    <view class="ev-note" wx:if="{{todayNote}}">
+      <text>{{todayNote}}</text>
+    </view>
+    <view class="ev-note" wx:elif="{{flag.isMine}}">
+      <text>今天还没有留言。</text>
+    </view>
+  </view>
+
+  <!-- ============ 「这一局有异议」横幅（围观者也可见）============ -->
+  <view class="pad" wx:if="{{flag.objection}}">
+    <view class="st-banner rose">
+      <view class="st-ico">
+        <k-icon name="alert" color="#9A3236" size="28" />
+      </view>
+      <view class="st-main">
+        <text class="st-t">这一局有异议 · {{objectionText}}</text>
+        <text class="st-d">{{objectionReason}} · 等待更多监督席投票</text>
+        <text class="st-r">异议不直接产生判定 —— 满 3 票才转平台人工复核。</text>
+      </view>
+    </view>
+  </view>
+
+  <!-- ============ 未达标结局横幅（本人视角，demo: myFlagStatusBanner）============ -->
+  <view class="pad" wx:if="{{flag.isMine && flag.status === 'failed'}}">
+    <view class="st-banner rose">
+      <view class="st-ico">
+        <k-icon name="alert" color="#9A3236" size="28" />
+      </view>
+      <view class="st-main">
+        <text class="st-t">这一局没做成</text>
+        <text class="st-d">押金已扣 ¥{{flag.lostAmount}} · 信用分 {{flag.creditDelta}}</text>
+        <text class="st-r">{{flag.outcomeText}}</text>
+      </view>
+    </view>
+  </view>
+
+  <!-- ============ 筹备期回入口（demo: .prep-back）============ -->
+  <view class="pad" wx:if="{{flag.isMine && flag.status === 'prep'}}">
+    <view class="prep-back">
+      <view class="prep-back-t">
+        <k-icon name="target" color="#2E6047" size="28" />
+        <text>还在筹备期 · 你可以随时回去</text>
+      </view>
+      <text class="prep-back-d">立据、倒计时、找见证人都在那一页 —— 24 小时内可反复进入。</text>
+    </view>
+  </view>
+
+  <!-- ============ 目标卡 ============ -->
+  <view class="pad">
+    <view class="card">
+      <!-- 围观者版：目标描述（对外的承诺，别人必须能读到）
+           本人版：不展示目标描述与体重变化数据 -->
+      <text class="fd-title" wx:if="{{!flag.isMine}}">{{flag.title}}</text>
+
+      <view class="lead lead-range" wx:if="{{!flag.isMine}}">
+        <text class="l-v">{{flag.startWeight}}</text>
+        <text class="l-arrow">→</text>
+        <text class="l-v">{{flag.targetWeight}}</text>
+        <text class="l-u">kg</text>
+      </view>
+      <text class="lead-sub" wx:if="{{flag.status === 'failed'}}">亏了 {{flag.lostAmount}} 元</text>
+      <text class="lead-sub" wx:if="{{flag.status === 'success'}}">挣回了全部押金</text>
+
+      <!-- 顶部三张指标卡：点赞数量 / 人监督 / 位见证席（可点） -->
+      <view class="metrics">
+        <view class="metric">
+          <view class="m-v hot">{{flag.likeCount}}</view>
+          <view class="m-l">点赞数量</view>
+        </view>
+        <view class="metric">
+          <view class="m-v">{{flag.supervisorCount}}</view>
+          <view class="m-l">人监督</view>
+        </view>
+        <view class="metric metric-tap" bindtap="openWitnessList">
+          <view class="m-v">{{flag.acceptedWitnessCount}}</view>
+          <view class="m-l">位见证席 ›</view>
+        </view>
+      </view>
+
+      <!-- 进度条（只留进度条本身，不重复写天数） -->
+      <view class="bar {{flag.status === 'failed' ? '' : (flag.status === 'success' ? 'mint' : 'brand')}}">
+        <view style="width: {{progress}}%"></view>
+      </view>
+    </view>
+  </view>
+
+  <!-- ============ 留言入口（demo: 轮播的流动文字）============ -->
+  <view class="pad">
+    <view class="card msg-box-card">
+      <view class="msg-entry" wx:if="{{flag.messages.length === 0}}" bindtap="openMsgSheet">
+        <k-icon name="message" color="#857A6F" size="28" />
+        <text>{{flag.isMine ? '还没有留言' : '说点什么…'}}</text>
+      </view>
+      <view class="msg-ticker" wx:else bindtap="openMsgSheet">
+        <view class="mt-ico">
+          <k-icon name="message" color="#857A6F" size="28" />
+        </view>
+        <view class="mt-track">
+          <view class="mt-item {{index === 0 ? 'on' : ''}}" wx:for="{{flag.messages}}" wx:key="id">
+            <text class="mt-name">{{item.nickname}}</text>
+            <text class="mt-text">{{item.content}}</text>
+          </view>
+        </view>
+        <view class="mt-count">1/{{flag.messages.length}} ›</view>
+      </view>
+    </view>
+  </view>
+
+  <!-- ============ 围观者版：打卡照片条（横向可滑）============ -->
+  <view class="section" wx:if="{{!flag.isMine && photoStrip.length > 0}}">
+    <view class="section-head">
+      <text class="section-title">打卡照片 · 平台内公开</text>
+      <text class="section-sub">{{photoStrip.length}} 张 · 左右滑选一天</text>
+    </view>
+    <view class="card">
+      <scroll-view class="photo-strip" scroll-x="true">
+        <view class="ps-cell {{item.state === 'miss' ? 'miss' : ''}} {{item.state === 'makeup' ? 'makeup' : ''}}"
+              wx:for="{{photoStrip}}" wx:key="day"
+              bindtap="previewPhoto" data-src="{{item.src}}">
+          <image src="{{item.src}}" mode="aspectFill"></image>
+          <text class="fs-badge" wx:if="{{item.state === 'makeup'}}">补</text>
+          <text class="ps-d">{{item.day}}</text>
+        </view>
+      </scroll-view>
+    </view>
+  </view>
+
+  <!-- ============ 刚刚发生了什么（demo: activity）============ -->
+  <view class="section" wx:if="{{flag.activity.length > 0}}">
+    <view class="section-head">
+      <text class="section-title">刚刚发生了什么</text>
+    </view>
+    <view class="card act">
+      <view class="act-row {{item.type === 'echo' ? 'echo' : ''}}" wx:for="{{flag.activity}}" wx:key="index">
+        <view class="act-ico">
+          <k-icon name="{{item.type === 'echo' ? 'reply' : (item.type === 'like' ? 'thumbsUp' : 'message')}}" color="#857A6F" size="26" />
+        </view>
+        <view class="act-main">
+          <view class="act-txt" wx:if="{{item.type === 'like'}}">
+            <text class="em-b">N 位监督席</text>为你加油
+          </view>
+          <view class="act-txt" wx:else>
+            <text class="em-b">{{item.who}}</text>
+            <text wx:if="{{item.type === 'echo'}}">回了一句</text>
+            <text wx:else>留言：</text>
+            <text class="act-q">「{{item.text}}」</text>
+          </view>
+          <text class="act-time">{{item.timeText}}</text>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <!-- ============ 见证席判定（demo: timeline）============
+       只留圆圈（深=已判定 / 浅=未判定）+ 节点名字，点名字弹半屏看判定汇总。 -->
+  <view class="section">
+    <view class="section-head">
+      <text class="section-title">见证席判定</text>
+    </view>
+    <view class="card">
+      <view class="timeline">
+        <view class="tl {{item.state === 'done' ? 'done' : (item.state === 'now' ? 'now' : (item.state === 'rejected' ? 'fail' : (item.state === 'skip' ? 'skip' : '')))}}"
+              wx:for="{{flag.nodes}}" wx:key="index">
+          <view class="tl-dot"></view>
+          <view class="tl-body">
+            <view class="tl-t tl-tap" bindtap="openVerdictSummary" data-index="{{index}}">
+              <text>{{item.name}}</text>
+              <k-icon name="chevR" color="#B3A79A" size="20" />
+            </view>
+            <text class="tl-d" wx:if="{{item.note}}">{{item.note}}</text>
+          </view>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <!-- ============ 打卡日历（默认收起，demo: .brk-card + .fold）============ -->
+  <view class="section">
+    <view class="card brk-card {{breakDanger ? 'danger' : ''}} {{breakDead ? 'dead' : ''}}">
+      <view class="fold {{calOpen ? 'fold-open' : ''}}">
+        <view class="fold-btn cal-fold-btn" bindtap="toggleCal">
+          <text>打卡日历 · {{flag.checkedDays}}/{{flag.totalDays}} 天</text>
+          <view class="cal-fold-right">
+            <text class="cal-brk">{{breakText}}</text>
+            <k-icon name="chevR" color="#B3A79A" size="24" />
+          </view>
+        </view>
+        <view class="fold-body">
+          <view class="fold-inner">
+            <view class="brk-msg danger" wx:if="{{breakDanger}}">
+              <text>再断 1 次，这个 Flag 就结束了。</text>
+            </view>
+            <view class="brk-msg dead" wx:if="{{breakDead}}">
+              <text>断卡次数超过上限，这个 Flag 提前结束了。</text>
+            </view>
+            <view class="cal cal-lite">
+              <view class="cal-h" wx:for="{{calWeekdays}}" wx:key="*this">{{item}}</view>
+              <view class="cal-d {{item.state}} {{item.today ? 'today' : ''}}" wx:for="{{calendar}}" wx:key="key">
+                <text>{{item.day}}</text>
+              </view>
+            </view>
+            <view class="cal-legend">
+              <text><text class="cal-dot-mark"></text>断卡当天</text>
+            </view>
+            <!-- 本人版：打卡照片条在日历里（围观者版在上面） -->
+            <scroll-view class="photo-strip" scroll-x="true" wx:if="{{flag.isMine && photoStrip.length > 0}}">
+              <view class="ps-cell {{item.state === 'miss' ? 'miss' : ''}} {{item.state === 'makeup' ? 'makeup' : ''}}"
+                    wx:for="{{photoStrip}}" wx:key="day">
+                <image src="{{item.src}}" mode="aspectFill"></image>
+                <text class="fs-badge" wx:if="{{item.state === 'makeup'}}">补</text>
+                <text class="ps-d">{{item.day}}</text>
+              </view>
+            </scroll-view>
+            <text class="field-hint" wx:if="{{flag.isMine && photoStrip.length > 0}}">打卡照片在平台内公开。</text>
+          </view>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <!-- ============ 生活照（本人视角，demo: .ex-gallery）============ -->
+  <view class="section" wx:if="{{flag.isMine && lifePhotos.length > 0}}">
+    <view class="section-head">
+      <text class="section-title">生活照</text>
+      <text class="section-sub">{{lifePhotos.length}} 张 · 第 1 张是封面</text>
+    </view>
+    <view class="ex-gallery">
+      <view class="eg-cell {{index === 0 ? 'cover' : ''}}" wx:for="{{lifePhotos}}" wx:key="url">
+        <image src="{{item.url}}" mode="aspectFill" bindtap="previewPhoto" data-src="{{item.url}}"></image>
+        <text class="eg-badge" wx:if="{{index === 0}}">封面</text>
+      </view>
+    </view>
+  </view>
+
+  <!-- ============ 取消入口（本人视角，淡色小字居中）============ -->
+  <view class="pad" wx:if="{{flag.isMine && canCancel}}">
+    <view class="fd-cancel">
+      <view class="cancel-link" bindtap="cancelFlag">取消这个 Flag</view>
+      <text class="fd-cancel-hint">取消这个 Flag 需按未达标结算，押金不退还</text>
+    </view>
+  </view>
+
+  <!-- ============ 围观者：提出异议（页面最底部，单独一个）============ -->
+  <view class="section" wx:if="{{!flag.isMine}}">
+    <view class="list sparse">
+      <view class="row tap" bindtap="reportFlag">
+        <view class="row-icon">
+          <k-icon name="alert" color="#B03B40" size="30" />
+        </view>
+        <view class="row-main">
+          <text class="row-title">提出异议</text>
+          <text class="row-sub">匿名 · 对物证 · 满 3 票转人工</text>
+        </view>
+        <view class="row-arrow">
+          <k-icon name="chevR" color="#B3A79A" size="26" />
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <!-- ============ 底部固定操作条 ============ -->
+  <view class="footer-bar" wx:if="{{flag.isMine}}">
+    <block wx:if="{{!flag.settled}}">
+      <button class="btn btn-primary" bindtap="goCheckin" wx:if="{{flag.status === 'running'}}">今日打卡</button>
+      <button class="btn btn-ghost" bindtap="goWitness">进入见证席面板</button>
+    </block>
+    <block wx:else>
+      <button class="btn btn-primary" bindtap="goRecord">分享记录卡</button>
+    </block>
+  </view>
+  <view class="footer-bar" wx:else>
+    <button class="btn btn-ghost fd-sup {{flag.isSupervising ? 'on' : ''}}" bindtap="toggleWatch">
+      <k-icon name="eyeOpen" color="#FF6B00" size="28" />
+      <text>{{flag.isSupervising ? '已监督' : '监督这一局'}}</text>
+      <text class="fd-sup-n">{{flag.supervisorCount}}</text>
+    </button>
+    <button class="btn btn-primary" bindtap="toggleLike">
+      <text>♥</text>
+      <text>{{flag.likeCount}}</text>
+    </button>
+  </view>
+
+  <!-- ============ 见证席名单半屏 ============ -->
+  <k-sheet visible="{{showWitnessList}}" title="见证席名单" bind:close="closeWitnessList">
     <view class="witness-list">
       <view class="witness" wx:for="{{flag.witnesses}}" wx:key="userId">
-        <view class="w-avatar">{{item.name[0]}}</view>
+        <view class="avatar avatar-sm">{{item.name[0]}}</view>
         <text class="w-name">{{item.name}}</text>
         <text class="tag {{item.status === 'accepted' ? 'tag-green' : 'tag-gray'}}">
           {{item.status === 'accepted' ? '已接受' : '待回应'}}
@@ -55,32 +344,40 @@
       </view>
       <text class="t-muted t-small" wx:if="{{flag.witnesses.length === 0}}">还没有见证席</text>
     </view>
-    <view class="quorum" wx:if="{{!flag.quorum.met}}">
-      见证席还差 {{flag.quorum.need - flag.acceptedWitnessCount}} 位才能成局
-    </view>
-    <button class="btn btn-ghost btn-sm" bindtap="goWitness" style="margin-top: 20rpx;">
-      进入见证席面板
-    </button>
-  </view>
+  </k-sheet>
 
-  <!-- 节点 -->
-  <view class="card">
-    <text class="card-title">称重节点</text>
-    <view class="nodes">
-      <view class="node" wx:for="{{flag.nodes}}" wx:key="index">
-        <view class="node-dot {{item.state}}"></view>
-        <view class="node-info">
-          <text class="node-name">{{item.name}}</text>
-          <text class="node-sub">第 {{item.day}} 天 · {{item.date}}</text>
+  <!-- ============ 节点判定汇总半屏 ============ -->
+  <k-sheet visible="{{showVerdict}}" title="判定汇总" bind:close="closeVerdict">
+    <view class="verdict-sum" wx:if="{{verdictNode}}">
+      <text class="verdict-sum-t">{{verdictNode.name}} · 第 {{verdictNode.day}} 天</text>
+      <view class="verdict-grid">
+        <view class="verdict-cell">
+          <text class="verdict-v">{{verdictNode.verdict.shouldJudge}}</text>
+          <text class="verdict-l">应判人数</text>
         </view>
-        <text class="node-w" wx:if="{{item.weight}}">{{item.weight}} kg</text>
+        <view class="verdict-cell">
+          <text class="verdict-v">{{verdictNode.verdict.actualJudge}}</text>
+          <text class="verdict-l">实判人数</text>
+        </view>
+        <view class="verdict-cell">
+          <text class="verdict-v ok">{{verdictNode.verdict.pass}}</text>
+          <text class="verdict-l">通过</text>
+        </view>
+        <view class="verdict-cell">
+          <text class="verdict-v mid">{{verdictNode.verdict.doubt}}</text>
+          <text class="verdict-l">存疑</text>
+        </view>
+        <view class="verdict-cell">
+          <text class="verdict-v bad">{{verdictNode.verdict.cheat}}</text>
+          <text class="verdict-l">作弊</text>
+        </view>
       </view>
+      <text class="t-muted t-small" wx:if="{{verdictNode.verdict.lastAt}}">最近判定：{{verdictNode.verdict.lastAt}}</text>
     </view>
-  </view>
+  </k-sheet>
 
-  <!-- 留言 -->
-  <view class="card">
-    <text class="card-title">留言</text>
+  <!-- ============ 留言半屏（与广场同一个半屏形态）============ -->
+  <k-sheet visible="{{showMsg}}" title="留言" bind:close="closeMsg">
     <view class="msg-list">
       <view class="msg" wx:for="{{flag.messages}}" wx:key="id">
         <view class="msg-head">
@@ -96,27 +393,12 @@
       </view>
       <text class="t-muted t-small" wx:if="{{flag.messages.length === 0}}">还没有留言</text>
     </view>
-
-    <!-- 留言输入 -->
     <view class="msg-input">
       <input class="m-input" placeholder="说点什么…（匿名）"
              value="{{messageInput}}" bindinput="onMessageInput" />
       <button class="btn btn-primary btn-sm" bindtap="sendMessage">发送</button>
     </view>
-  </view>
-
-  <!-- 底部操作条 -->
-  <view class="footer-bar">
-    <block wx:if="{{flag.isMine}}">
-      <button class="btn btn-primary" bindtap="goCheckin" wx:if="{{flag.status === 'running'}}">今日打卡</button>
-      <button class="btn btn-plain" bindtap="goRecord" wx:if="{{flag.status === 'success' || flag.status === 'failed'}}">看记录卡</button>
-    </block>
-    <block wx:else>
-      <button class="btn btn-plain" bindtap="toggleLike">❤️ {{flag.likeCount}}</button>
-      <button class="btn btn-plain" bindtap="toggleWatch">👁 {{flag.watchCount}}</button>
-      <button class="btn btn-danger" bindtap="reportFlag">举报</button>
-    </block>
-  </view>
+  </k-sheet>
 
   <!-- 回复弹层 -->
   <view class="reply-mask" wx:if="{{showReplyBox}}" bindtap="closeReply">

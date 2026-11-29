@@ -88,6 +88,27 @@ const CHECKIN_NOTE_MAX = 15;
 /** 补充照片（生活照）张数上限（需求规格 R2.6） */
 const MAX_EXTRA_PHOTOS = 3;
 
+/**
+ * 档位 → 显示名（demo: TIER_META[tier].name）
+ * ---------------------------------------------------------------------------
+ * 【为什么放在 rules.js】
+ *   档位不只是 T0~T3 四个字，而是「这一局有多强」的口语说法。
+ *   目标详情页导航栏要显示「押金 ¥500 · T3」，
+ *   本人视角要显示「90 天 · 强见证」——
+ *   这些文案只在一处定义，改起来不会漏。
+ */
+const TIER_NAMES = {
+  T0: '独自打卡',
+  T1: '轻见证',
+  T2: '标准见证',
+  T3: '强见证',
+};
+
+/** 取档位显示名；未知档位一律按 T0（独自打卡）处理 */
+function tierNameOf(tier) {
+  return TIER_NAMES[tier] || TIER_NAMES.T0;
+}
+
 /** 节点命名（参数表 1.5） */
 function nodeNames(periodDays) {
   if (periodDays === 7)  return ['起始称重', '结束称重'];
@@ -421,6 +442,8 @@ module.exports = {
 
   tierByAttendance,
   TIER_FACTOR,
+  TIER_NAMES,
+  tierNameOf,
   effectiveTier,
 
   CREDIT,

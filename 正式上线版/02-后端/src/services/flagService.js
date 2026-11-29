@@ -119,8 +119,16 @@ async function getFlag(flagId, viewerId) {
   );
 
   const checkins = await db.query(
-    `SELECT day_index, check_date, weight, handwrite, random_word, note, status, is_makeup, is_node_day
+    `SELECT day_index, check_date, weight, handwrite, random_word, note, photo_url,
+            status, is_makeup, is_node_day
        FROM checkin WHERE flag_id = ? ORDER BY day_index ASC`,
+    [flagId]
+  );
+
+  /* ---- 见证席判定记录（节点条点开半屏要看：应判 / 实判 / 通过 / 存疑 / 作弊）---- */
+  const verdicts = await db.query(
+    `SELECT node_index, decision, decided_at
+       FROM verdict WHERE flag_id = ?`,
     [flagId]
   );
 
@@ -151,7 +159,34 @@ async function getFlag(flagId, viewerId) {
     [flagId]
   );
 
+  /* ---- 点赞明细（做「刚刚发生了什么」的动态流，demo: activityOf）---- */
+  const likes = await db.query(
+    `SELECT l.id, l.created_at, l.user_id, u.nickname, u.avatar_url
+       FROM \`like\` l JOIN user u ON u.id = l.user_id
+      WHERE l.flag_id = ? ORDER BY l.created_at DESC LIMIT 20`,
+    [flagId]
+  );
+
+  /* ---- 异议状态（demo: 「这一局有异议」横幅，围观者也可见）---- */
+  const objection = await db.queryOne(
+    `SELECT id, type, reason_code, status, created_at
+       FROM objection WHERE flag_id = ? AND status IN ('pending','upheld')
+      ORDER BY created_at DESC LIMIT 1`,
+    [flagId]
+  );
+
+  /* ---- 监督席（围观）名单：用于「N 人监督」与监督这一局按钮状态 ---- */
+  const supervisors = await db.query(
+    `SELECT s.user_id, u.nickname, u.avatar_url
+       FROM supervise s JOIN user u ON u.id = s.user_id
+      WHERE s.flag_id = ?`,
+    [flagId]
+  );
+
   const names = R.nodeNames(f.period_days);
+  const judgeCount = R.PERIODS[f.period_days].judgeCount;
+  const settled = f.status === 'success' || f.status === 'failed';
+
   const nodes = R.PERIODS[f.period_days].nodeDays.map((day, i) => {
     const ck = checkins.find(c => c.day_index === day);
     let state = 'future';
@@ -160,18 +195,62 @@ async function getFlag(flagId, viewerId) {
       else if (ck.status === 'pending') state = 'now';
       else state = 'rejected';
     }
+
+    /* ---- 节点判定汇总（点开半屏要看）---- */
+    const nv = verdicts.filter(v => v.node_index === i + 1);
+    const agg = R.aggregateVerdict(nv);
+
+    /* ⚠️ 已结算的局：没走到的节点不再是「未来」，而是「没走到这里」。
+     *   留着半透明的「未来」格是在说一件假话 —— 这一局早就结束了。 */
+    let note = '';
+    if (settled && (state === 'future' || state === 'now')) {
+      state = 'skip';
+      note = '这一局没走到这里';
+    }
+
     return {
       index: i + 1,
       name: names[i],
       day,
       date: addDays(f.start_date, day - 1),
       state,
+      note,
       weight: ck && ck.weight !== null ? Number(ck.weight) : null,
+      /* 判定汇总：应判多少人 / 实判多少人 / 通过 / 存疑 / 作弊 */
+      verdict: {
+        shouldJudge: judgeCount,
+        actualJudge: agg.total,
+        pass: agg.pass,
+        doubt: agg.doubt,
+        cheat: agg.cheatVotes,
+        none: agg.none,
+        outcome: agg.outcome,
+        lastAt: nv.length
+          ? nv.map(v => v.decided_at).sort().slice(-1)[0]
+          : '',
+      },
     };
   });
 
   const dayNow = R.dayIndexOf(f.period_days, f.start_date);
   const accepted = witnessList.filter(w => w.status === 'accepted').length;
+  const isMine = viewerId === f.user_id;
+
+  /* ---- 已结算判定（demo: settled）----
+   * 已结算的局要用「结局视图」：日历按实际发生的样子渲染、进度走到结算为止、
+   * 底部条换成「分享记录卡」。 */
+
+  /* ---- 档位名（demo: TIER_META[tier].name）---- */
+  const tierName = R.tierNameOf(f.tier);
+
+  /* ---- 结局文案 ---- */
+  let outcomeText = '';
+  if (f.status === 'success') outcomeText = '挣回了全部押金';
+  else if (f.status === 'failed') {
+    outcomeText = f.result === 'break' ? '断卡超出上限，这一局没做成'
+      : f.result === 'cheat' ? '作弊成立，这一局没做成'
+      : '未在周期内达到目标体重';
+  }
 
   return {
     id: f.id,
@@ -187,11 +266,15 @@ async function getFlag(flagId, viewerId) {
     curWeight: f.cur_weight === null ? null : Number(f.cur_weight),
     targetWeight: Number(f.target_weight),
     days: f.period_days,
+    totalDays: f.period_days,
     startDate: f.start_date,
     endDate: f.end_date,
     status: f.status,
     tier: f.tier,
+    tierName,
     deposit: Number(f.deposit_amount),
+    /* ⚠️ 押金在结算后会被清零 —— 详情页要显示「这局当时押了多少钱」 */
+    depositPaid: Number(f.deposit_paid) || Number(f.deposit_amount),
     depositStatus: f.deposit_status,
     checkedDays: f.checked_days,
     streak: f.streak,
@@ -200,6 +283,10 @@ async function getFlag(flagId, viewerId) {
     watchCount: f.watch_count,
     likeCount: f.like_count,
     dayNow,
+    settled,
+    outcomeText,
+    lostAmount: Number(f.lost_amount) || 0,
+    creditDelta: Number(f.credit_delta) || 0,
     nodes,
     witnesses: witnessList.map(w => ({
       userId: w.user_id,
@@ -209,6 +296,20 @@ async function getFlag(flagId, viewerId) {
     })),
     acceptedWitnessCount: accepted,
     quorum: R.witnessQuorum(accepted, R.PERIODS[f.period_days].judgeCount),
+    /* ---- 围观者 / 本人 相关 ---- */
+    supervisorCount: supervisors.length,
+    /* 我有没有在监督这一局（决定「监督这一局 / 已监督」按钮）*/
+    isSupervising: !!viewerId && supervisors.some(s => s.user_id === viewerId),
+    /* ---- 异议状态（围观者也可见）---- */
+    objection: objection ? {
+      id: objection.id,
+      type: objection.type,
+      reasonCode: objection.reason_code,
+      status: objection.status,
+      createdAt: objection.created_at,
+    } : null,
+    /* ---- 「刚刚发生了什么」动态流（点赞 + 留言混排）---- */
+    activity: buildActivity(likes, msgs),
     checkins: checkins.map(c => ({
       day: c.day_index,
       date: c.check_date,
@@ -216,6 +317,8 @@ async function getFlag(flagId, viewerId) {
       handwrite: c.handwrite,
       randomWord: c.random_word || '',
       note: c.note || '',
+      /* 打卡照（物证）—— 目标详情页的「今天的照片」和照片条要用 */
+      photoUrl: c.photo_url || '',
       status: c.status,
       isMakeup: !!c.is_makeup,
       isNodeDay: !!c.is_node_day,
@@ -235,8 +338,55 @@ async function getFlag(flagId, viewerId) {
       } : null,
       createdAt: m.created_at,
     })),
-    isMine: viewerId === f.user_id,
+    isMine,
   };
+}
+
+/**
+ * 「刚刚发生了什么」动态流（demo: activityOf）
+ * ---------------------------------------------------------------------------
+ * 【为什么后端拼】
+ *   demo 里点赞 / 短语 / 留言 / 回声是四类事件混排的一条流，
+ *   按时间倒序。前端只负责渲染，排序与文案都在这里定，
+ *   免得小程序和 demo 排序不一致。
+ *
+ * @param {Array} likes 点赞记录
+ * @param {Array} msgs  留言记录
+ * @returns {Array<{type:string,who:string,text:string,time:string}>}
+ */
+function buildActivity(likes, msgs) {
+  const items = [];
+
+  likes.forEach(l => {
+    items.push({
+      type: 'like',
+      who: l.nickname,
+      text: '',
+      time: l.created_at,
+    });
+  });
+
+  msgs.forEach(m => {
+    items.push({
+      type: 'msg',
+      who: m.is_anonymous ? '监督席' : m.nickname,
+      text: m.content,
+      time: m.created_at,
+    });
+    /* 发起人回复 = 一条「回声」 */
+    if (m.reply_content && m.is_owner_reply) {
+      items.push({
+        type: 'echo',
+        who: '你',
+        text: m.reply_content,
+        time: m.reply_at || m.created_at,
+      });
+    }
+  });
+
+  /* 时间倒序 —— 后端返回的是字符串，字典序对 ISO 时间戳有效 */
+  items.sort((a, b) => String(b.time).localeCompare(String(a.time)));
+  return items.slice(0, 20);
 }
 
 /* ===========================================================================

@@ -893,6 +893,166 @@ const MOCKS = {
     result: null,
   },
   /* ==================================================================
+   * 目标详情页（Phase 2）
+   * ------------------------------------------------------------------
+   * 【为什么要拆成 2 个 mock】
+   *   目标详情页有两种视角，视觉差很大：
+   *     · flag-mine    —— 本人视角（身份小标签、不显示体重数据、可打卡）
+   *     · flag-other   —— 围观者视角（导航栏身份条、显示目标描述、可监督）
+   *   只给一个 mock 的话，另一半的结构根本没被肉眼验收过 ——
+   *   而「本人 / 围观者分屏」正是这一版最关键的设计。
+   * ================================================================== */
+  'flag-mine': {
+    flagId: 'flg_demo',
+    flag: {
+      id: 'flg_demo',
+      title: '婚礼前瘦到能穿回那件西装',
+      user: { id: 'usr_demo', name: '林小满', avatar: '' },
+      days: 30,
+      totalDays: 30,
+      tier: 'T2',
+      tierName: '标准见证',
+      depositPaid: 500,
+      status: 'running',
+      startDate: '2026-11-01',
+      endDate: '2026-11-30',
+      checkedDays: 12,
+      dayNow: 12,
+      likeCount: 26,
+      supervisorCount: 8,
+      acceptedWitnessCount: 3,
+      settled: false,
+      isMine: true,
+      isSupervising: false,
+      startWeight: 68.4,
+      targetWeight: 63.4,
+      curWeight: 66.1,
+      breaks: 0,
+      breakLimit: 2,
+      objection: null,
+      activity: [
+        { type: 'like', who: '监督席', text: '', timeText: '3 分钟前' },
+        { type: 'msg', who: '监督席', text: '第 10 天的那个状态很稳，继续保持', timeText: '1 小时前' },
+        { type: 'echo', who: '你', text: '谢谢，第 30 天见', timeText: '昨天' },
+      ],
+      nodes: [
+        { index: 1, name: '起始称重', day: 1, state: 'done', note: '', verdict: { shouldJudge: 4, actualJudge: 3, pass: 3, doubt: 0, cheat: 0, none: 0, outcome: 'pass', lastAt: '2026-11-01 10:20' } },
+        { index: 2, name: '中期称重', day: 10, state: 'done', note: '', verdict: { shouldJudge: 4, actualJudge: 3, pass: 2, doubt: 1, cheat: 0, none: 0, outcome: 'pass', lastAt: '2026-11-10 21:05' } },
+        { index: 3, name: '中期复核', day: 20, state: 'future', note: '', verdict: { shouldJudge: 4, actualJudge: 0, pass: 0, doubt: 0, cheat: 0, none: 0, outcome: 'none', lastAt: '' } },
+        { index: 4, name: '结束称重', day: 30, state: 'future', note: '', verdict: { shouldJudge: 4, actualJudge: 0, pass: 0, doubt: 0, cheat: 0, none: 0, outcome: 'none', lastAt: '' } },
+      ],
+      witnesses: [
+        { userId: 'u1', name: '周野', status: 'accepted' },
+        { userId: 'u2', name: '苏晓', status: 'accepted' },
+        { userId: 'u3', name: '老陈', status: 'accepted' },
+        { userId: 'u4', name: '阿饼', status: 'invited' },
+      ],
+      messages: [
+        { id: 'm1', content: '第 10 天的那个状态很稳，继续保持', nickname: '监督席', reply: null, createdAt: '1 小时前' },
+        { id: 'm2', content: '别急，慢慢来', nickname: '周野', reply: { content: '谢谢，周野哥', isOwner: true, at: '昨天' }, createdAt: '昨天' },
+      ],
+      checkins: [],
+    },
+    progress: 40,
+    todayPhotos: [],
+    todaySlots: [{ index: 0 }, { index: 1 }, { index: 2 }, { index: 3 }],
+    todayNote: '',
+    photoStrip: [],
+    lifePhotos: [],
+    calendar: [],
+    calWeekdays: ['日', '一', '二', '三', '四', '五', '六'],
+    breakText: '断卡 0/2 次',
+    breakDanger: false,
+    breakDead: false,
+    objectionText: '',
+    canCancel: true,
+    calOpen: true,
+    messageInput: '',
+    replyTo: null,
+    replyText: '',
+    showReplyBox: false,
+    showWitnessList: false,
+    showVerdict: false,
+    showMsg: false,
+    verdictNode: null,
+    loading: false,
+  },
+  'flag-other': {
+    flagId: 'flg_demo2',
+    flag: {
+      id: 'flg_demo2',
+      title: '婚礼前瘦到能穿回那件西装',
+      user: { id: 'usr_other', name: '林小满', avatar: '' },
+      days: 90,
+      totalDays: 90,
+      tier: 'T3',
+      tierName: '强见证',
+      depositPaid: 2000,
+      status: 'running',
+      startDate: '2026-09-01',
+      endDate: '2026-11-29',
+      checkedDays: 52,
+      dayNow: 52,
+      likeCount: 138,
+      supervisorCount: 21,
+      acceptedWitnessCount: 5,
+      settled: false,
+      isMine: false,
+      isSupervising: true,
+      startWeight: 72.5,
+      targetWeight: 63.2,
+      curWeight: 66.8,
+      breaks: 1,
+      breakLimit: 4,
+      objection: { id: 'obj1', type: 'doubt', reasonCode: 'weight_fake', status: 'pending', createdAt: '2026-11-28' },
+      activity: [
+        { type: 'like', who: '监督席', text: '', timeText: '3 分钟前' },
+        { type: 'msg', who: '监督席', text: '这周的节奏很稳，继续', timeText: '1 小时前' },
+      ],
+      nodes: [
+        { index: 1, name: '起始称重', day: 1, state: 'done', note: '', verdict: { shouldJudge: 4, actualJudge: 4, pass: 4, doubt: 0, cheat: 0, none: 0, outcome: 'pass', lastAt: '2026-09-01 10:20' } },
+        { index: 2, name: '中期称重', day: 30, state: 'done', note: '', verdict: { shouldJudge: 4, actualJudge: 4, pass: 3, doubt: 1, cheat: 0, none: 0, outcome: 'pass', lastAt: '2026-09-30 21:05' } },
+        { index: 3, name: '中期复核', day: 60, state: 'done', note: '', verdict: { shouldJudge: 4, actualJudge: 3, pass: 3, doubt: 0, cheat: 0, none: 0, outcome: 'pass', lastAt: '2026-10-30 20:10' } },
+        { index: 4, name: '结束称重', day: 90, state: 'now', note: '', verdict: { shouldJudge: 4, actualJudge: 2, pass: 2, doubt: 0, cheat: 0, none: 0, outcome: 'pass', lastAt: '2026-11-28 19:40' } },
+      ],
+      witnesses: [
+        { userId: 'u1', name: '周野', status: 'accepted' },
+        { userId: 'u2', name: '苏晓', status: 'accepted' },
+        { userId: 'u3', name: '老陈', status: 'accepted' },
+        { userId: 'u4', name: '阿饼', status: 'accepted' },
+        { userId: 'u5', name: '南风', status: 'accepted' },
+      ],
+      messages: [
+        { id: 'm1', content: '这周的节奏很稳，继续', nickname: '监督席', reply: null, createdAt: '1 小时前' },
+      ],
+      checkins: [],
+    },
+    progress: 58,
+    todayPhotos: [],
+    todaySlots: [{ index: 0 }, { index: 1 }, { index: 2 }, { index: 3 }],
+    todayNote: '今天没吃夜宵',
+    photoStrip: [],
+    lifePhotos: [],
+    calendar: [],
+    calWeekdays: ['日', '一', '二', '三', '四', '五', '六'],
+    breakText: '断卡 1/4 次',
+    breakDanger: false,
+    breakDead: false,
+    objectionText: '等待更多监督席投票',
+    objectionReason: '体重造假',
+    canCancel: false,
+    calOpen: false,
+    messageInput: '',
+    replyTo: null,
+    replyText: '',
+    showReplyBox: false,
+    showWitnessList: false,
+    showVerdict: false,
+    showMsg: false,
+    verdictNode: null,
+    loading: false,
+  },
+  /* ==================================================================
    * 立 Flag 三步向导（Phase 2）
    * ------------------------------------------------------------------
    * 【为什么要拆成 3 个 mock】
@@ -976,6 +1136,140 @@ const MOCKS = {
 };
 
 /* -------------------------------------------------------------------------- */
+/* 四点五、目标详情页的派生数据                                             */
+/* -------------------------------------------------------------------------- */
+/**
+ * 给 flag 的 mock 补上「打卡记录」，让日历 / 照片条有东西可渲染
+ * ---------------------------------------------------------------------------
+ * 【为什么要造】
+ *   目标详情页的日历、照片条、生活照全部是从【打卡记录】派生的。
+ *   mock 里如果不造 checkins，预览里的日历就是一片空白，
+ *   「断卡当天带小圆点」这个最关键的视觉根本没法验收。
+ *
+ * 【造法】
+ *   · 前 checkedDays 天都是正常打卡
+ *   · 挑 breaks 天作为断卡（不打卡）
+ *   · 补卡（makeup）标记在断卡后面一天
+ *   · 少量打卡日带照片 + 生活照
+ */
+function synthesizeCheckins(flag) {
+  if (!flag || (flag.checkins && flag.checkins.length)) return flag;
+
+  const total = flag.totalDays || flag.days || 0;
+  const dayNow = flag.dayNow || 0;
+  const breaks = flag.breaks || 0;
+
+  /* 断卡日：分散在已过去的日子里 */
+  const breakDays = [];
+  if (breaks > 0) {
+    for (let i = 0; i < breaks; i++) {
+      breakDays.push(Math.max(1, dayNow - (breaks - i) * 2));
+    }
+  }
+
+  const list = [];
+  for (let d = 1; d <= Math.min(dayNow, total); d++) {
+    const isBreak = breakDays.indexOf(d) >= 0;
+    const isMakeup = !isBreak && breakDays.indexOf(d - 1) >= 0;
+    const hasPhoto = !isBreak && d % 3 === 0;
+    list.push({
+      day: d,
+      date: '',
+      weight: 68.4 - d * 0.15,
+      handwrite: '青柑',
+      randomWord: '青柑',
+      note: d === dayNow ? '今天没吃夜宵' : '',
+      photoUrl: hasPhoto ? 'demo/assets/checkin/ck' + String((d % 12) + 1).padStart(2, '0') + '.jpg' : '',
+      status: isBreak ? 'rejected' : 'ok',
+      isMakeup: isMakeup,
+      isNodeDay: false,
+      photos: hasPhoto
+        ? [{ url: 'demo/assets/life/lf' + String((d % 12) + 1).padStart(2, '0') + '.jpg', isCover: true }]
+        : [],
+    });
+  }
+  flag.checkins = list;
+  return flag;
+}
+
+/**
+ * 按页面的同一套规则派生日历
+ * （与 pages/flag/index.js 的 buildCalendar 保持一致）
+ */
+function deriveCalendar(flag) {
+  const total = flag.totalDays || flag.days || 0;
+  if (!total || !flag.startDate) return [];
+
+  const okDays = {};
+  (flag.checkins || []).forEach(c => { if (c.status === 'ok') okDays[c.day] = c; });
+
+  const cells = [];
+  const firstDow = new Date(flag.startDate + 'T00:00:00Z').getUTCDay();
+  for (let i = 0; i < firstDow; i++) cells.push({ key: 'pad' + i, day: '', state: 'pad' });
+
+  const settled = !!flag.settled;
+  const dayNow = flag.dayNow || 0;
+  for (let d = 1; d <= total; d++) {
+    let state = 'future';
+    if (d <= dayNow) state = 'done';
+    if (d < dayNow && !okDays[d]) state = 'brk';
+    if (settled && state === 'future') state = 'brk';
+    cells.push({
+      key: 'd' + d,
+      day: d,
+      state: state === 'brk' ? 'brk' : (state === 'done' ? 'done' : 'future'),
+      today: !settled && d === dayNow,
+    });
+  }
+  return cells;
+}
+
+/** 派生照片条 / 生活照 / 今天的照片 */
+function deriveFlagViews(flag) {
+  const list = flag.checkins || [];
+  const dayNow = flag.dayNow || 0;
+  const todayCk = list.find(c => c.day === dayNow);
+
+  const todayPhotos = [];
+  if (todayCk && todayCk.photoUrl) {
+    todayPhotos.push({ kind: 'checkin', src: todayCk.photoUrl, day: todayCk.day });
+  }
+  (todayCk && todayCk.photos || []).forEach(p => {
+    if (todayPhotos.length >= 4) return;
+    todayPhotos.push({ kind: 'life', src: p.url, day: todayCk.day });
+  });
+  const todaySlots = [];
+  for (let i = todayPhotos.length; i < 4; i++) todaySlots.push({ index: i });
+
+  const photoStrip = [];
+  list.forEach(c => {
+    if (!c.photoUrl) return;
+    let state = 'done';
+    if (c.status === 'rejected') state = 'miss';
+    else if (c.isMakeup) state = 'makeup';
+    photoStrip.push({ day: c.day, src: c.src || c.photoUrl, state });
+  });
+  photoStrip.reverse();
+
+  const lifePhotos = [];
+  list.forEach(c => {
+    (c.photos || []).forEach(p => {
+      if (lifePhotos.length >= 12) return;
+      lifePhotos.push({ url: p.url, day: c.day });
+    });
+  });
+
+  return {
+    todayPhotos,
+    todaySlots,
+    todayNote: (todayCk && todayCk.note) || '',
+    photoStrip,
+    lifePhotos,
+    calendar: deriveCalendar(flag),
+  };
+}
+
+/* -------------------------------------------------------------------------- */
 /* 五、主流程                                                                  */
 /* -------------------------------------------------------------------------- */
 
@@ -1018,7 +1312,16 @@ function main() {
   names.forEach(name => {
     const pageName = name.includes('-') ? name.split('-')[0] : name;
     const mock = MOCKS[name];
-    const built = buildPage(pageName, mock);
+    let pageMock = mock;
+
+    /* 目标详情页：先补打卡记录，再派生日历 / 照片 */
+    if (mock && mock.flag) {
+      synthesizeCheckins(mock.flag);
+      const views = deriveFlagViews(mock.flag);
+      pageMock = Object.assign({}, mock, views);
+    }
+
+    const built = buildPage(pageName, pageMock);
     if (!built) {
       console.log('⚠️  跳过 ' + name + '（找不到 wxml）');
       return;

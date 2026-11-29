@@ -138,6 +138,14 @@ const FAMILIES = [
   'mr-tag', 'mr-text', 'mr-time',
   'brk-card', 'brk-msg',
   'today-row',
+  /* ---- 目标详情 · 照片行（tr-*）与照片条（ps-*）----
+   * ⚠️ 这两组是 demo 里【独立定义】的组件（不是某个家族的后代），
+   *    白名单不列出来就整组丢失 —— 头像/缩略图全都没有尺寸。 */
+  'tr-cell', 'tr-d', 'tr-empty',
+  'ev-note',
+  'photo-strip', 'ps-cell', 'ps-d', 'fs-badge',
+  'ex-gallery', 'eg-cell', 'eg-badge',
+  'prep-back', 'prep-back-t', 'prep-back-d',
   /* ---- 折叠区（fold-*）---- */
   'fold', 'fold-btn', 'fold-body', 'fold-inner',
   /* ---- 广场筛选（fp / sq / chips / chip / filter-panel）---- */
