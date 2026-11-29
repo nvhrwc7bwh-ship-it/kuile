@@ -11,10 +11,9 @@
 #   所以备份必须多存一份到别的地方（这里用 COS —— 你已经有 COS 了，顺手）。
 #
 # 【怎么用】
-#   1. 改下面的配置区（至少填 COS 的密钥和桶名）
-#   2. chmod +x backup-db.sh
-#   3. 手动跑一次测试：./backup-db.sh
-#   4. 加到定时任务（每天凌晨 3:17 自动跑）：
+#   1. chmod +x backup-db.sh
+#   2. 手动跑一次测试：bash backup-db.sh
+#   3. 加到定时任务（每天凌晨 3:17 自动跑）：
 #      crontab -e
 #      17 3 * * * /bin/bash /var/www/kuile/kuile/正式上线版/04-部署脚本/backup-db.sh >> /var/log/kuile-backup.log 2>&1
 #
@@ -25,25 +24,33 @@
 #
 #      💡 前面加 /bin/bash 是因为定时任务的环境变量比你在终端里少，
 #         不加的话可能找不到 mysqldump 命令。
-# 【⚠️ 没验证过的备份等于没有备份】
+#
+#      【⚠️ 没验证过的备份等于没有备份】
 #   跑通本脚本后，务必做一次【恢复演练】：
 #   把备份文件恢复到一台临时机器上，跑几个 SELECT 确认数据完整。
 #   见《上线执行清单》第 4 章「4.7 备份与恢复演练」。
+#
+# 【⚠️ 本脚本【只增不删】，唯一会删的是过期备份】
+#   删除前会经过 assert_safe_to_delete 检查：
+#   路径为空 / 是根目录 / 缺少标志文件 —— 任何一条不满足就拒绝执行。
+#   备份文件本身永远不会被本脚本删掉（只删超过 KEEP_DAYS 天的旧文件）。
 # ============================================================================
 
 set -euo pipefail
 
 # ---------------------------------------------------------------------------
+# 环境识别（路径自动定位 + 安全校验）
+# ---------------------------------------------------------------------------
+source "$(cd "$(dirname "$0")" && pwd)/kuile-env.sh"
+assert_env
+
+# ---------------------------------------------------------------------------
 # 配置区
 # ---------------------------------------------------------------------------
-BACKUP_DIR="/var/backups/kuile"
-DB_NAME="kuile"
-DB_USER="kuile"
-DB_HOST="127.0.0.1"
-DB_PORT="3306"
-
-# 从 02-后端/.env 里读数据库密码（不硬编码在这里）
-ENV_FILE="$(cd "$(dirname "$0")/.." && pwd)/02-后端/.env"
+DB_NAME="${DB_NAME:-kuile}"
+DB_USER="${DB_USER:-kuile}"
+DB_HOST="${DB_HOST:-127.0.0.1}"
+DB_PORT="${DB_PORT:-3306}"
 
 # COS 上传配置（留空则只做本地备份）
 COS_REGION="${COS_REGION:-ap-guangzhou}"
@@ -62,6 +69,7 @@ BACKUP_FILE="$BACKUP_DIR/${DB_NAME}-${STAMP}.sql.gz"
 # 准备
 # ---------------------------------------------------------------------------
 echo "▶ 亏了 · 数据库备份  $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
+echo "  · 后端目录：$BACKEND_DIR"
 
 if [ ! -f "$ENV_FILE" ]; then
   echo "✗ 找不到 .env：$ENV_FILE"
@@ -69,7 +77,7 @@ if [ ! -f "$ENV_FILE" ]; then
 fi
 
 # 从 .env 里提取 DB_PASSWORD（避免密码出现在 ps 命令行里）
-DB_PASSWORD="$(grep -E '^DB_PASSWORD=' "$ENV_FILE" | head -1 | cut -d= -f2- | sed 's/^["'\'']//; s/["'\'']$//')"
+DB_PASSWORD="$(read_env_value DB_PASSWORD || true)"
 if [ -z "$DB_PASSWORD" ]; then
   echo "✗ .env 里没有 DB_PASSWORD"
   exit 1
@@ -77,6 +85,8 @@ fi
 
 mkdir -p "$BACKUP_DIR"
 chmod 700 "$BACKUP_DIR"
+# 打上标记（后续所有删除操作都会检查这个标记 —— 防止路径写错一个字母就删错地方）
+mark_backup_dir
 
 # ---------------------------------------------------------------------------
 # 1. 检查 mysqldump 是否存在
@@ -148,7 +158,32 @@ fi
 # ---------------------------------------------------------------------------
 # 5. 清理过期本地备份
 # ---------------------------------------------------------------------------
+# 【⚠️ 这是本脚本唯一会「删」的动作，所以必须过安全检查】
+#   find ... -delete 看着无害，但路径写错就会删掉不该删的东西。
+#   所以先过 assert_safe_to_delete —— 它会拦住：
+#     · 路径为空
+#     · 路径是 / /root /home /var/www 这类危险位置
+#     · 路径下没有预期的标志文件
+#   另外还限定了 -name "${DB_NAME}-*.sql.gz" —— 只删本项目的备份文件，
+#   就算路径算错了，也不会误伤别的 .gz 文件。
 echo "  · 清理 ${KEEP_DAYS} 天前的本地备份…"
-find "$BACKUP_DIR" -name "${DB_NAME}-*.sql.gz" -type f -mtime +"$KEEP_DAYS" -delete 2>/dev/null || true
 
+# 两道检查：
+#   ① assert_safe_to_delete —— 路径非空、不是危险位置
+#   ② assert_is_backup_dir  —— 目录里有我们的标记文件（防止路径写错一个字母）
+if assert_safe_to_delete "$BACKUP_DIR" && assert_is_backup_dir "$BACKUP_DIR"; then
+  find "$BACKUP_DIR" -name "${DB_NAME}-*.sql.gz" -type f -mtime +"$KEEP_DAYS" -delete 2>/dev/null || true
+else
+  echo "  ⚠ 跳过清理（安全检查未通过）"
+fi
+
+echo ""
 echo "✅ 备份流程结束"
+echo "  · 本次备份：$BACKUP_FILE"
+echo "  · 恢复演练（强烈建议至少做一次）："
+echo "      gunzip -c $BACKUP_FILE | mysql -u $DB_USER -p $DB_NAME"
+echo ""
+echo "  💡 想加每天自动备份："
+echo "      crontab -e"
+echo "      然后加一行："
+echo "      17 3 * * * /bin/bash $SCRIPT_DIR/backup-db.sh >> /var/log/kuile-backup.log 2>&1"

@@ -28,49 +28,30 @@
 set -e   # 任何一步出错就停下，不继续瞎跑
 
 # ---------------------------------------------------------------------------
-# 配置区
+# 环境识别（路径自动定位 + 安全校验）
 # ---------------------------------------------------------------------------
-APP_NAME="kuile-api"
+# 【为什么要抽到 kuile-env.sh】
+#   deploy.sh / backup-db.sh / update.sh 三个脚本都需要知道
+#   「仓库根在哪」「项目目录在哪」「后端在哪」——
+#   三份各写一遍，迟早会写歪。所以统一放到一个公共库里。
+#
+#   公共库还提供两个安全函数：
+#     assert_env              —— 定位失败就退出，绝不猜路径
+#     assert_safe_to_delete  —— 任何删除前的检查
+source "$(cd "$(dirname "$0")" && pwd)/kuile-env.sh"
+assert_env
 
-# 【REPO_DIR】代码仓库的根目录 —— 里面有 .git
-# 【APP_DIR】项目目录（含 02-后端 / 04-部署脚本 这些子目录）
-#
-#   仓库根/                        ← REPO_DIR（有 .git 的那层）
-#   └── 正式上线版/                ← APP_DIR
-#       ├── 02-后端/
-#       ├── 03-小程序前端/
-#       ├── 04-部署脚本/
-#       └── 05-上线执行清单/
-#
-# 【为什么要分两个变量】
-#   git clone 出来的是「整个仓库」，仓库里才有「正式上线版」这一层。
-#   所以「代码放哪」（仓库根）和「后端在哪」（项目目录）是两个不同的位置。
-#
-# 【为什么改成自动探测】
-#   以前这里写死了 REPO_DIR="/var/www/kuile"，但实际部署目录可能是
-#   /var/www/kuile/ 也可能是 /var/www/kuile/kuile/（多套了一层）。
-#   写死的话，换个目录就要回来改这个文件 —— 很容易漏改，导致脚本报错。
-#
-#   现在改成「从脚本自己的位置往回推」：
-#     脚本在 <APP_DIR>/04-部署脚本/deploy.sh
-#     所以 APP_DIR = 脚本目录的上一级，REPO_DIR = APP_DIR 的上一级
-#   这样无论代码放在哪，脚本都能自己找到正确的位置。
-#
-#   —— 这套写法叫「相对定位」，backup-db.sh 用的也是同一招。
-SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-APP_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
-REPO_DIR="$(cd "$APP_DIR/.." && pwd)"
-
-REPO_URL=""            # ← 你的代码仓库地址（GitHub / Gitee / Coding）
-                      #   留空 = 沿用服务器上已有的代码目录（不重新 clone）
-                      #   填上 = 自动 clone 或 pull
-BRANCH="main"          # ← 分支名
-NODE_ENV="production"
+REPO_URL="${REPO_URL:-}"      # ← 你的代码仓库地址（GitHub / Gitee / Coding）
+                              #   留空 = 沿用服务器上已有的代码目录（不重新 clone）
+                              #   填上 = 自动 clone 或 pull
+BRANCH="${BRANCH:-main}"      # ← 分支名
+NODE_ENV="${NODE_ENV:-production}"
 
 echo ""
 echo "════════════════════════════════════════"
 echo "  亏了 · 后端部署"
 echo "════════════════════════════════════════"
+print_env
 echo ""
 
 # ---------------------------------------------------------------------------
@@ -125,13 +106,7 @@ echo "▶ 第 2 步：获取代码"
 
 if [ -z "$REPO_URL" ]; then
   # 没填仓库地址 —— 认为代码已经手动传上来了（3.4 节的拖拽方式）
-  if [ -d "$APP_DIR" ]; then
-    echo "  · 使用已有目录 $APP_DIR"
-  else
-    echo "✗ 请在脚本顶部填写 REPO_URL，或先把代码上传到 $APP_DIR"
-    echo "  （上传方式见《上线执行清单》3.4 上传代码到服务器）"
-    exit 1
-  fi
+  echo "  · 使用已有目录 $APP_DIR"
 else
   if [ -d "$REPO_DIR/.git" ]; then
     echo "  · 更新已有代码…"
@@ -146,16 +121,8 @@ else
   fi
 fi
 
-# 进到项目目录（里面有 02-后端 / 04-部署脚本）
-cd "$APP_DIR"
-if [ ! -d "02-后端" ]; then
-  echo "✗ $APP_DIR 下找不到 02-后端 目录"
-  echo "  当前自动定位到的项目目录：$APP_DIR"
-  echo "  请确认这个脚本是不是放在 <项目目录>/04-部署脚本/ 下面"
-  exit 1
-fi
-
-cd "$APP_DIR/02-后端"
+# 进到后端目录
+cd "$BACKEND_DIR"
 
 # ---------------------------------------------------------------------------
 # 3. 安装依赖
@@ -212,7 +179,6 @@ echo ""
 echo "▶ 第 5 步：初始化数据库"
 node scripts/migrate.js
 echo "  ✓ 数据库结构已就绪"
-
 # ---------------------------------------------------------------------------
 # 6. 启动服务
 # ---------------------------------------------------------------------------
@@ -236,8 +202,8 @@ echo ""
 echo "▶ 第 7 步：配置 Nginx"
 
 if command -v nginx >/dev/null 2>&1; then
-  if [ -f "$APP_DIR/04-部署脚本/nginx-kuile.conf" ]; then
-    cp "$APP_DIR/04-部署脚本/nginx-kuile.conf" /etc/nginx/conf.d/kuile.conf
+  if [ -f "$SCRIPT_DIR/nginx-kuile.conf" ]; then
+    cp "$SCRIPT_DIR/nginx-kuile.conf" /etc/nginx/conf.d/kuile.conf
     echo "  · 已复制 Nginx 配置（记得改里面的域名！）"
     nginx -t
     nginx -s reload
@@ -253,9 +219,9 @@ fi
 echo ""
 echo "▶ 第 8 步：验证"
 sleep 3
-if curl -sf http://127.0.0.1:3000/api/health >/dev/null 2>&1; then
+if curl -m 10 -sf "$HEALTH_URL" >/dev/null 2>&1; then
   echo "  ✓ 健康检查通过"
-  curl -s http://127.0.0.1:3000/api/health
+  curl -s "$HEALTH_URL"
   echo ""
 else
   echo "  ✗ 健康检查失败，看日志：pm2 logs $APP_NAME"
