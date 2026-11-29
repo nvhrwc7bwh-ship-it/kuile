@@ -1,0 +1,70 @@
+<!--
+  亏了 · 正式上线版 · 我的 Flag 菜单
+  ===========================================================================
+  【这个页面回答什么】
+    「我这一局的『更多』里有什么」
+
+  【结构对齐 demo: PAGES.flagMenu】
+    ① 导航栏「我的 Flag」
+    ② 三行列表：
+       · 打卡历史      → /pages/checkinLog
+       · 「立据」凭证  → /pages/credDetail
+       · 分享          → /pages/share
+    ③ 一条说明（规则已锁死）
+
+  【⚠️ 这里没有「取消这个 Flag」】
+    demo 的用户口径（2026-11-24 Part II⑦）：
+    「删除目标详情右上角『・・・』菜单中的『取消 Flag』选项，该选项不再保留。」
+    —— 所以这一页【只保留三项】，没有取消入口。
+    —— 产品里不再有「主动取消」这条路。
+-->
+<view class="page">
+  <view class="status-bar"></view>
+
+  <!-- 导航（demo: navRow('我的 Flag')） -->
+  <view class="navbar">
+    <view class="navbar-back" bindtap="onBack">‹</view>
+    <text class="navbar-title">我的 Flag</text>
+    <view class="navbar-back"></view>
+  </view>
+
+  <view class="pad">
+    <view class="list">
+      <view class="row tap" bindtap="goCheckinLog">
+        <view class="row-icon row-icon-mint">
+          <k-icon name="calendar" color="#0B7C4B" size="32" />
+        </view>
+        <view class="row-main">
+          <text class="row-title">打卡历史</text>
+        </view>
+        <k-icon name="chevR" color="#B3A79A" size="26" />
+      </view>
+
+      <view class="row tap" bindtap="goCredDetail">
+        <view class="row-icon row-icon-mint">
+          <k-icon name="clipboard" color="#0B7C4B" size="32" />
+        </view>
+        <view class="row-main">
+          <text class="row-title">「立据」凭证</text>
+          <text class="row-sub">不可编辑的承诺凭证</text>
+        </view>
+        <k-icon name="chevR" color="#B3A79A" size="26" />
+      </view>
+
+      <view class="row tap" bindtap="goShare">
+        <view class="row-icon row-icon-mint">
+          <k-icon name="upload" color="#0B7C4B" size="32" />
+        </view>
+        <view class="row-main">
+          <text class="row-title">分享</text>
+        </view>
+        <k-icon name="chevR" color="#B3A79A" size="26" />
+      </view>
+    </view>
+
+    <view class="note">
+      <text class="em-b">发起后规则已锁死，不可改目标、不可改规则。</text>
+      24 小时筹备期已过，名单已冻结。
+    </view>
+  </view>
+</view>

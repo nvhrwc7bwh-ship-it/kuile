@@ -1,0 +1,8 @@
+{
+  "navigationBarTitleText": "打卡历史",
+  "navigationStyle": "custom",
+  "enablePullDownRefresh": true,
+  "usingComponents": {
+    "k-icon": "/components/icon/index"
+  }
+}

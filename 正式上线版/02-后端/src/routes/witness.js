@@ -111,7 +111,8 @@ async function buildWitnessGroup(flagId, viewerId) {
 
   /* ---- 打卡照（物证）：待判那一步要看的照片 ---- */
   const checkins = await db.query(
-    `SELECT day_index, weight, photo_url, status, is_makeup, random_word
+    `SELECT day_index, weight, photo_url, status, is_makeup, random_word,
+            ai_verdict, ai_score, ai_reason
        FROM checkin WHERE flag_id = ? ORDER BY day_index ASC`,
     [flagId]
   );
@@ -198,6 +199,10 @@ async function buildWitnessGroup(flagId, viewerId) {
       weight: ck && ck.weight !== null ? Number(ck.weight) : null,
       randomWord: ck ? ck.random_word || '' : '',
       photoUrl: ck ? ck.photo_url || '' : '',
+      /* AI 筛查结果（demo: AI 筛查结果那三条）*/
+      aiVerdict: ck ? ck.ai_verdict || '' : '',
+      aiScore: ck && ck.ai_score !== null ? Number(ck.ai_score) : null,
+      aiReason: ck ? ck.ai_reason || '' : '',
     };
   });
 

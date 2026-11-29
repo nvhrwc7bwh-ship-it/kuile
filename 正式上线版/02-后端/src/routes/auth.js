@@ -124,6 +124,8 @@ router.get('/profile', requireAuth, async (req, res, next) => {
       flagsCreated: u.flags_created,
       interactionCount: stat ? stat.interaction_count : 0,
       witnessRate: stat ? Number(stat.witness_rate) : 1,
+      /* 加入时间（编辑资料页要显示，只读不可改） */
+      joinedAt: u.created_at ? String(u.created_at).slice(0, 10) : '',
     })));
   } catch (e) {
     next(e);

@@ -1,0 +1,218 @@
+<!--
+  亏了 · 正式上线版 · 我的记录
+  ===========================================================================
+  【这个页面回答什么】
+    「我立过哪些 Flag、现在什么状态、还剩多少天」
+
+  【结构对齐 demo: PAGES.myFlags】
+    ① 导航栏 + 「我的 Flag」列表入口（右上角 ≡）
+    ② 「立一个新的 Flag」按钮（已有进行中的 Flag 时降级成禁用态）
+    ③ 进行中 / 已结束 / 其它 三组，每组一叠记录卡
+
+  【⚠️ 关键约束】
+    同一时间只能有一个进行中的 Flag（见需求规格 R1.6）——
+    所以「立一个新的 Flag」这一行在有进行中的局时必须降级，
+    并把原因写清楚（demo 里是那句「取消现在这个，才能开新的」）。
+
+  【数据来源】
+    GET /api/flags/my —— 与「我的」页的「我的记录」是同一份列表，
+    两页共用一份渲染逻辑（demo 的 myRecordList 就是共用的）。
+-->
+<view class="page">
+  <view class="status-bar"></view>
+
+  <!-- ============ 导航栏（demo: navBig('我的记录') + 列表按钮）============ -->
+  <view class="navbar navbar-big">
+    <text class="navbar-brand">我的记录</text>
+    <view class="navbar-action">
+      <view class="nav-btn" bindtap="goFlagMenu">
+        <k-icon name="list" color="#1C1613" size="30" />
+      </view>
+    </view>
+  </view>
+
+  <!-- ============ 空态（一个 Flag 都没有）============ -->
+  <block wx:if="{{!loading && total === 0}}">
+    <view class="pad">
+      <view class="empty-hero">
+        <view class="empty-ico">
+          <k-icon name="target" color="#FFFFFF" size="56" />
+        </view>
+        <text class="empty-t">你还没有立下任何 Flag</text>
+        <text class="empty-s">立一个目标，有人盯着你，才算数。</text>
+        <button class="btn btn-primary btn-block" bindtap="goCreate">立我的第一个 Flag</button>
+      </view>
+    </view>
+
+    <!-- 新用户能做什么（demo 的四行说明） -->
+    <view class="section">
+      <view class="section-head">
+        <text class="section-title">新用户能做什么</text>
+      </view>
+      <view class="list sparse">
+        <view class="row">
+          <view class="row-icon"><k-icon name="checkCircle" color="#FF6B00" size="30" /></view>
+          <view class="row-main">
+            <text class="row-title">第一个 Flag 免费</text>
+            <text class="row-sub">押金 0 元，这一局照常加信用分</text>
+          </view>
+        </view>
+        <view class="row">
+          <view class="row-icon"><k-icon name="users" color="#FF6B00" size="30" /></view>
+          <view class="row-main">
+            <text class="row-title">0 位见证席也能发起</text>
+            <text class="row-sub">强度 T0 独自打卡，先跑通流程</text>
+          </view>
+        </view>
+        <view class="row">
+          <view class="row-icon"><k-icon name="trend" color="#FF6B00" size="30" /></view>
+          <view class="row-main">
+            <text class="row-title">打卡越长，信用分越高</text>
+            <text class="row-sub">每满 7 天 +1 分，决定你以后能押多少</text>
+          </view>
+        </view>
+        <view class="row">
+          <view class="row-icon"><k-icon name="eyeOpen" color="#FF6B00" size="30" /></view>
+          <view class="row-main">
+            <text class="row-title">监督别人，进度可见</text>
+            <text class="row-sub">结局第一时间推给你</text>
+          </view>
+        </view>
+      </view>
+    </view>
+  </block>
+
+  <block wx:else>
+    <!-- ============ 立 Flag 入口 ============
+         已有进行中的 Flag 时降级成提示态（见需求规格 R1.6）。 -->
+    <view class="pad">
+      <button class="btn btn-primary btn-block {{canCreate ? '' : 'btn-disabled'}}"
+              bindtap="goCreate"
+              disabled="{{!canCreate}}">
+        <k-icon name="plus" color="#FFFFFF" size="30" />
+        <text>立一个新的 Flag</text>
+      </button>
+      <text class="field-hint field-hint-block" wx:if="{{!canCreate}}">
+        同一时间只能有<text class="em-b">一个</text>进行中的 Flag —— 取消现在这个，才能开新的。
+      </text>
+    </view>
+
+    <!-- ============ 进行中 ============ -->
+    <view class="section" wx:if="{{active.length > 0}}">
+      <view class="section-head">
+        <text class="section-title">进行中</text>
+        <text class="section-sub">{{active.length}} 个</text>
+      </view>
+      <view class="feed-card" wx:for="{{active}}" wx:key="id"
+            data-id="{{item.id}}" bindtap="goFlag">
+        <view class="feed-head">
+          <view class="feed-head-main">
+            <text class="feed-name">{{item.title}}</text>
+            <text class="feed-meta">{{item.days}} 天 · {{item.tierName}} · {{item.depositText}} · {{item.startText}} 起</text>
+          </view>
+          <text class="tag {{item.tagCls}}">{{item.tagText}}</text>
+        </view>
+
+        <view class="feed-weight">
+          <view class="fw-cur">
+            <text class="fw-v">{{item.curWeight}}</text>
+            <text class="fw-u">kg</text>
+          </view>
+          <view class="fw-side">
+            <text class="fw-l">距目标</text>
+            <text class="fw-d good">{{item.needText}}</text>
+          </view>
+          <view class="fw-prog">
+            <view class="bar mint"><view style="width: {{item.progress}}%"></view></view>
+            <text class="fw-prog-l">{{item.checkedDays}}/{{item.totalDays}} 天 · 剩 {{item.leftDays}} 天</text>
+          </view>
+        </view>
+
+        <view class="feed-foot">
+          <text class="ff-l">{{item.watchText}} · 连续 {{item.streak}} 天</text>
+          <text class="ff-r">去看</text>
+        </view>
+
+        <!-- 取消入口：只有进行中的 Flag 能取消，按钮刻意做得很淡 -->
+        <view class="feed-cancel" wx:if="{{item.canCancel}}" catchtap="noop">
+          <text class="cancel-link" data-id="{{item.id}}" bindtap="doCancel">取消这个 Flag</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- ============ 已结束 ============ -->
+    <view class="section" wx:if="{{done.length > 0}}">
+      <view class="section-head">
+        <text class="section-title">已结束</text>
+        <text class="section-sub">失败记录不可删除</text>
+      </view>
+      <view class="feed-card" wx:for="{{done}}" wx:key="id"
+            data-id="{{item.id}}" bindtap="goFlag">
+        <view class="feed-head">
+          <view class="feed-head-main">
+            <text class="feed-name">{{item.title}}</text>
+            <text class="feed-meta">{{item.days}} 天 · {{item.tierName}} · {{item.depositText}} · {{item.startText}} 起</text>
+          </view>
+          <text class="tag {{item.tagCls}}">{{item.tagText}}</text>
+        </view>
+
+        <view class="feed-weight">
+          <view class="fw-cur">
+            <text class="fw-v">{{item.curWeight}}</text>
+            <text class="fw-u">kg</text>
+          </view>
+          <view class="fw-side">
+            <text class="fw-l">最终体重</text>
+            <text class="fw-d {{item.success ? 'good' : ''}}">{{item.needText}}</text>
+          </view>
+          <view class="fw-prog">
+            <view class="bar"><view style="width: {{item.progress}}%"></view></view>
+            <text class="fw-prog-l">{{item.checkedDays}}/{{item.totalDays}} 天</text>
+          </view>
+        </view>
+
+        <view class="feed-foot">
+          <text class="ff-l">{{item.watchText}} · 连续 {{item.streak}} 天</text>
+          <text class="ff-r">已结束</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- ============ 其它（断卡）============ -->
+    <view class="section" wx:if="{{other.length > 0}}">
+      <view class="section-head">
+        <text class="section-title">其它</text>
+      </view>
+      <view class="feed-card" wx:for="{{other}}" wx:key="id"
+            data-id="{{item.id}}" bindtap="goFlag">
+        <view class="feed-head">
+          <view class="feed-head-main">
+            <text class="feed-name">{{item.title}}</text>
+            <text class="feed-meta">{{item.days}} 天 · {{item.tierName}} · {{item.depositText}}</text>
+          </view>
+          <text class="tag {{item.tagCls}}">{{item.tagText}}</text>
+        </view>
+        <view class="feed-weight">
+          <view class="fw-cur">
+            <text class="fw-v">{{item.curWeight}}</text>
+            <text class="fw-u">kg</text>
+          </view>
+          <view class="fw-side">
+            <text class="fw-l">距目标</text>
+            <text class="fw-d">{{item.needText}}</text>
+          </view>
+          <view class="fw-prog">
+            <view class="bar rose"><view style="width: {{item.progress}}%"></view></view>
+            <text class="fw-prog-l">{{item.checkedDays}}/{{item.totalDays}} 天</text>
+          </view>
+        </view>
+        <view class="feed-foot">
+          <text class="ff-l">{{item.watchText}} · 连续 {{item.streak}} 天</text>
+          <text class="ff-r">断卡 {{item.breaks}} 次</text>
+        </view>
+      </view>
+    </view>
+  </block>
+
+  <view class="loading-text" wx:if="{{loading}}">加载中…</view>
+</view>

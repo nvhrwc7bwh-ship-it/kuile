@@ -97,6 +97,7 @@
 .today-row {
   display: flex;
   gap: 14rpx;
+  padding: 0 32rpx;
 }
 
 .today-row .tr-cell {

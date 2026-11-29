@@ -52,10 +52,17 @@
   line-height: 1.75;
   margin-bottom: 32rpx;
   white-space: pre-wrap;
+  /* 新增这两行 */
+  padding-left: 8rpx;
+  padding-right: 8rpx;
 }
 
-/* 富文本正文 */
-.dlg rich-text {
+/* 富文本正文
+ * ⚠️ 原来写的是 `.dlg rich-text`（标签选择器）——
+ *   小程序【组件】的 wxss 不允许标签选择器，开发者工具会报
+ *   "Some selectors are not allowed in component wxss"。
+ *   改成给 rich-text 挂一个 class，用 class 选择器即可。 */
+.dlg-rich {
   display: block;
   font-size: 27rpx;
   color: #4A423B;

@@ -29,6 +29,31 @@ const H = 'font-size:14.5px;font-weight:680;margin:18px 0 8px';
 const H2 = 'font-size:14.5px;font-weight:680;margin-bottom:8px';
 
 /* ---------------------------------------------------------------------------
+ * 列表 / 表格的内联样式
+ * ---------------------------------------------------------------------------
+ * 【为什么必须写成内联样式，而不是放在组件的 wxss 里】
+ *   text-page 是个【自定义组件】。小程序对组件的 wxss 有硬性限制：
+ *   不允许标签选择器（ol / ul / li / table / th / td）、ID 选择器、属性选择器。
+ *   开发者工具会直接报：
+ *     "Some selectors are not allowed in component wxss,
+ *      including tag name selectors, ID selectors, and attribute selectors."
+ *
+ *   而 rich-text 渲染出来的就是 ol / ul / li 这些原生标签 ——
+ *   想给它们样式，只有【内联 style】这一条路最稳。
+ *
+ * 【为什么这里不写成 class】
+ *   class 选择器在组件里是允许的，但 rich-text 的 nodes 是 HTML 字符串，
+ *   小程序不会保证 class 能穿透到 rich-text 内部节点。
+ *   内联 style 是官方明确支持的，行为可预期。
+ * ------------------------------------------------------------------------- */
+
+/* 有序 / 无序列表的容器：左边留出列表符号的位置 */
+const OL = 'font-size:13.5px;line-height:2.1;color:var(--ink-2);padding-left:24px;margin:0 0 16px';
+const UL = 'font-size:13.5px;line-height:1.95;color:var(--ink-2);padding-left:24px;margin:0 0 16px';
+/* 列表项：项与项之间留点空隙 */
+const LI = 'margin-bottom:6px';
+
+/* ---------------------------------------------------------------------------
  * 一、用户协议
  * ------------------------------------------------------------------------- */
 const AGREEMENT = `
@@ -65,25 +90,25 @@ const PRIVACY = `
  * ------------------------------------------------------------------------- */
 const SAFE_STOP = `
 <div style="${H2}">加入前该问的 8 个问题</div>
-<ol style="font-size:13.5px;line-height:2.1;color:var(--ink-2)">
-  <li>你的目标体重是安全的吗？（不要低于医生给你建议的下限）</li>
-  <li>你会在 30 天内改变用药吗？</li>
-  <li>你能接受每周至少 3 次打卡吗？</li>
-  <li>你知道失败会被永久留痕吗？</li>
-  <li>你能接受体重平台期吗？</li>
-  <li>你会为了打卡而作弊吗？</li>
-  <li>你的押金是能承受的损失吗？</li>
-  <li>你有医生支持吗？</li>
+<ol style="${OL}">
+  <li style="${LI}">你的目标体重是安全的吗？（不要低于医生给你建议的下限）</li>
+  <li style="${LI}">你会在 30 天内改变用药吗？</li>
+  <li style="${LI}">你能接受每周至少 3 次打卡吗？</li>
+  <li style="${LI}">你知道失败会被永久留痕吗？</li>
+  <li style="${LI}">你能接受体重平台期吗？</li>
+  <li style="${LI}">你会为了打卡而作弊吗？</li>
+  <li style="${LI}">你的押金是能承受的损失吗？</li>
+  <li style="${LI}">你有医生支持吗？</li>
 </ol>
 <div style="${H}">禁止行为（抓到即除名 + 留痕 + 扣信用分）</div>
-<ul style="font-size:13.5px;line-height:1.95;color:var(--ink-2)">
-  <li>• 暴食后称重 / 为操控体重而灌水</li>
-  <li>• 催吐（自诱导呕吐）</li>
-  <li>• 过度脱水</li>
-  <li>• 对秤读数做手脚（换秤、垫脚、遮挡数字）</li>
-  <li>• 修图伪造物证</li>
-  <li>• 期间进行减重手术 / 使用减重药物</li>
-  <li>• 找他人代称</li>
+<ul style="${UL}">
+  <li style="${LI}">• 暴食后称重 / 为操控体重而灌水</li>
+  <li style="${LI}">• 催吐（自诱导呕吐）</li>
+  <li style="${LI}">• 过度脱水</li>
+  <li style="${LI}">• 对秤读数做手脚（换秤、垫脚、遮挡数字）</li>
+  <li style="${LI}">• 修图伪造物证</li>
+  <li style="${LI}">• 期间进行减重手术 / 使用减重药物</li>
+  <li style="${LI}">• 找他人代称</li>
 </ul>
 `;
 

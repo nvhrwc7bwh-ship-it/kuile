@@ -1,0 +1,101 @@
+<!--
+  亏了 · 正式上线版 · 见证席候选池
+  ===========================================================================
+  【这个页面回答什么】
+    「我要找见证席，从这些人里挑」
+
+  【结构对齐 demo: PAGES.witnessPool】
+    ① 「推荐给你」标题 + 当前排序维度的说明
+    ② 排序分段控件（关联度 / 信用分 / 成立率）
+    ③ 候选人列表：
+       点头像或名字 → 进他的用户主页
+       「邀请」按钮 → 邀请他当这一局的见证席
+
+  【⚠️ 排序控件是【可点的】，不是文字】
+    demo 的用户口径（2026-11-22）：
+    「按关联度 · 信用分 · 成立率排序，点击以后，能对候选人进行排序，
+    之前只是文字，点不了。」
+    —— 所以这里用 <k-seg>（原生分段控件），切一下就重新按那个维度排。
+
+  【⚠️ 点头像 / 名字进的是【用户主页】，不是半屏详情】
+    demo 的用户口径（2026-11-24 Part 三①）：
+    「点击用户头像或名字，进入该用户主页。」
+    —— 用户主页上有完整的长期档案（信用等级 / 见证情况 / Ta 的 Flag），
+       挑人是件大事，值得跳一个完整的页面去看。
+-->
+<view class="page">
+  <view class="status-bar"></view>
+
+  <!-- 导航（demo: navRow('见证席候选池', ?按钮)） -->
+  <view class="navbar">
+    <view class="navbar-back" bindtap="onBack">‹</view>
+    <text class="navbar-title">见证席候选池</text>
+    <view class="navbar-action">
+      <view class="nav-btn" bindtap="showRule">
+        <text class="nav-btn-q">?</text>
+      </view>
+    </view>
+  </view>
+
+  <view class="section">
+    <view class="section-head">
+      <text class="section-title">推荐给你</text>
+      <text class="section-sub">{{sortDesc}}</text>
+    </view>
+
+    <!-- 排序分段控件 -->
+    <view class="pad">
+      <k-seg items="{{sorts}}" value="{{sort}}" bind:change="onSortChange" />
+    </view>
+
+    <view class="list" wx:if="{{list.length > 0}}">
+      <view class="row" wx:for="{{list}}" wx:key="userId">
+        <!-- 头像 → 用户主页 -->
+        <view class="row-ava tap" bindtap="goProfile" data-id="{{item.userId}}">
+          <image class="pool-ava" src="{{item.avatar}}" mode="aspectFill" wx:if="{{item.avatar}}"></image>
+          <view class="avatar avatar-sm" wx:else>{{item.initial}}</view>
+        </view>
+
+        <!-- 名字 + 信用信息 → 用户主页 -->
+        <view class="row-main tap" bindtap="goProfile" data-id="{{item.userId}}">
+          <text class="row-title">{{item.name}}</text>
+          <text class="row-sub">信用 {{item.creditScore}} · 成立率 {{item.rate}}% · 见证 {{item.witnessDone}} 次</text>
+          <view class="pool-rel">
+            <text class="tag {{item.relationCls}}" wx:if="{{item.relationText}}">{{item.relationText}}</text>
+            <text class="pool-rel-none" wx:else>无共同关系</text>
+          </view>
+        </view>
+
+        <!-- 邀请 -->
+        <button class="btn ghost btn-sm" wx:if="{{item.invited}}" disabled>已邀请</button>
+        <button class="btn ghost btn-sm" wx:else
+                bindtap="invite" data-id="{{item.userId}}">邀请</button>
+      </view>
+    </view>
+
+    <!-- 空态 -->
+    <view class="card empty-record" wx:else>
+      <view class="empty-ico">
+        <k-icon name="users" color="#FFFFFF" size="48" />
+      </view>
+      <text class="empty-t">候选池还是空的</text>
+      <text class="empty-s">再攒点互动，或者换个排序维度看看</text>
+    </view>
+  </view>
+
+  <view class="loading-text" wx:if="{{loading}}">加载中…</view>
+
+  <!-- 规则说明半屏 -->
+  <view class="mask" wx:if="{{showRule}}" bindtap="closeRule">
+    <view class="sheet" catchtap="noop">
+      <view class="sheet-handle"></view>
+      <text class="sheet-title">见证席候选池</text>
+      <text class="sheet-sub">可以挑来当见证席的人</text>
+      <view class="sheet-body">
+        <text class="sheet-p">候选池里的人，累计互动满 10 次就可以进池。</text>
+        <text class="sheet-p">排序可以按「关联度 / 信用分 / 成立率」切换 —— 点一下分段控件就能换。</text>
+        <text class="sheet-p">邀请之后对方会收到通知，接受后他就是这一局的见证席。</text>
+      </view>
+    </view>
+  </view>
+</view>

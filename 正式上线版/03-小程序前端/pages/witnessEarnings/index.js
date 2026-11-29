@@ -1,0 +1,112 @@
+/**
+ * 亏了 · 正式上线版 · 见证席收益
+ * ---------------------------------------------------------------------------
+ * 【这个页面回答什么】
+ *   「我当见证席赚到了什么」
+ *
+ * 【结构对齐 demo: PAGES.witnessEarnings】
+ *   ① 顶部三格（已见证 / 成立率 / 误报扣分）
+ *   ② 三项收益（B1 信用分 / B2 特权 / B3 荣誉）
+ *   ③ 判定记录
+ *   ④ 见证席资格
+ *
+ * 【⚠️ demo 的顶格数字是写死的】
+ *   demo 里「96%」「12 个」是假数据。
+ *   —— 这里全部从后端 GET /api/me/witness-earnings 读真实值。
+ */
+const api = require('../../utils/api');
+
+Page({
+  data: {
+    loading: true,
+    summary: null,
+    records: [],
+    creditTotal: 0,
+    creditText: '—',
+    honorCount: 0,
+  },
+
+  onLoad() {
+    this.load();
+  },
+
+  load() {
+    const that = this;
+    api.get('/api/me/witness-earnings').then(function (res) {
+      if (!res || res.code !== 0) {
+        that.setData({ loading: false });
+        return;
+      }
+      const d = res.data || {};
+      const summary = d.summary || {};
+      const records = (d.records || []).map(function (r) {
+        return {
+          id: r.id,
+          flagTitle: r.flagTitle || 'Flag',
+          node: r.node || '',
+          decisionText: r.decision === 'pass' ? '通过' : '不通过',
+          decidedText: formatTime(r.decidedAt),
+          deltaText: (r.delta > 0 ? '+' : '') + (r.delta || 0),
+          deltaCls: r.delta > 0 ? 'brand' : 'muted',
+        };
+      });
+
+      /* 信用分：demo 的 B1 是「本周 +24」 */
+      const credits = d.credits || [];
+      const total = credits.reduce(function (s, c) { return s + (c.delta || 0); }, 0);
+      const week = credits.filter(function (c) {
+        return isThisWeek(c.createdAt);
+      }).reduce(function (s, c) { return s + (c.delta || 0); }, 0);
+
+      that.setData({
+        loading: false,
+        summary: summary,
+        records: records,
+        creditTotal: total > 0 ? '+' + total : (total || 0),
+        creditText: week > 0 ? '+' + week : '0',
+        honorCount: records.filter(function (r) { return r.delta > 0; }).length,
+      });
+    }).catch(function () {
+      that.setData({ loading: false });
+    });
+  },
+
+  goWitness() {
+    wx.switchTab({
+      url: '/pages/witnessPanel/witnessPanel',
+      fail: function () {
+        wx.navigateTo({ url: '/pages/witnessPool/witnessPool' });
+      },
+    });
+  },
+
+  onBack() {
+    wx.navigateBack();
+  },
+});
+
+/* ---------------------------------------------------------------------------
+ * 小工具
+ * ------------------------------------------------------------------------- */
+
+/** 时间 → 'YYYY-MM-DD HH:mm' */
+function formatTime(t) {
+  if (!t) return '';
+  const d = new Date(String(t).replace(/-/g, '/').replace('T', ' ').replace(/\..*$/, ''));
+  if (isNaN(d.getTime())) return String(t);
+  const p = function (n) { return (n < 10 ? '0' : '') + n; };
+  return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) +
+    ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+}
+
+/** 是不是本周（周一为一周之始） */
+function isThisWeek(t) {
+  if (!t) return false;
+  const d = new Date(String(t).replace(/-/g, '/').replace('T', ' ').replace(/\..*$/, ''));
+  if (isNaN(d.getTime())) return false;
+  const now = new Date();
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const wd = (start.getDay() + 6) % 7;
+  start.setDate(start.getDate() - wd);
+  return d.getTime() >= start.getTime();
+}

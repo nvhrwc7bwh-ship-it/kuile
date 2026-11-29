@@ -22,36 +22,12 @@
   color: #4A423B;
 }
 
-/* 正文里的表格 —— rich-text 的 table 没有默认间距，补一点 */
-.text-page-body table {
-  width: 100%;
-  margin: 20rpx 0;
-  border-collapse: collapse;
-  font-size: 25rpx;
-}
-
-.text-page-body th,
-.text-page-body td {
-  padding: 14rpx 12rpx;
-  border: 2rpx solid #F0E8E0;
-  text-align: left;
-}
-
-.text-page-body th {
-  background: #F5F1ED;
-  font-weight: 650;
-  color: #1C1613;
-}
-
-.text-page-body ul,
-.text-page-body ol {
-  padding-left: 36rpx;
-  margin: 0 0 20rpx;
-}
-
-.text-page-body li {
-  margin-bottom: 10rpx;
-}
+/* 正文的行内样式（ol / ul / li 的缩进和间距）
+ * ⚠️ 为什么写在 data/texts.js 的 HTML 里，而不是这里？
+ *   小程序【组件】的 wxss 不允许用标签选择器（ul / ol / li / table）——
+ *   开发者工具会直接报 "Some selectors are not allowed in component wxss"。
+ *   而且 rich-text 渲染的是富文本节点，只有【内联样式】最稳。
+ *   所以列表的缩进/行距写进 texts.js 的 style 属性里。 */
 
 /* 提示底色块（对应 demo 的 .note / .good / .danger / .warn） */
 .text-page-body .note,

@@ -66,11 +66,25 @@ router.post('/flags/:id/watch', requireAuth, async (req, res, next) => {
       'SELECT id FROM supervise WHERE flag_id = ? AND user_id = ?',
       [flagId, req.userId]
     );
-    if (existing) {
+
+    /* ⚠️ off 参数：明确要求「取消」时不要切换
+     * —— 「我监督的局」列表页的「取消监督」按钮走的就是这条路。
+     *    没有这个参数时它是「切换」语义（广场的眼睛图标、详情页的眼睛图标）。
+     * —— 判断用 === true / === 'true'，因为 JSON 里 false 和 0 都可能是「不传」。 */
+    const wantOff = req.body && (req.body.off === true || req.body.off === 'true');
+
+    if (existing && wantOff) {
+      /* 明确要求取消 */
+      await db.execute('DELETE FROM supervise WHERE id = ?', [existing.id]);
+      await db.execute('UPDATE flag SET watch_count = GREATEST(0, watch_count - 1) WHERE id = ?', [flagId]);
+      res.json(ok({ watching: false }, '已取消围观'));
+    } else if (existing) {
+      /* 切换语义：已经监督着 → 取消 */
       await db.execute('DELETE FROM supervise WHERE id = ?', [existing.id]);
       await db.execute('UPDATE flag SET watch_count = GREATEST(0, watch_count - 1) WHERE id = ?', [flagId]);
       res.json(ok({ watching: false }, '已取消围观'));
     } else {
+      /* 切换语义：还没监督 → 加上 */
       await db.execute(
         'INSERT INTO supervise (id, flag_id, user_id) VALUES (?, ?, ?)',
         [newId('sup'), flagId, req.userId]
@@ -284,6 +298,60 @@ router.get('/objections', requireAuth, async (req, res, next) => {
         createdAt: o.created_at,
       })),
     }));
+  } catch (e) {
+    next(e);
+  }
+});
+
+/* ---------------------------------------------------------------------------
+ * 我监督的局（demo: PAGES.subs）
+ * ---------------------------------------------------------------------------
+ * ⚠️ 为什么放在 social.js 而不是 flags.js
+ *   「监督」这个动作本身在 social.js（POST /flags/:id/watch），
+ *   「我监督了哪些局」是它的读侧 —— 放一起改一处两边都对。
+ *
+ *   返回的字段跟 demo 的 STATE.subscribed 完全对齐：
+ *     id / 发起人 / 标题 / 进度 / 剩余天数 / 状态
+ * ------------------------------------------------------------------------ */
+router.get('/subscribed', requireAuth, async (req, res, next) => {
+  try {
+    const rows = await db.query(
+      `SELECT f.id, f.title, f.status, f.period_days, f.checked_days,
+              f.start_date, f.end_date, f.result,
+              u.nickname, u.avatar_url
+         FROM supervise s
+         JOIN flag f ON f.id = s.flag_id
+         JOIN user u ON u.id = f.user_id
+        WHERE s.user_id = ?
+        ORDER BY s.created_at DESC`,
+      [req.userId]
+    );
+
+    const today = new Date();
+    const list = rows.map(function (f) {
+      const total = f.period_days || 0;
+      const checked = f.checked_days || 0;
+      const done = f.status === 'success' || f.status === 'failed';
+      /* 还剩几天 —— 结束日当天算 1 天 */
+      const end = f.end_date ? new Date(String(f.end_date).slice(0, 10) + 'T00:00:00') : null;
+      const left = end
+        ? Math.max(0, Math.floor((end - today) / 86400000) + 1)
+        : 0;
+      return {
+        id: f.id,
+        title: f.title,
+        status: f.status,
+        name: f.nickname,
+        avatar: f.avatar_url,
+        totalDays: total,
+        checkedDays: checked,
+        progress: total ? Math.round((checked / total) * 100) : 0,
+        leftDays: done ? 0 : left,
+        settled: done,
+      };
+    });
+
+    res.json(ok({ list: list }));
   } catch (e) {
     next(e);
   }

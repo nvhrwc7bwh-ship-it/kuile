@@ -4,7 +4,7 @@
     <text class="dlg-title" wx:if="{{title}}">{{title}}</text>
 
     <!-- 富文本正文 -->
-    <rich-text nodes="{{richContent}}" wx:if="{{richContent}}"></rich-text>
+    <rich-text class="dlg-rich" nodes="{{richContent}}" wx:if="{{richContent}}"></rich-text>
 
     <!-- 纯文本正文 -->
     <text class="dlg-body" wx:elif="{{content}}">{{content}}</text>

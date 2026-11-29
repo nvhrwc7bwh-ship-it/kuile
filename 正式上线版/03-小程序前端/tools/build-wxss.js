@@ -330,6 +330,51 @@ const FAMILIES = [
    *    但它一直是【独立定义】的规则，不属于任何家族 ——
    *    白名单不列出来就整组丢失，那些文字就没有虚线下划线了。 */
   'tap-val',
+
+  /* ==================================================================
+   * 第四阶段新增（Phase 4）—— Flag 生命周期 / 详情 / 治理三类页面
+   * ==================================================================
+   * 【原则】
+   *   仍然是「demo CSS 是唯一真相来源」——
+   *   这里列出来的每一个类名，都能在 demo/css/app.css 里找到对应规则。
+   *   如果这里出现了一个 demo 里没有的类名，check-styles.js 会报出来。
+   * ================================================================== */
+
+  /* ---- 记录卡（feed-weight / fw 系列）----
+   * demo 的 .feed-weight 里那三个格子：
+   *   .fw-cur / .fw-v / .fw-u  当前体重
+   *   .fw-side / .fw-l / .fw-d  距目标
+   *   .fw-prog / .fw-prog-l    进度条 + 天数
+   * 这组在 demo 里是独立定义的，必须单列。 */
+  'fw-cur', 'fw-v', 'fw-u', 'fw-side', 'fw-l', 'fw-d', 'fw-prog', 'fw-prog-l',
+  'ff-l', 'ff-r', 'feed-cancel',
+
+  /* ---- 打卡详情（chk / ev / wa-req 系列）----
+   * .chk      打卡详情页的「物证齐全」清单行
+   * .ev-*    打卡物证区（照片 / 体重读数 / 判定标记）
+   * .wa-req-* 体重秤要求的清单（demo 的「体重秤」那块） */
+  'chk',
+  'ev-badge', 'ev-miss', 'ev-photo', 'ev-verdict-ico', 'ev-wm',
+  'wa-req', 'wa-req-bar', 'wa-req-count', 'wa-req-foot', 'wa-req-no',
+  'wa-req-sub', 'wa-req-tag', 'wa-req-title', 'wa-req-top', 'wa-req-yes',
+
+  /* ---- 申诉进度（ap-step 系列）----
+   * demo 的申诉审核进度条：.ap-steps / .ap-step
+   * ⚠️ 注意：demo 里 .ap-* 只有 steps/step 这一族是真的，
+   *    「客服 / 申诉」页本身用的是别的一套类名。 */
+  'ap-steps', 'ap-step',
+
+  /* ---- 立据凭证（voucher）----
+   * ⚠️ voucher 这一族在 demo 里是【嵌套写法】：
+   *     .voucher .v-no{...}   ← 父选择器带后代
+   *     .voucher .v-kv{...}
+   *   demo 里子规则写成了后代选择器，所以「靠家族带出后代类名」这条路走不通，
+   *   必须把 v-no / v-line / v-kv / v-k / v-v / v-invite / v-qr / v-foot
+   *   全部单独列出来。 */
+  'voucher', 'v-no', 'v-line', 'v-kv', 'v-k', 'v-v',
+  'v-invite', 'v-invite-t', 'v-invite-d',
+  'v-qr', 'v-qr-img', 'v-qr-cap', 'v-foot',
+  'created-hero', 'created-hero-t', 'created-hero-s',
 ];
 
 /* 小程序 WXML 里直接用的 <view> 类名，demo 没有 → 由 adapter.wxss 手写 */

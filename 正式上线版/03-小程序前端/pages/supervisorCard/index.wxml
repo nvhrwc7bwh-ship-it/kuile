@@ -1,0 +1,107 @@
+<!--
+  亏了 · 正式上线版 · 监督席记录卡
+  ===========================================================================
+  【这个页面回答什么】
+    「我围观过的那些局，能拿出来说成什么」
+
+  【结构对齐 demo: PAGES.supervisorCard】
+    ① 一张橙色卡（.receipt）
+       · 监督席记录卡 / 我围观了一个 N 天的 Flag / 副标题
+       · 三格：围观天数 / 互动次数 / 留言数
+    ② 「这张卡的特点」三行说明
+    ③ 底部「分享出去」
+
+  【⚠️ 为什么不单独做一个海报组件】
+    demo 的这一页是「记录卡页」，但用户口径后来改成：
+    「用户点击『分享这张记录卡』，直接这个这卡片……
+     现在是点击以后，进入一个专门的页面，那个效果不好。」
+    —— 所以监督席卡也一样：分享时直接分享这一屏。
+-->
+<view class="page">
+  <view class="status-bar"></view>
+
+  <!-- 导航（demo: navRow('我的记录卡', ?按钮)） -->
+  <view class="navbar">
+    <view class="navbar-back" bindtap="onBack">‹</view>
+    <text class="navbar-title">我的记录卡</text>
+    <view class="navbar-action">
+      <view class="nav-btn" bindtap="showRule">
+        <text class="nav-btn-q">?</text>
+      </view>
+    </view>
+  </view>
+
+  <block wx:if="{{card}}">
+    <!-- ============ ① 监督席卡 ============ -->
+    <view class="pad">
+      <view class="receipt rc-sup-card">
+        <view class="receipt-head rc-sup-head">
+          <text class="rc-kicker">监督席记录卡</text>
+          <text class="rc-title">{{card.title}}</text>
+          <text class="rc-sub">{{card.sub}}</text>
+        </view>
+        <view class="receipt-body">
+          <view class="receipt-stats">
+            <view class="receipt-stat rc-sup-stat" wx:for="{{card.stats}}" wx:key="l">
+              <text class="rs-v">{{item.v}}</text>
+              <text class="rs-l">{{item.l}}</text>
+            </view>
+          </view>
+        </view>
+        <view class="receipt-quote rc-sup-quote">
+          <text>「我看着呢」</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- ============ ② 这张卡的特点 ============ -->
+    <view class="section">
+      <view class="section-head">
+        <text class="section-title">这张卡的特点</text>
+      </view>
+      <view class="list">
+        <view class="row">
+          <view class="row-main">
+            <text class="row-title">叙事</text>
+          </view>
+          <text class="row-val brand">「我参与了别人的故事」</text>
+        </view>
+        <view class="row">
+          <view class="row-main">
+            <text class="row-title">可复制性</text>
+          </view>
+          <text class="row-val brand">高 · 多人可发同一张</text>
+        </view>
+        <view class="row">
+          <view class="row-main">
+            <text class="row-title">接力性</text>
+          </view>
+          <text class="row-val brand">高</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- ============ ③ 分享 ============ -->
+    <view class="sticky-cta">
+      <button class="btn block" open-type="share" hover-class="btn-hover">
+        <k-icon name="upload" color="#FFFFFF" size="30" />
+        <text>分享出去</text>
+      </button>
+    </view>
+  </block>
+
+  <view class="loading-text" wx:if="{{loading}}">加载中…</view>
+
+  <!-- 规则说明半屏 -->
+  <view class="mask" wx:if="{{showRule}}" bindtap="closeRule">
+    <view class="sheet" catchtap="noop">
+      <view class="sheet-handle"></view>
+      <text class="sheet-title">监督席记录卡是什么</text>
+      <text class="sheet-sub">你围观过的那些局，留下的痕迹</text>
+      <view class="sheet-body">
+        <text class="sheet-p">监督席记录卡记录的是【你围观的那些 Flag】—— 围观天数、互动次数、留言数。</text>
+        <text class="sheet-p">它不承诺效果，也不需要你为别人的结局负责。</text>
+      </view>
+    </view>
+  </view>
+</view>

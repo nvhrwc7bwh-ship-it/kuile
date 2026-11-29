@@ -1,0 +1,8 @@
+{
+  "navigationBarTitleText": "编辑资料",
+  "navigationStyle": "custom",
+  "usingComponents": {
+    "k-icon": "/components/icon/index",
+    "k-picker": "/components/picker/index"
+  }
+}

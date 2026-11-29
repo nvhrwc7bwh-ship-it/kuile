@@ -1,0 +1,62 @@
+<!--
+  亏了 · 正式上线版 · 我关注的人
+  ===========================================================================
+  【这个页面回答什么】
+    「我盯着哪些人」
+
+  【结构对齐 demo: PAGES.following】
+    ① 列表：头像 / 名字 / 信用分 · 档位 · 进行中局数 / 「已关注」按钮
+    ② 一行说明（关注 ≠ 监督）
+    ③ 空态 → 「去广场看看别人的 Flag」
+
+  【⚠️ 「已关注」按钮是真能取消的】
+    demo 的按钮写死 data-act="doFollow"，
+    在 demo 里点了是取消关注。
+    —— 正式版调 DELETE /api/social/follow，点了真的会取消。
+-->
+<view class="page">
+  <view class="status-bar"></view>
+
+  <!-- 导航（demo: navRow('我关注的人')） -->
+  <view class="navbar">
+    <view class="navbar-back" bindtap="onBack">‹</view>
+    <text class="navbar-title">我关注的人</text>
+    <view class="navbar-back"></view>
+  </view>
+
+  <block wx:if="{{list.length > 0}}">
+    <view class="pad">
+      <view class="list">
+        <view class="row tap" wx:for="{{list}}" wx:key="id"
+              data-id="{{item.id}}" bindtap="goProfile">
+          <view class="row-ava">
+            <image class="sub-ava" src="{{item.avatar}}" mode="aspectFill" wx:if="{{item.avatar}}"></image>
+            <view class="avatar avatar-sm" wx:else>{{item.initial}}</view>
+          </view>
+          <view class="row-main">
+            <text class="row-title">{{item.name}}</text>
+            <text class="row-sub">{{item.subText}}</text>
+          </view>
+          <button class="btn btn-xs ghost" catchtap="doUnfollow"
+                  data-id="{{item.id}}" data-name="{{item.name}}">已关注</button>
+        </view>
+      </view>
+
+      <view class="field-hint">关注后，他新开的 Flag 会出现在广场里 —— 你能看到，不算监督。</view>
+    </view>
+  </block>
+
+  <!-- 空态 -->
+  <view class="pad" wx:else>
+    <view class="empty-hero">
+      <view class="empty-ico">
+        <k-icon name="users" color="#FFFFFF" size="48" />
+      </view>
+      <text class="empty-t">还没关注任何人</text>
+      <text class="empty-s">在某个人的主页点「关注」，他新开的局你会第一时间看到</text>
+      <button class="btn btn-primary block empty-cta" bindtap="goSquare">去广场看看别人的 Flag</button>
+    </view>
+  </view>
+
+  <view class="loading-text" wx:if="{{loading}}">加载中…</view>
+</view>

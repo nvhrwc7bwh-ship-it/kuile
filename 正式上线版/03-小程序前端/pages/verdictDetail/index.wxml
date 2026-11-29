@@ -1,0 +1,166 @@
+<!--
+  亏了 · 正式上线版 · 判定详情
+  ===========================================================================
+  【这个页面回答什么】
+    「这一步到底要判什么 —— 物证、体重、AI 筛查结果」
+
+  【结构对齐 demo: PAGES.verdictDetail】
+    ① 局的信息卡（谁的局 + 第几天 + 节点名 + 截止时间 + 目标）
+    ② 物证原图
+    ③ 两格（起始 kg / 本次 kg）
+    ④ AI 筛查结果（三条）
+    ⑤ 底部固定「去判定」
+
+  【⚠️ 关键口径（2026-11-23 用户口径）】
+    判定详情页必须跟着【当前待判节点】走 ——
+    物证、体重、随机词都要对应「我正要判的那一步」，不能是写死的一套数。
+    —— 这里所有数字都从后端 GET /api/witness/panel/:flagId 的 nodes 里取。
+-->
+<view class="page">
+  <view class="status-bar"></view>
+
+  <!-- 导航（demo: navRow('判定详情')） -->
+  <view class="navbar">
+    <view class="navbar-back" bindtap="onBack">‹</view>
+    <text class="navbar-title">判定详情</text>
+    <view class="navbar-back"></view>
+  </view>
+
+  <block wx:if="{{node}}">
+    <!-- ① 局的信息卡 -->
+    <view class="wf-head vd-head">
+      <view class="vd-head-row">
+        <view class="avatar avatar-sm">{{ownerName[0]}}</view>
+        <view class="vd-head-main">
+          <text class="vd-head-name">{{ownerName}}</text>
+          <text class="vd-head-sub">第 {{node.day}} 天 · {{node.name}} · {{node.deadlineText}}</text>
+        </view>
+      </view>
+      <text class="wf-goal">{{title}}</text>
+    </view>
+
+    <!-- ② 物证原图 -->
+    <view class="vd-photo" bindtap="previewPhoto">
+      <image wx:if="{{node.photoUrl}}" class="vd-photo-img" src="{{node.photoUrl}}" mode="aspectFill"></image>
+      <view wx:else class="vd-photo-ph">
+        <view class="vd-photo-ico">
+          <k-icon name="image" color="#FFFFFF" size="56" />
+        </view>
+        <text class="vd-photo-t">物证原图</text>
+        <text class="vd-photo-s">含水印 · 服务器时间 + 编号</text>
+      </view>
+      <view wx:if="{{node.photoUrl}}" class="vd-photo-cap">
+        <text class="vd-photo-t">物证原图</text>
+        <text class="vd-photo-s">含水印 · 服务器时间 + 编号</text>
+      </view>
+    </view>
+
+    <!-- ③ 两格 -->
+    <view class="tiles c2 mt">
+      <view class="tile">
+        <text class="t-v">{{startWeightText}}</text>
+        <text class="t-l">起始 kg</text>
+      </view>
+      <view class="tile">
+        <text class="t-v brand">{{nodeWeightText}}</text>
+        <text class="t-l">本次 kg</text>
+      </view>
+    </view>
+
+    <!-- ④ AI 筛查结果 -->
+    <view class="card mt">
+      <text class="vd-sec-t">AI 筛查结果</text>
+      <view class="vd-ai">
+        <view class="chk">
+          <k-icon name="checkCircle" color="#0B7C4B" size="28" />
+          <text>秤读数 OCR 置信度 {{ocrText}}</text>
+        </view>
+        <view class="chk">
+          <k-icon name="checkCircle" color="#0B7C4B" size="28" />
+          <text>体重变化速率正常</text>
+        </view>
+        <view class="chk">
+          <k-icon name="checkCircle" color="#0B7C4B" size="28" />
+          <text>手写随机词匹配「{{wordText}}」</text>
+        </view>
+      </view>
+      <view class="field-hint vd-hint">
+        低置信度才会转人工。当前置信度高，但<b>最终判定权在你</b> —— AI 只查物证真假，不判“进度是否真实”。
+      </view>
+      <view class="field-hint vd-hint" wx:if="{{node.aiReason}}">
+        AI 依据：{{node.aiReason}}
+      </view>
+    </view>
+
+    <!-- ⑤ 底部固定 CTA -->
+    <view class="sticky-cta">
+      <button class="btn btn-primary block"
+              disabled="{{node.mine || !canJudge}}"
+              bindtap="openPick">{{node.mine ? '这一步我已判过' : '去判定'}}</button>
+      <view class="vd-note" wx:if="{{node.mine}}">
+        你在这一步的判定：{{mineText}} · 判定不可反悔
+      </view>
+      <view class="vd-note" wx:elif="{{!canJudge}}">
+        这一步还没到判定窗口，或你不在这一局的见证席名单里
+      </view>
+    </view>
+  </block>
+
+  <!-- 空态 -->
+  <view class="pad" wx:if="{{!node && !loading}}">
+    <view class="empty-hero">
+      <view class="empty-ico">
+        <k-icon name="gavel" color="#FF6B00" size="56" />
+      </view>
+      <text class="empty-t">这一步已经判过了</text>
+      <text class="empty-s">判定不可反悔。\n下一个节点到了会推给你</text>
+      <button class="btn btn-primary block" bindtap="goPanel">回到见证席面板</button>
+    </view>
+  </view>
+
+  <view class="loading-text" wx:if="{{loading}}">加载中…</view>
+
+  <!-- 判定三选一（demo: openVerdictPicker 弹层） -->
+  <view class="mask" wx:if="{{showPick}}" bindtap="closePick">
+    <view class="sheet" catchtap="noop">
+      <text class="sheet-title">你的判定</text>
+      <text class="sheet-sub">判定不可反悔，会公开并影响信用分</text>
+
+      <view class="verdict-list">
+        <view class="verdict-opt pass {{decision === 'pass' ? 'on' : ''}}" bindtap="selectDecision" data-key="pass">
+          <view class="verdict-ico">
+            <k-icon name="checkCircle" color="#3F7A58" size="30" />
+          </view>
+          <view class="verdict-main">
+            <text class="verdict-t">通过</text>
+            <text class="verdict-d">打卡照和体重读数看着没问题</text>
+          </view>
+        </view>
+        <view class="verdict-opt doubt {{decision === 'doubt' ? 'on' : ''}}" bindtap="selectDecision" data-key="doubt">
+          <view class="verdict-ico">
+            <k-icon name="alert" color="#A97108" size="30" />
+          </view>
+          <view class="verdict-main">
+            <text class="verdict-t">存疑</text>
+            <text class="verdict-d">看不清、拿不准</text>
+          </view>
+        </view>
+        <view class="verdict-opt cheat {{decision === 'cheat' ? 'on' : ''}}" bindtap="selectDecision" data-key="cheat">
+          <view class="verdict-ico">
+            <k-icon name="alert" color="#B03B40" size="30" />
+          </view>
+          <view class="verdict-main">
+            <text class="verdict-t">判作弊</text>
+            <text class="verdict-d">明显造假</text>
+          </view>
+        </view>
+      </view>
+
+      <textarea class="textarea" placeholder="补充说明（可选）"
+                value="{{reason}}" bindinput="onReasonInput" maxlength="300"></textarea>
+
+      <button class="btn btn-primary block" bindtap="submit"
+              loading="{{submitting}}" disabled="{{submitting || !decision}}">提交判定</button>
+    </view>
+  </view>
+</view>

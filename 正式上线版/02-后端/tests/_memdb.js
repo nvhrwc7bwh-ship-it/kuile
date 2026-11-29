@@ -41,6 +41,38 @@ function makeMemDb() {
     const s = sql.replace(/\s+/g, ' ').trim();
     let m;
 
+    /* ---- SHOW TABLES ---- */
+    /* 列出所有表 —— 用来测「自动适配表名」的探测逻辑 */
+    if (/^SHOW\s+TABLES/i.test(s)) {
+      return Object.keys(tables).map(function (t) {
+        /* MySQL 的列名是 Tables_in_<库名>，这里给一个通用名字 */
+        const o = {};
+        o['Tables_in_db'] = t;
+        return o;
+      });
+    }
+
+    /* ---- SHOW COLUMNS FROM `x` ---- */
+    /* 列出某张表的列 —— 同上 */
+    if (/^SHOW\s+COLUMNS\s+FROM/i.test(s)) {
+      const cm = s.match(/^SHOW\s+COLUMNS\s+FROM\s+`?(\w+)`?/i);
+      if (!cm) return [];
+      const rows = rowsOf(cm[1]);
+      /* 列名从第一行的键里推断；空表就返回空 */
+      if (!rows.length) return [];
+      const cols = Object.keys(rows[0]);
+      return cols.map(function (c) {
+        const o = {};
+        o.Field = c;
+        o.Type = 'varchar(255)';
+        o.Null = 'YES';
+        o.Key = '';
+        o.Default = null;
+        o.Extra = '';
+        return o;
+      });
+    }
+
     /* ---- INSERT ---- */
     if ((m = s.match(/^INSERT INTO `?(\w+)`?\s*\(/i))) {
       const table = m[1];
@@ -146,12 +178,19 @@ function makeMemDb() {
         const tableAlias = fromM && fromM[2] ? fromM[2] : null;
         let rows = table ? rowsOf(table).slice() : [];
 
-        /* JOIN 进来的表：合并字段（按别名归属） */
-        const joinRe = /\bJOIN\s+`?(\w+)`?(?:\s+(?:AS\s+)?(\w+))?/gi;
+        /* JOIN 进来的表：合并字段（按别名归属）
+         *
+         * ⚠️ 早先这里是「把 JOIN 表的所有行都合并进来」——
+         *    于是 `FROM session s JOIN user u ON u.id = s.user_id WHERE s.token = ?`
+         *    会把【所有用户】的字段都灌到 session 行上，
+         *    结果不管 token 是谁的，读出来的 user 永远是「最后一个用户」。
+         *    —— 真 MySQL 是按 ON 条件关联的，不会这样。
+         *    现在改成：按 ON 条件逐行匹配，只合并【真正关联上】的那些行。 */
+        const joinRe = /\bJOIN\s+`?(\w+)`?(?:\s+(?:AS\s+)?(\w+))?\s+ON\s+([\s\S]*?)(?=\s+(?:JOIN|WHERE|ORDER|GROUP|LIMIT)\s|$)/gi;
         let jm;
         const joined = [];
         while ((jm = joinRe.exec(s)) !== null) {
-          joined.push({ table: jm[1], alias: jm[2] || jm[1] });
+          joined.push({ table: jm[1], alias: jm[2] || jm[1], on: jm[3] });
         }
 
         /* WHERE */
@@ -187,33 +226,99 @@ function makeMemDb() {
       /* SELECT 列表 */
       const fromPos = s.toUpperCase().indexOf('FROM ');
       const selPart = fromPos > 0 ? s.slice(7, fromPos) : s.slice(7);
-      const isCount = /COUNT\(\*\)/i.test(selPart);
-      if (isCount) return [{ c: rows.length }];
 
-        /* 提取字段别名 */
+        /* ---- 聚合函数 ----
+         * ⚠️ 这里必须【永远返回一行】——
+         *    真 MySQL 里 `SELECT SUM(x) FROM t` 即使表是空的也返回一行（值为 0），
+         *    而 `SELECT COUNT(*) FROM t` 也是一行。
+         *    早先只处理了 COUNT(*)，
+         *    于是 `SELECT COALESCE(SUM(like_count), 0) AS c FROM flag` 在空表上
+         *    返回了 0 行 → 上层读 `.c` 直接抛
+         *    "Cannot read properties of null (reading 'c')" → 接口 500。
+         *    —— 这是【内存替身的局限】，真库不会有这个问题。 */
+        const aggMatch = selPart.match(/^\s*(COALESCE\s*\(\s*)?(SUM|COUNT|MAX|MIN|AVG)\s*\(([^)]*)\)/i);
+        if (aggMatch) {
+          const fn = aggMatch[2].toUpperCase();
+          const arg = aggMatch[3].trim();
+          let value = 0;
+
+          if (fn === 'COUNT') {
+            if (arg === '*' || arg === '') {
+              value = rows.length;
+            } else {
+              /* COUNT(DISTINCT col) / COUNT(col) —— 忽略 null */
+              const col = arg.replace(/DISTINCT\s+/i, '').replace(/`/g, '');
+              const seen = new Set();
+              rows.forEach(function (r) {
+                if (r[col] !== null && r[col] !== undefined) seen.add(r[col]);
+              });
+              value = seen.size;
+            }
+          } else {
+            /* SUM / MAX / MIN / AVG —— 取某列的值 */
+            const col = arg.replace(/`/g, '');
+            const vals = rows
+              .map(function (r) { return Number(r[col]); })
+              .filter(function (v) { return !Number.isNaN(v); });
+            if (fn === 'SUM') value = vals.reduce(function (a, b) { return a + b; }, 0);
+            else if (fn === 'AVG') value = vals.length ? vals.reduce(function (a, b) { return a + b; }, 0) / vals.length : 0;
+            else if (fn === 'MAX') value = vals.length ? Math.max.apply(null, vals) : 0;
+            else if (fn === 'MIN') value = vals.length ? Math.min.apply(null, vals) : 0;
+          }
+
+          /* 别名：AS c 之类；没有就用函数名 */
+          const aliasM = selPart.match(/\bAS\s+(\w+)\s*$/i);
+          const o = {};
+          o[aliasM ? aliasM[1] : 'c'] = value;
+          return [o];
+        }
+
+        const isCount = /COUNT\(\*\)/i.test(selPart);
+        if (isCount) return [{ c: rows.length }];
+
+        /* 提取字段别名
+         *
+         * ⚠️ 默认别名要取【列名】，不能取「表别名.列名」——
+         *    真 MySQL 里 `SELECT u.credit_score FROM ...` 返回的键是
+         *    `credit_score`，不是 `u.credit_score`。
+         *    早先这里保留了前缀，于是上层读 row.credit_score 读不到，
+         *    表现成「字段都是 undefined」。
+         */
         const fields = [];
         const hasStar = /\*/.test(selPart);
         const fRe = /(?:^|,)\s*([\w.]+)\s*(?:AS\s+(\w+))?(?=\s*,|$)/gi;
         let fm;
         while ((fm = fRe.exec(selPart)) !== null) {
           if (!fm[1] || fm[1].toUpperCase() === 'COUNT') continue;
-          fields.push({ src: fm[1], alias: fm[2] || fm[1] });
+          /* 有 AS 用 AS 的名字；没有就用列名（去掉表前缀） */
+          const alias = fm[2] || fm[1].split('.').pop();
+          fields.push({ src: fm[1], alias: alias });
         }
 
-        /* 把 JOIN 表的字段并进来（用「表名_字段」形式，alias 用原名） */
-        const extra = {};
-        joined.forEach((j) => {
-          const jrows = rowsOf(j.table);
-          jrows.forEach((jr, idx) => {
-            if (!extra[j.alias]) extra[j.alias] = {};
-            Object.assign(extra[j.alias], jr);
-          });
-        });
-
+        /* 把 JOIN 表的字段并进来
+         *
+         * ⚠️ 这里是【逐主表行】做的 ——
+         *    早先是把 JOIN 表的所有行都合并进来，于是
+         *    FROM session s JOIN user u ON u.id = s.user_id WHERE s.token = ?
+         *    会把【所有用户】的字段灌到 session 行上，
+         *    结果不管 token 是谁的，读出来的 user 永远是「最后一个用户」。
+         *    —— 真 MySQL 按 ON 条件逐行关联，不会这样。
+         *    现在改成按 ON 条件逐行匹配。 */
         return rows.map((r) => {
           const o = {};
           /* 有通配符时先铺开主表整行 */
           if (hasStar) Object.assign(o, r);
+
+          const extra = {};
+          joined.forEach(function (j) {
+            const jrows = rowsOf(j.table);
+            jrows.forEach(function (jr) {
+              if (!matchJoinOn(j.on, jr, r, tableAlias, joined)) return;
+              if (!extra[j.alias]) extra[j.alias] = {};
+              Object.assign(extra[j.alias], jr);
+            });
+          });
+
           for (const f of fields) {
             if (f.src === '*') {
               Object.assign(o, r);
@@ -235,6 +340,73 @@ function makeMemDb() {
       }
 
     return { affectedRows: 0 };
+  }
+
+  /**
+   * 判断 JOIN 表的一行 jr 是否与主表当前行 r 满足 ON 条件
+   *
+   * 【支持的写法】
+   *   u.id = s.user_id      —— 等号两边各是一个「表别名.列」
+   *   u.id = ?              —— 等号右边是占位符
+   *   多条件用 AND 连接
+   *
+   * 【怎么判断哪边是 JOIN 表、哪边是主表】
+   *   靠【表别名】，不靠列名 ——
+   *   列名不可靠（user 表和 session 表都有 id，user_stat 也有 user_id），
+   *   而且内存替身会给每行自动补一个 id 列，更不能靠列名猜。
+   *   所以：ON 条件里出现的「别名.列」，
+   *   别名等于 JOIN 表的别名 → 取 JOIN 表这一行的值；
+   *   别名等于主表别名（或没写别名）→ 取主表当前行的值。
+   *
+   * @param {string} on ON 条件文本
+   * @param {object} jr JOIN 表的一行
+   * @param {object} r  主表当前行
+   * @param {string} mainAlias 主表别名
+   * @param {Array} joined 所有 JOIN 表（含 alias）
+   * @returns {boolean} 是否关联得上
+   */
+  function matchJoinOn(on, jr, r, mainAlias, joined) {
+    if (!on) return true;
+
+    /* JOIN 表的别名集合 */
+    const joinAliases = joined.map(function (j) { return j.alias; });
+
+    const parts = on.split(/\s+AND\s+/i);
+    for (const part of parts) {
+      const m = part.match(/([\w.]+)\s*=\s*([\w.?]+)/);
+      if (!m) continue;
+
+      const left = m[1];
+      const right = m[2];
+
+      /* 拆成「别名」和「列」 */
+      const lp = left.split('.');
+      const rp = right.split('.');
+      const lAlias = lp.length > 1 ? lp[0] : null;
+      const lCol = lp[lp.length - 1];
+      const rAlias = rp.length > 1 ? rp[0] : null;
+      const rCol = rp[rp.length - 1];
+
+      /* 左边是 JOIN 表的列？ */
+      const leftIsJoin = lAlias ? joinAliases.indexOf(lAlias) >= 0 : false;
+      const rightIsJoin = rAlias ? joinAliases.indexOf(rAlias) >= 0 : false;
+
+      /* 取值 */
+      let lval, rval;
+      if (leftIsJoin) lval = jr[lCol];
+      else if (lAlias && lAlias === mainAlias) lval = r[lCol];
+      else lval = r[lCol];
+
+      if (rightIsJoin) rval = jr[rCol];
+      else if (rAlias && rAlias === mainAlias) rval = r[rCol];
+      else rval = r[rCol];
+
+      /* 占位符 ? —— 直接当作「一定不等」处理不了（内存库不传参），跳过这条 */
+      if (lCol === '?' || rCol === '?') continue;
+
+      if (String(lval) !== String(rval)) return false;
+    }
+    return true;
   }
 
   /** 把 "a = ?, b = ?" 拆成列数组和值数组 */

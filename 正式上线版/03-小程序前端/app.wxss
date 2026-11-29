@@ -1829,6 +1829,31 @@ image.avatar {
   color:#1C1613;
 }
 
+.ev-verdict-ico {
+  width:68rpx;
+  height:68rpx;
+  flex:0 0 68rpx;
+  border-radius:22rpx;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+}
+
+.ev-verdict-ico.mint {
+  background:#E3F9F0;
+  color:#3F7A58;
+}
+
+.ev-verdict-ico.rose {
+  background:#FFECEC;
+  color:#B03B40;
+}
+
+.ev-verdict-ico.amber {
+  background:#FFF4DC;
+  color:#A97108;
+}
+
 .seg {
   display:flex;
   background:#F0E9E1;
@@ -2285,6 +2310,12 @@ image.avatar {
   background:#FFF1E4;
   color:#FF6B00;
   border-color:#FFE0C6;
+}
+
+.tap-val {
+  position:relative;
+  border-bottom:3rpx dashed #E6DACF;
+  transition:.15s;
 }
 
 .hero {
@@ -3042,6 +3073,12 @@ image.avatar {
   gap:6rpx;
 }
 
+.feed-cancel {
+  padding:0 26rpx 20rpx;
+  background:#FDFAF7;
+  border-top:2rpx solid #F0E8E0;
+}
+
 .cancel-link {
   background:none;
   border:none;
@@ -3437,6 +3474,54 @@ image.avatar {
   font-weight:700;
   color:#fff;
   background:linear-gradient(transparent,rgba(0,0,0,.55));
+}
+
+.ev-photo {
+  position:relative;
+  border-radius:52rpx;
+  overflow:hidden;
+  background:#FDFAF7;
+}
+
+.ev-photo image {
+  width:100%;
+  height:100%;
+  object-fit:cover;
+  display:block;
+}
+
+.ev-photo.ev-miss {
+  height:380rpx;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  color:#fff;
+  background:linear-gradient(150deg,#FF8A2B 0%,#FF6B00 60%,#E85A00 100%);
+}
+
+.ev-wm {
+  position:absolute;
+  left:0;
+  right:0;
+  bottom:0;
+  padding:32rpx 24rpx 18rpx;
+  font-size:21rpx;
+  color:rgba(255,255,255,.9);
+  font-weight:550;
+  background:linear-gradient(transparent,rgba(0,0,0,.55));
+}
+
+.ev-badge {
+  position:absolute;
+  top:20rpx;
+  left:20rpx;
+  background:#F59300;
+  color:#fff;
+  font-size:21rpx;
+  font-weight:750;
+  padding:6rpx 16rpx;
+  border-radius:200rpx;
 }
 
 .cal {
@@ -4888,6 +4973,145 @@ image.avatar {
   box-shadow:0 4rpx 16rpx rgba(255,107,0,.32);
 }
 
+.voucher {
+  background:linear-gradient(150deg,#FF8A2B 0%,#FF6B00 100%);
+  color:#fff;
+  border-radius:52rpx;
+  padding:44rpx;
+  position:relative;
+  font-family:ui-monospace,SF Mono,Menlo,Consolas,monospace;
+  box-shadow:0 32rpx 96rpx rgba(74,52,32,.16), 0 8rpx 24rpx rgba(74,52,32,.07);
+}
+
+.voucher::before,.voucher::after {
+  content:"";
+  position:absolute;
+  width:32rpx;
+  height:32rpx;
+  border-radius:50%;
+  background:#FAF7F4;
+  top:50%;
+  margin-top:-16rpx;
+}
+
+.voucher .v-no {
+  font-size:22rpx;
+  color:rgba(255,255,255,.72);
+  letter-spacing:4rpx;
+}
+
+.voucher .v-no.center {
+  text-align:center;
+}
+
+.voucher .v-line {
+  height:2rpx;
+  background:rgba(255,255,255,.25);
+  margin:26rpx 0;
+}
+
+.voucher .v-kv {
+  display:flex;
+  gap:24rpx;
+  font-size:25rpx;
+  padding:8rpx 0;
+  line-height:1.55;
+}
+
+.voucher .v-k {
+  color:rgba(255,255,255,.72);
+  width:120rpx;
+  flex:0 0 120rpx;
+}
+
+.voucher .v-v {
+  color:#fff;
+  flex:1;
+}
+
+.voucher .v-foot {
+  text-align:center;
+  font-size:24rpx;
+  color:rgba(255,255,255,.78);
+  margin-top:32rpx;
+  line-height:1.7;
+  font-family:-apple-system,BlinkMacSystemFont,SF Pro Text,PingFang SC,HarmonyOS Sans SC,
+         Microsoft YaHei,Noto Sans CJK SC,system-ui,sans-serif;
+}
+
+.voucher .v-qr {
+  width:184rpx;
+  margin:32rpx auto 0;
+  text-align:center;
+}
+
+.voucher .v-qr-img {
+  width:184rpx;
+  height:184rpx;
+  display:block;
+  border-radius:20rpx;
+  background:#fff;
+  box-shadow:0 4rpx 20rpx rgba(0,0,0,.16);
+}
+
+.voucher .v-qr-cap {
+  font-size:21rpx;
+  color:rgba(255,255,255,.9);
+  margin-top:12rpx;
+  font-family:-apple-system,BlinkMacSystemFont,SF Pro Text,PingFang SC,HarmonyOS Sans SC,
+         Microsoft YaHei,Noto Sans CJK SC,system-ui,sans-serif;
+  letter-spacing:1rpx;
+}
+
+.created-hero {
+  text-align:center;
+  padding:8rpx 0 28rpx;
+}
+
+.created-hero-t {
+  font-size:46rpx;
+  font-weight:750;
+  letter-spacing:-1rpx;
+  color:#1C1613;
+}
+
+.created-hero-s {
+  font-size:26rpx;
+  color:#857A6F;
+  margin-top:12rpx;
+  line-height:1.6;
+}
+
+.voucher .v-invite {
+  margin-top:32rpx;
+  padding:30rpx 32rpx;
+  border-radius:28rpx;
+  background:rgba(255,255,255,.16);
+  border:2rpx solid rgba(255,255,255,.28);
+}
+
+.voucher .v-invite-t {
+  font-size:30rpx;
+  font-weight:750;
+  color:#fff;
+  letter-spacing:-0.4rpx;
+  font-family:-apple-system,BlinkMacSystemFont,SF Pro Text,PingFang SC,HarmonyOS Sans SC,
+         Microsoft YaHei,Noto Sans CJK SC,system-ui,sans-serif;
+}
+
+.voucher .v-invite-t.center {
+  text-align:center;
+}
+
+.voucher .v-invite-d {
+  font-size:25rpx;
+  color:rgba(255,255,255,.9);
+  margin-top:14rpx;
+  line-height:1.75;
+  font-family:-apple-system,BlinkMacSystemFont,SF Pro Text,PingFang SC,HarmonyOS Sans SC,
+         Microsoft YaHei,Noto Sans CJK SC,system-ui,sans-serif;
+}
+
 .prep-back {
   margin-bottom:24rpx;
   padding:28rpx 32rpx;
@@ -5459,6 +5683,93 @@ image.avatar {
   padding:32rpx 32rpx 28rpx;
   color:#fff;
   box-shadow:0 20rpx 52rpx rgba(46,36,30,.24);
+}
+
+.wa-req-top {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:20rpx;
+}
+
+.wa-req-tag {
+  display:inline-flex;
+  align-items:center;
+  gap:10rpx;
+  font-size:23rpx;
+  font-weight:600;
+  color:#FFD9B0;
+  letter-spacing:0.6rpx;
+}
+
+.wa-req-count {
+  font-family:SF Pro Display,-apple-system,Helvetica Neue,Inter,system-ui,sans-serif;
+  font-size:26rpx;
+  font-weight:700;
+  color:rgba(255,255,255,.72);
+}
+
+.wa-req-count.ok {
+  color:#9FE0B0;
+}
+
+.wa-req-title {
+  font-size:48rpx;
+  font-weight:800;
+  letter-spacing:-0.8rpx;
+  line-height:1.2;
+  margin-top:20rpx;
+  text-align:center;
+}
+
+.wa-req-sub {
+  font-size:26rpx;
+  color:rgba(255,255,255,.8);
+  line-height:1.55;
+  margin-top:10rpx;
+  text-align:center;
+}
+
+.wa-req-sub .em-b {
+  color:#FFD9B0;
+  font-weight:700;
+}
+
+.wa-req-bar {
+  height:10rpx;
+  border-radius:200rpx;
+  background:rgba(255,255,255,.16);
+  overflow:hidden;
+  margin-top:26rpx;
+}
+
+.wa-req-bar view {
+  display:block;
+  height:100%;
+  border-radius:200rpx;
+  background:linear-gradient(90deg,#FF9A3D,#FF7A1A);
+  transition:width .4s cubic-bezier(.32,.72,0,1);
+}
+
+.wa-req-foot {
+  margin-top:20rpx;
+  font-size:24rpx;
+  line-height:1.5;
+}
+
+.wa-req-yes {
+  display:inline-flex;
+  align-items:center;
+  gap:10rpx;
+  color:#9FE0B0;
+  font-weight:600;
+}
+
+.wa-req-no {
+  display:inline-flex;
+  align-items:center;
+  gap:10rpx;
+  color:#FFC79B;
 }
 
 .ci-hero {
@@ -6699,6 +7010,79 @@ image.avatar {
   font-weight:600;
 }
 
+.ap-steps {
+  display:flex;
+  align-items:flex-start;
+  gap:0;
+  margin-top:18rpx;
+}
+
+.ap-step {
+  flex:1;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  gap:8rpx;
+  position:relative;
+  min-width:0;
+}
+
+.ap-step::before {
+  content:'';
+  position:absolute;
+  top:18rpx;
+  left:-50%;
+  width:100%;
+  height:4rpx;
+  background:rgba(0,0,0,.08);
+}
+
+.ap-step view {
+  width:38rpx;
+  height:38rpx;
+  border-radius:50%;
+  flex:0 0 38rpx;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  font-style:normal;
+  font-size:20rpx;
+  font-weight:700;
+  background:rgba(255,255,255,.6);
+  color:inherit;
+  opacity:.5;
+  position:relative;
+  z-index:1;
+}
+
+.ap-step text {
+  font-size:19rpx;
+  opacity:.55;
+  white-space:nowrap;
+  line-height:1.2;
+}
+
+.ap-step.done view {
+  background:currentColor;
+  opacity:1;
+  color:#fff;
+}
+
+.ap-step.done text {
+  opacity:.8;
+}
+
+.ap-step.now view {
+  background:#fff;
+  opacity:1;
+  box-shadow:0 0 0 4rpx currentColor;
+}
+
+.ap-step.now text {
+  opacity:1;
+  font-weight:650;
+}
+
 .brk-card {
   padding:22rpx 28rpx;
 }
@@ -6766,6 +7150,21 @@ image.avatar {
   font-size:23rpx;
 }
 
+.chk {
+  display:flex;
+  align-items:center;
+  gap:16rpx;
+  padding:10rpx 0;
+  font-size:25rpx;
+  color:#4A423B;
+  line-height:1.5;
+}
+
+.chk text {
+  flex:1;
+  min-width:0;
+}
+
 .btn-side {
   display:none;
 }
@@ -6799,6 +7198,18 @@ image.avatar {
   display:block;
 }
 .sky {
+  display:block;
+}
+.ev-photo {
+  display:block;
+}
+.ev-miss {
+  display:block;
+}
+.ev-wm {
+  display:block;
+}
+.ev-badge {
   display:block;
 }
 .ev-note {
@@ -6963,6 +7374,9 @@ image.avatar {
 .fw-prog-l {
   display:block;
 }
+.feed-cancel {
+  display:block;
+}
 .section-sub {
   display:block;
 }
@@ -7080,7 +7494,46 @@ image.avatar {
 .v-sub {
   display:block;
 }
+.created-hero {
+  display:block;
+}
+.created-hero-t {
+  display:block;
+}
+.created-hero-s {
+  display:block;
+}
+.voucher {
+  display:block;
+}
+.v-no {
+  display:block;
+}
 .center {
+  display:block;
+}
+.v-line {
+  display:block;
+}
+.v-kv {
+  display:block;
+}
+.v-invite {
+  display:block;
+}
+.v-invite-t {
+  display:block;
+}
+.v-invite-d {
+  display:block;
+}
+.v-qr {
+  display:block;
+}
+.v-qr-cap {
+  display:block;
+}
+.v-foot {
   display:block;
 }
 .prep-timer {
@@ -7141,9 +7594,6 @@ image.avatar {
   display:block;
 }
 .st-r {
-  display:block;
-}
-.now {
   display:block;
 }
 .tr-empty {
@@ -7327,6 +7777,18 @@ image.avatar {
   display:block;
 }
 .wa-req {
+  display:block;
+}
+.wa-req-title {
+  display:block;
+}
+.wa-req-sub {
+  display:block;
+}
+.wa-req-bar {
+  display:block;
+}
+.wa-req-foot {
   display:block;
 }
 
@@ -8047,6 +8509,656 @@ swiper-item {
 .t-ink4 {
   color: #B3A79A;
 }
+
+/* --------------------------------------------------------------------------
+ * 卡片内的「标题 + 右侧徽标」一行（小程序专有）
+ * --------------------------------------------------------------------------
+ *   demo 里这行是内联 style：
+ *     <div style="display:flex;justify-content:space-between;...">
+ *       <div>见证席</div><span class="tag brand lg">T2</span>
+ *   —— 小程序把内联 style 抽成类，便于统一维护。
+ *   —— margin-bottom 是给下面那根进度条留的间距。
+ * --------------------------------------------------------------------- */
+.vault-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 20rpx;
+}
+
+.vault-row-l {
+  font-size: 30rpx;
+  font-weight: 650;
+  color: #1C1613;
+}
+
+/* --------------------------------------------------------------------------
+ * 日历 · 空格子
+ * --------------------------------------------------------------------------
+ *   日历用 7 列网格，开头几天前面要补空格把日期对齐到星期几。
+ *   —— demo 里补的是 <div></div>（没有类名），小程序这边给个 .cal-pad，
+ *      宽度由网格自动分配，不需要额外样式，但要有这个类存在，
+ *      否则「空格子」和「未打卡的那天」会长得一模一样。
+ * --------------------------------------------------------------------- */
+.cal-pad {
+  display: block;
+}
+
+/* --------------------------------------------------------------------------
+ * 打卡照片缩略图条（.feed-strip 里的格子）
+ * --------------------------------------------------------------------------
+ *   一排正方形的打卡照，围观者可以一路翻下去。
+ *   —— demo 是 flex:1 均分；打卡详情页里改成固定宽度横向滚动。
+ * --------------------------------------------------------------------- */
+.fs-cell {
+  flex: 1;
+  min-width: 0;
+  height: 124rpx;
+  border-radius: 16rpx;
+  overflow: hidden;
+  background: #F5F1ED;
+  position: relative;
+}
+
+.fs-cell image {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.fs-cell.miss {
+  background: #EDE6DE;
+}
+
+.fs-cell.makeup {
+  box-shadow: inset 0 0 0 3rpx #F59300;
+}
+
+/* 最新一天：品牌橙细边框 —— 一眼分出卡片的时间新鲜度 */
+.fs-cell.last {
+  box-shadow: inset 0 0 0 4rpx #FF6B00;
+}
+
+/* 已看过的物证 */
+.fs-cell.seen {
+  box-shadow: inset 0 0 0 4rpx #3F7A58;
+}
+
+/* --------------------------------------------------------------------------
+ * 两格数据行（当日体重 / 较昨日）
+ * --------------------------------------------------------------------------
+ *   demo 的 .tiles 默认是三格，.c2 改成两格。
+ * --------------------------------------------------------------------- */
+.tiles.c2 {
+  flex-wrap: nowrap;
+}
+
+.tiles.c2 .tile {
+  flex: 1;
+  min-width: 0;
+}
+
+/* --------------------------------------------------------------------------
+ * 打卡历史 · 日历顶部的「区间 + 天数」一行
+ * --------------------------------------------------------------------------
+ *   demo 的 .bar-row 是 flex:space-between，
+ *   左边那段是深色加粗的周期区间，右边是天数。
+ *   —— 这里把左右两半各自抽成类（demo 用的是内联 style）。
+ * --------------------------------------------------------------------- */
+.bar-row-l {
+  color: #1C1613;
+  font-weight: 600;
+}
+
+.bar-row-r {
+  color: #857A6F;
+}
+
+/* --------------------------------------------------------------------------
+ * 图例的小圆点（四种状态各一个颜色）
+ * --------------------------------------------------------------------------
+ *   demo 的 .cal-legend i 是一个 10×10 的方块色块，
+ *   但小程序这边要在图例里区分「已打卡 / 断卡 / 补卡 / 未打卡」四种，
+ *   所以拆成四个带颜色的类。
+ * --------------------------------------------------------------------- */
+.cal-dot-mark {
+  display: inline-block;
+  width: 20rpx;
+  height: 20rpx;
+  border-radius: 6rpx;
+  margin-right: 10rpx;
+  vertical-align: -2rpx;
+}
+
+.cal-dot-done {
+  background: #FFF0E6;
+}
+
+.cal-dot-miss {
+  background: #FFECEC;
+}
+
+.cal-dot-makeup {
+  background: #FFF4DC;
+}
+
+.cal-dot-none {
+  background: #F5F1ED;
+}
+
+/* --------------------------------------------------------------------------
+ * 列表行图标的两种底色
+ * --------------------------------------------------------------------------
+ *   打卡记录里每行左边那个小图标：
+ *     绿色底 = 打上了（.row-icon-mint）
+ *     红色底 = 断卡了（.row-icon-rose）
+ * --------------------------------------------------------------------- */
+.row-icon-mint {
+  background: #E3F9F0;
+}
+
+.row-icon-rose {
+  background: #FFECEC;
+}
+
+/* --------------------------------------------------------------------------
+ * 打卡详情页 · 断卡那天的橙底提示
+ * --------------------------------------------------------------------------
+ *   demo 的 .ev-photo.ev-miss 是一块橙色渐变的大方块，
+ *   里面是「这一天没有打卡 / 断卡 · 连续天数归零」两行字。
+ *   —— 小程序里不能给 flex 容器直接塞文字节点，
+ *      所以那两行文字各自抽成类。
+ * --------------------------------------------------------------------- */
+.ev-miss-t {
+  display: block;
+  margin-top: 12rpx;
+  font-size: 28rpx;
+  font-weight: 600;
+  color: #FFFFFF;
+}
+
+.ev-miss-s {
+  display: block;
+  margin-top: 6rpx;
+  font-size: 23rpx;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+/* --------------------------------------------------------------------------
+ * 打卡详情页 · 打卡照本身
+ * --------------------------------------------------------------------------
+ *   demo 的 .ev-photo img 是 width/height 100% + object-fit:cover。
+ *   —— 小程序里 <image> 需要显式 mode="aspectFill" 才能复刻。
+ * --------------------------------------------------------------------- */
+.ev-img {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* --------------------------------------------------------------------------
+ * 打卡详情页 · 见证席判定那一行
+ * --------------------------------------------------------------------------
+ *   demo 是 <div style="display:flex;align-items:center;gap:9px">
+ *   —— 小程序这边把布局和文字各自抽成类。
+ * --------------------------------------------------------------------- */
+.ev-verdict-row {
+  display: flex;
+  align-items: center;
+  gap: 18rpx;
+}
+
+.ev-verdict-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.ev-verdict-t {
+  display: block;
+  font-size: 27rpx;
+  font-weight: 680;
+}
+
+.ev-verdict-d {
+  display: block;
+  margin-top: 4rpx;
+  font-size: 24rpx;
+  color: #857A6F;
+}
+
+/* --------------------------------------------------------------------------
+ * 打卡详情页 · 「AI 轻量校验」那一块
+ * --------------------------------------------------------------------------
+ *   demo 是 <div style="font-size:13.5px;font-weight:650;margin-bottom:9px">
+ *   和一列 .chk（.chk 在 tokens 里已经定义好了）。
+ * --------------------------------------------------------------------- */
+.ev-ai-t {
+  display: block;
+  margin-bottom: 18rpx;
+  font-size: 27rpx;
+  font-weight: 650;
+}
+
+.ev-ai-list {
+  display: block;
+}
+
+/* --------------------------------------------------------------------------
+ * 空态卡（demo 里是内联 style，小程序抽成类）
+ * --------------------------------------------------------------------------
+ *   居中图标 + 一行标题 + 一行说明 + 一个按钮。
+ *   —— 用在「还没有打卡记录」「还没有任何记录」等地方。
+ * --------------------------------------------------------------------- */
+.empty-record {
+  display: block;
+  text-align: center;
+  padding: 56rpx 40rpx;
+}
+
+.empty-record .empty-ico {
+  margin-bottom: 24rpx;
+}
+
+.empty-record .empty-t {
+  display: block;
+  font-size: 30rpx;
+  font-weight: 680;
+  color: #1C1613;
+}
+
+.empty-record .empty-s {
+  display: block;
+  margin-top: 12rpx;
+  font-size: 25rpx;
+  color: #857A6F;
+  line-height: 1.7;
+}
+
+.empty-record .btn {
+  margin-top: 32rpx;
+}
+
+/* --------------------------------------------------------------------------
+ * 招募详情页（rd-*）
+ * --------------------------------------------------------------------------
+ *   demo 里的 .rd-owner / .rd-goal / .rd-status 这一组，
+ *   在 demo/css/app.css 里是【独立定义】的（不是任何家族的后代），
+ *   而 build-wxss.js 的白名单里没列出来 —— 整组丢失，
+ *   表现是「招募详情页只有一堆没有样式的文字」。
+ *   —— 这里按 demo 的值补齐。
+ * --------------------------------------------------------------------- */
+.rd-owner {
+  display: flex;
+  align-items: center;
+  gap: 24rpx;
+  padding: 28rpx;
+}
+
+.rd-ava {
+  flex: 0 0 auto;
+}
+
+.rd-ava-img {
+  width: 96rpx;
+  height: 96rpx;
+  border-radius: 32rpx;
+  display: block;
+}
+
+.rd-owner-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.rd-owner-name {
+  display: block;
+  font-size: 31rpx;
+  font-weight: 700;
+  color: #1C1613;
+}
+
+.rd-owner-id {
+  display: block;
+  margin-top: 4rpx;
+  font-size: 23rpx;
+  color: #B3A79A;
+}
+
+.rd-owner-sub {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16rpx;
+  margin-top: 8rpx;
+  font-size: 23rpx;
+  color: #857A6F;
+}
+
+.rd-goal {
+  padding: 28rpx;
+}
+
+.rd-goal-t {
+  display: block;
+  font-size: 30rpx;
+  font-weight: 680;
+  color: #1C1613;
+  line-height: 1.45;
+}
+
+.rd-goal-s {
+  display: block;
+  margin-top: 10rpx;
+  font-size: 25rpx;
+  color: #857A6F;
+}
+
+.rd-goal-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16rpx;
+  margin-top: 18rpx;
+  font-size: 23rpx;
+  color: #857A6F;
+}
+
+.rd-status {
+  padding: 8rpx 28rpx;
+}
+
+.rd-st-row {
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
+  padding: 22rpx 0;
+  border-bottom: 2rpx solid #F0E8E0;
+  font-size: 25rpx;
+}
+
+.rd-st-k {
+  flex: 0 0 auto;
+  color: #857A6F;
+  width: 128rpx;
+}
+
+.rd-st-v {
+  margin-left: auto;
+  color: #1C1613;
+  font-weight: 650;
+}
+
+.rd-st-clock {
+  color: #FF6B00;
+}
+
+/* --------------------------------------------------------------------------
+ * 小条目（.mini 家族）
+ * --------------------------------------------------------------------------
+ *   demo 的 .mini 是「一行左标题 + 右数值」的小行，
+ *   用在「客服 / 申诉」页的记录列表里。
+ *   —— demo 里 .mini-k / .mini-v 是独立规则，
+ *      build-wxss.js 的白名单只收了 .mini，两兄弟被漏掉了。
+ * --------------------------------------------------------------------- */
+.mini-k {
+  color: #857A6F;
+  flex: 0 0 auto;
+}
+
+.mini-v {
+  margin-left: auto;
+  font-weight: 600;
+}
+
+/* --------------------------------------------------------------------------
+ * 打卡成功页 · 顶部大圆勾（demo 用内联 style，小程序抽成类）
+ * --------------------------------------------------------------------------
+ *   demo 的 .cd-hero 那一段是内联 style：
+ *     容器  text-align:center; padding:44px 20px 30px
+ *     图标  76px 圆 + 薄荷底 + 居中
+ *     标题  22px / 730 字重
+ *     副标  13.5px / 灰
+ *   —— 小程序把内联 style 抽成类，方便统一维护。
+ * --------------------------------------------------------------------- */
+.cd-hero {
+  display: block;
+  text-align: center;
+  padding: 88rpx 40rpx 60rpx;
+}
+
+.cd-hero-ico {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 152rpx;
+  height: 152rpx;
+  margin: 0 auto;
+  border-radius: 50%;
+  background: #E3F9F0;
+  color: #3F7A58;
+}
+
+.cd-hero-t {
+  display: block;
+  margin-top: 28rpx;
+  font-size: 44rpx;
+  font-weight: 730;
+  letter-spacing: -1rpx;
+  color: #1C1613;
+}
+
+.cd-hero-s {
+  display: block;
+  margin-top: 8rpx;
+  font-size: 27rpx;
+  color: #857A6F;
+}
+
+/* --------------------------------------------------------------------------
+ * 记录卡 · 标题区的弹性容器（小程序专有）
+ * --------------------------------------------------------------------------
+ *   demo 的 .feed-head 里，第一格是【flex:1 + min-width:0】的容器，
+ *   里面装 .feed-name 和 .feed-meta。
+ *   —— demo 把它写成内联 style，小程序这边没有内联 style 的写法习惯，
+ *      抽成一个类：.feed-head-main。
+ *   —— min-width:0 是关键：不加的话，长标题会把状态徽标挤变形。
+ * --------------------------------------------------------------------- */
+.feed-head-main {
+  flex: 1;
+  min-width: 0;
+}
+
+/* --------------------------------------------------------------------------
+ * 折叠区里的列表（demo: fold() 内部套的 .list.sparse）
+ * --------------------------------------------------------------------------
+ *   demo 的 fold() 展开后，里面是一个【负 margin 的列表】——
+ *   列表要往左右各伸出 16px，贴住卡片的内边沿，
+ *   这样展开出来的行和上面没收起时的行是【同一条左边线】。
+ *
+ *   小程序这边 .list.sparse 已经有负 margin 规则了，
+ *   但折叠区里多包了一层 .fold-inner（demo 里也有），
+ *   负 margin 会被这层吃掉，所以这里要重新还回去。
+ * --------------------------------------------------------------------- */
+.fold-list {
+  margin-left: -32rpx;
+  margin-right: -32rpx;
+}
+
+/* --------------------------------------------------------------------------
+ * 记录卡底部的「取消」条（demo: .feed-cancel）
+ * --------------------------------------------------------------------------
+ *   ⚠️ 这里【不再重复定义】.feed-cancel ——
+ *   tokens.wxss 里已经有一份（由 demo CSS 自动转换而来，
+ *   底色用的是 --surface-2 #FDFAF7、分割线用的是 --line #F0E8E0）。
+ *   两边都写 → 同一份样式有两个出处，早晚走形。
+ *   —— 检查器 check-styles.js 会把「tokens 与 adapter 重复定义」判为失败。
+ * --------------------------------------------------------------------- */
+
+/* --------------------------------------------------------------------------
+ * 整块独占一行的说明文字（demo: .field-hint + inline 变体）
+ * --------------------------------------------------------------------------
+ *   demo 里 .field-hint 默认是【跟在某个元素下面】的说明，
+ *   偶尔需要一个【自己占一整行】的版本（居中、带上下留白）。
+ *   这里补一个 .field-hint-block。
+ * --------------------------------------------------------------------- */
+.field-hint-block {
+  display: block;
+  margin-top: 16rpx;
+  text-align: center;
+}
+
+/* --------------------------------------------------------------------------
+ * 十一、登录页 · 小程序特有
+ * --------------------------------------------------------------------------
+ * 【为什么这里有登录页的东西】
+ *   demo 的登录页有【手机号登录】那一栏（输入框 + 验证码 + 登录按钮）。
+ *   小程序端走【A 方案】只做微信登录 —— 手机号短信验证码需要
+ *   腾讯云短信服务 + 号码认证资质，提审成本高，且小程序拿不到短信能力。
+ *   所以那一栏改成一行说明文案，这就是 .login-more 的来历。
+ *
+ * 【.login-more 放在微信按钮下面】
+ *   demo 的 .login-pane 是绝对定位铺满的、上下居中，
+ *   所以这行说明会跟着居中 —— 位置跟 demo 的手机号态对齐，
+ *   切页面时整体画面不跳。
+ * --------------------------------------------------------------------- */
+.login-more {
+  display: block;
+  margin-top: 24rpx;
+  text-align: center;
+  font-size: 23rpx;
+  color: #B3A79A;
+  line-height: 1.6;
+}
+
+/* --------------------------------------------------------------------------
+ * 十二、登录页 · 测试账号面板（内测用）
+ * --------------------------------------------------------------------------
+ * 【为什么单独开一块】
+ *   这套样式 demo 里完全没有（demo 没有测试账号这回事），
+ *   所以只能手写在小程序适配层。
+ *   ⚠️ 千万别去改 tools/build-wxss.js 的白名单 ——
+ *      demo 里没有这些类，加进白名单会触发 check-styles.js 的
+ *      「WXML 用了但没有样式」或「tokens 和 adapter 重复定义」报警。
+ *
+ * 【视觉口径】
+ *   刻意做得很轻（浅底 + 小字 + 虚线感），
+ *   让它看起来像「开发时的小开关」而不是产品功能。
+ *   —— 需求原话：「额外增加一个小小的测试账号切换按钮/下拉面板」。
+ *
+ * 【上线前删除】
+ *   删掉本段全部 .test-* 样式。
+ * --------------------------------------------------------------------- */
+
+/* 面板外框 */
+.test-box {
+  margin: 32rpx 36rpx 0;
+  padding: 24rpx 26rpx;
+  border-radius: 24rpx;
+  background: #F7F2ED;
+  border: 2rpx dashed #E4D9CF;
+}
+
+/* 面板标题行 */
+.test-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12rpx;
+}
+
+/* 「内测」小徽标 */
+.test-tag {
+  display: inline-block;
+  padding: 4rpx 12rpx;
+  border-radius: 8rpx;
+  background: #FF6B00;
+  color: #FFFFFF;
+  font-size: 19rpx;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.test-title {
+  font-size: 25rpx;
+  font-weight: 650;
+  color: #4A423B;
+}
+
+.test-hint {
+  flex: 1;
+  min-width: 0;
+  font-size: 21rpx;
+  color: #B3A79A;
+}
+
+/* 下拉选择框 */
+.test-picker {
+  display: block;
+  margin-top: 18rpx;
+}
+
+.test-select {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+  height: 72rpx;
+  padding: 0 20rpx;
+  border-radius: 16rpx;
+  background: #FFFFFF;
+  border: 2rpx solid #EDE4DA;
+}
+
+.test-select-text {
+  flex: 1;
+  min-width: 0;
+  font-size: 26rpx;
+  color: #1C1613;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 没选时的占位文字 —— 灰一点 */
+.test-ph {
+  color: #B3A79A;
+}
+
+/* 选中后的详情区 */
+.test-detail {
+  margin-top: 20rpx;
+}
+
+.test-info {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8rpx 16rpx;
+}
+
+.test-info-name {
+  font-size: 25rpx;
+  font-weight: 650;
+  color: #1C1613;
+}
+
+.test-info-meta {
+  font-size: 22rpx;
+  color: #857A6F;
+}
+
+/* 操作按钮行 */
+.test-acts {
+  display: flex;
+  gap: 16rpx;
+  margin-top: 20rpx;
+}
+
+.test-btn {
+  flex: 1;
+}
+
+/* ⚠️ .btn-sm / .btn-primary / .btn-ghost 本体都在 tokens.wxss 里
+ *   （从 demo 的 .btn / .btn.primary / .btn.ghost 转换而来），
+ *   这里不重复定义，避免 check-styles.js 判为「打架」。 */
 
 /* ============================================================================
  * 【颜色速查】（来自 demo 设计系统）

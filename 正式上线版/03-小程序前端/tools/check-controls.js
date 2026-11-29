@@ -293,6 +293,24 @@ const MP_PAGE_ALIAS = {
   verdict: 'witness',
 };
 
+/* demo 页 → 小程序页（一个 demo 页拆成了多步，每步一个独立页面）
+ *
+ * 【为什么需要这张表】
+ *   demo 的「立 Flag」是一个 4 步（现在是 3 步）分步引导：
+ *     createGoal（① 立什么） → createPeriod（② 立多久） → createDeposit（③ 确认并支付）
+ *   这三步在 demo 里是三个独立路由。
+ *
+ *   小程序这边【合并成了一个页面】pages/create，用一个 step 字段切换：
+ *     为什么合并 —— 小程序的页面栈比 H5 深，
+ *     用户在第 2 步点返回，本来应该回到第 1 步；
+ *     如果拆成三个页面，返回键会直接退出整个流程，表单内容全丢。
+ *     合并成一步之后，返回键就是「退回上一步」，语义更对。
+ *
+ *   所以这三页的控件核对，统一对照 pages/create 的 WXML。 */
+const MP_PAGE_SPLIT = {
+  create: ['createGoal', 'createPeriod', 'createDeposit'],
+};
+
 /* 小程序页目录 → 对应的 demo 页名（反向，用于报「demo 有但还没做」） */
 function mpDirToDemo(name) {
   const found = Object.keys(MP_PAGE_ALIAS).find(function (k) {
@@ -384,6 +402,12 @@ console.log('           小程序一条 wx:for 只写 2 个，比个数必然误
 /* 已落地的页：逐页核对 */
 const rows = [];
 const dropPages = [];
+
+/* 「一个 demo 页拆成多步」的宿主页目录名
+ * —— demo 的 createGoal / createPeriod / createDeposit 三步，
+ *    在小程序里合并成了 pages/create（用 step 字段切换），
+ *    原因见 MP_PAGE_SPLIT 上面的注释。 */
+const MP_PAGE_SPLIT_HOST = { create: 'create' };
 mpPageDirs.forEach(function (dir) {
   const demoName = mpDirToDemo(dir);
   if (TEXT_PAGES.indexOf(demoName) >= 0) return;
@@ -418,6 +442,41 @@ mpPageDirs.forEach(function (dir) {
     note: ok ? '' : '缺 ' + missingSigs.length + ' 类',
   });
   if (!ok) dropPages.push(demoName + '（缺：' + missingSigs.join(' / ') + '）');
+});
+
+/* 「一个 demo 页拆成多步」的那几页：单独补几行核对
+ * —— 它们的控件跟宿主页（pages/create）在同一份 WXML 里，
+ *    但 demo 里是三个独立路由，所以要分别列出核对结果，
+ *    否则「已落地」里只出现一行 create，看不出三步分别对过没有。 */
+Object.keys(MP_PAGE_SPLIT).forEach(function (host) {
+  const dir = MP_PAGE_SPLIT_HOST[host];
+  if (!dir) return;
+  let wxml = '';
+  try {
+    wxml = fs.readFileSync(path.join(MP_DIR, 'pages', dir, 'index.wxml'), 'utf8');
+  } catch (e) { return; }
+  const mpIdents = collectWxmlButtonIdents(wxml);
+
+  MP_PAGE_SPLIT[host].forEach(function (demoName, i) {
+    const demoSigs = demoPageSigs[demoName];
+    if (!demoSigs) return;
+    const omitted = APPROVED_OMISSIONS[demoName] || {};
+    const missingSigs = demoSigs.filter(function (s) {
+      if (omitted[s]) return false;
+      return !isCovered(s.split('+'), mpIdents);
+    });
+    const ok = missingSigs.length === 0;
+    rows.push({
+      demo: demoName,
+      mp: dir + '（第 ' + (i + 1) + ' 步）',
+      d: demoSigs.length,
+      m: mpIdents.length,
+      missing: missingSigs,
+      omitted: demoSigs.filter(function (s) { return !!omitted[s]; }),
+      note: ok ? '' : '缺 ' + missingSigs.length + ' 类',
+    });
+    if (!ok) dropPages.push(demoName + '（缺：' + missingSigs.join(' / ') + '）');
+  });
 });
 
 rows.forEach(function (r) {
@@ -457,6 +516,11 @@ if (omittedAll.length) {
 /* demo 有但还没落地的页 —— 这是进度，不判失败，但必须列出来 */
 const landed = {};
 mpPageDirs.forEach(function (dir) { landed[mpDirToDemo(dir)] = true; });
+/* 拆页：宿主页已落地 = 这几页都已落地 */
+Object.keys(MP_PAGE_SPLIT).forEach(function (host) {
+  if (!landed[host]) return;
+  MP_PAGE_SPLIT[host].forEach(function (d) { landed[d] = true; });
+});
 const notLanded = Object.keys(demoPageBtn).filter(function (n) {
   return !landed[n] && TEXT_PAGES.indexOf(n) < 0;
 });

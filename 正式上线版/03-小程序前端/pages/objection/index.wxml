@@ -1,0 +1,106 @@
+<!--
+  亏了 · 正式上线版 · 提出异议
+  ===========================================================================
+  【这个页面回答什么】
+    「我看完了今天的照片，我怀疑什么」
+
+  【结构对齐 demo: PAGES.objection】
+    ① 「今天的照片」四格（不够补空位）
+    ② 异议理由（多选，至少一条）
+    ③ 补充说明（选填）
+    ④ 上传物证（选填）
+    ⑤ 提交异议
+
+  【⚠️ demo 的三个「假东西」在这一版里的处理】
+    ① 理由列表里 demo 用的是 <div class="switch">（一个假开关）——
+       这里换成 <k-check>（真能勾）。
+    ② 「上传截图 / 对比图」按钮在 demo 里只有样式没有动作 ——
+       这里接上真的 wx.chooseMedia + 上传。
+    ③ demo 的「提交异议」按钮原本只有 data-toast（异议根本没进库）——
+       这里真的调 POST /api/social/objections。
+
+  【⚠️ 不再要求「至少看过 3 天」】
+    demo 的用户口径：「至少看过 3 天的打卡照片才能提交异议」删掉 ——
+    看完今天的照片就能投。
+-->
+<view class="page">
+  <view class="status-bar"></view>
+
+  <!-- 导航（demo: navRow('提出异议')） -->
+  <view class="navbar">
+    <view class="navbar-back" bindtap="onBack">‹</view>
+    <text class="navbar-title">提出异议</text>
+    <view class="navbar-back"></view>
+  </view>
+
+  <!-- ① 今天的照片 -->
+  <view class="section">
+    <view class="section-head">
+      <text class="section-title">今天的照片</text>
+    </view>
+    <view class="pad">
+      <view class="today-row">
+        <view class="tr-cell" wx:for="{{photos}}" wx:key="idx"
+              bindtap="preview" data-src="{{item.src}}">
+          <image src="{{item.src}}" mode="aspectFill"></image>
+          <text class="tr-d" wx:if="{{item.day}}">第 {{item.day}} 天</text>
+        </view>
+        <view class="tr-cell tr-empty" wx:for="{{emptySlots}}" wx:key="es"></view>
+      </view>
+      <view class="card obj-empty" wx:if="{{photos.length === 0}}">
+        <text>Ta 今天还没有拍照</text>
+      </view>
+    </view>
+  </view>
+
+  <!-- ②③④⑤ 表单 -->
+  <view class="pad">
+    <view class="card">
+      <!-- 理由（多选） -->
+      <view class="obj-sec-head">
+        <text class="obj-sec-t">异议理由</text>
+        <text class="obj-req">*</text>
+        <text class="tiny muted">至少选一条</text>
+      </view>
+      <view class="list obj-list">
+        <view class="row" wx:for="{{reasons}}" wx:key="code">
+          <view class="row-main">
+            <text class="row-title">{{item.t}}</text>
+            <text class="row-sub">{{item.d}}</text>
+          </view>
+          <k-check checked="{{item.checked}}" value="{{item.code}}"
+                   bind:change="onReasonToggle" data-code="{{item.code}}" />
+        </view>
+      </view>
+
+      <!-- 补充说明 -->
+      <view class="obj-sec-head">
+        <text class="obj-sec-t">补充说明</text>
+        <text class="tiny muted">选填</text>
+      </view>
+      <textarea class="textarea" maxlength="500" placeholder="说说你的怀疑依据…"
+                value="{{note}}" bindinput="onNoteInput"></textarea>
+
+      <!-- 上传物证 -->
+      <view class="obj-sec-head">
+        <text class="obj-sec-t">上传物证</text>
+        <text class="tiny muted">选填</text>
+      </view>
+      <view class="obj-uploads" wx:if="{{uploads.length > 0}}">
+        <view class="obj-upload" wx:for="{{uploads}}" wx:key="url">
+          <image src="{{item}}" mode="aspectFill"></image>
+        </view>
+      </view>
+      <button class="btn ghost block obj-upload-btn" bindtap="chooseEvidence">
+        <k-icon name="paperclip" color="#1C1613" size="28" />
+        <text>上传截图 / 对比图</text>
+      </button>
+
+      <!-- 提交 -->
+      <button class="btn block mt" bindtap="submit">提交异议</button>
+      <view class="center tiny muted mt">异议成立 +1 信用分；不成立 -8</view>
+    </view>
+  </view>
+
+  <view class="loading-text" wx:if="{{loading}}">加载中…</view>
+</view>

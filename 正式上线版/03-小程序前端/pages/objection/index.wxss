@@ -1,0 +1,62 @@
+/* ============================================================================
+ * 亏了 · 提出异议页 · 本页专属样式
+ * ========================================================================== */
+
+/* 「异议理由」那一行标题 */
+.obj-sec-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10rpx;
+  margin: 36rpx 0 16rpx;
+}
+
+.obj-sec-t {
+  font-size: 27rpx;
+  font-weight: 650;
+}
+
+/* 必填的红色星号 */
+.obj-req {
+  color: #F0413E;
+}
+
+/* 理由列表 —— demo 是 list 嵌在 card 里，边框自己画 */
+.obj-list {
+  box-shadow: none;
+  border: 2rpx solid #F0E8E0;
+  border-radius: 24rpx;
+}
+
+/* 「Ta 今天还没有拍照」 */
+.obj-empty {
+  padding: 36rpx;
+  text-align: center;
+  font-size: 26rpx;
+  color: #857A6F;
+}
+
+/* 已上传的物证缩略图 */
+.obj-uploads {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16rpx;
+  margin-bottom: 16rpx;
+}
+
+.obj-upload {
+  width: 120rpx;
+  height: 120rpx;
+  border-radius: 20rpx;
+  overflow: hidden;
+}
+
+.obj-upload image {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.obj-upload-btn {
+  height: 120rpx;
+  font-size: 27rpx;
+}

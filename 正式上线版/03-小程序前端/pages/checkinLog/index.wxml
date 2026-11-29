@@ -1,0 +1,95 @@
+<!--
+  亏了 · 正式上线版 · 打卡历史
+  ===========================================================================
+  【这个页面回答什么】
+    「这一局我到底打了哪天、哪几天断了」
+
+  【结构对齐 demo: PAGES.checkinLog】
+    ① 顶部一张卡：周期区间 + 打卡日历 + 图例
+    ② 「最近记录」列表（点某一条 → 打卡详情）
+    ③ 一行反作弊说明
+
+  【⚠️ 已结算的局也要能看到历史】
+    demo 的口径：已结算的局没有 checkinLogs（那是实时打卡时写的），
+    所以用 photosOf 反推一份。
+    —— 正式版不需要反推：后端 checkin 表里记录一直在，
+       结算后照样查得到。这一页对已结算的局同样正常工作。
+-->
+<view class="page">
+  <view class="status-bar"></view>
+
+  <!-- 导航（demo: navRow「打卡历史」） -->
+  <view class="navbar">
+    <view class="navbar-back" bindtap="onBack">‹</view>
+    <text class="navbar-title">打卡历史</text>
+    <view class="navbar-back"></view>
+  </view>
+
+  <block wx:if="{{flag}}">
+    <!-- ============ ① 日历卡 ============ -->
+    <view class="pad">
+      <view class="card">
+        <view class="bar-row">
+          <text class="bar-row-l">{{periodText}}</text>
+          <text class="bar-row-r">{{flag.checkedDays}} / {{flag.totalDays}} 天</text>
+        </view>
+
+        <view class="cal">
+          <view class="cal-h" wx:for="{{weekdays}}" wx:key="*this">{{item}}</view>
+          <block wx:for="{{calendar}}" wx:key="key">
+            <view wx:if="{{item.pad}}" class="cal-pad"></view>
+            <view wx:else class="cal-d {{item.state}} {{item.today ? 'today' : ''}}"
+                  data-day="{{item.day}}" bindtap="goItem">{{item.day}}</view>
+          </block>
+        </view>
+
+        <view class="cal-legend">
+          <text><text class="cal-dot-mark cal-dot-done"></text>已打卡</text>
+          <text><text class="cal-dot-mark cal-dot-miss"></text>断卡</text>
+          <text><text class="cal-dot-mark cal-dot-makeup"></text>补卡</text>
+          <text><text class="cal-dot-mark cal-dot-none"></text>未打卡</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- ============ ② 最近记录 ============ -->
+    <view class="section">
+      <view class="section-head">
+        <text class="section-title">最近记录</text>
+      </view>
+
+      <view class="list" wx:if="{{logs.length > 0}}">
+        <view class="row tap" wx:for="{{logs}}" wx:key="day"
+              data-day="{{item.day}}" bindtap="goItem">
+          <view class="row-icon {{item.state === 'done' ? 'row-icon-mint' : 'row-icon-rose'}}">
+            <k-icon name="{{item.state === 'done' ? 'check' : 'close'}}" color="{{item.state === 'done' ? '#0B7C4B' : '#C4373C'}}" size="28" />
+          </view>
+          <view class="row-main">
+            <text class="row-title">第 {{item.day}} 天 · {{item.weightText}}</text>
+            <text class="row-sub">{{item.date}}{{item.nodeText}}{{item.verdictText}}</text>
+          </view>
+          <k-icon name="chevR" color="#B3A79A" size="26" />
+        </view>
+      </view>
+
+      <!-- 空态 -->
+      <view class="card empty-record" wx:else>
+        <view class="empty-ico">
+          <k-icon name="calendar" color="#FFFFFF" size="48" />
+        </view>
+        <text class="empty-t">还没有打卡记录</text>
+        <text class="empty-s">第一次打卡完成后，记录会出现在这里</text>
+        <button class="btn btn-primary btn-sm" bindtap="goCheckin">现在去打第一次卡</button>
+      </view>
+    </view>
+
+    <!-- ============ ③ 反作弊说明 ============ -->
+    <view class="pad">
+      <view class="note">
+        <text class="em-b">记录只追加</text> —— 写入后不提供编辑接口。纠错走「作废并重打」并留痕。
+      </view>
+    </view>
+  </block>
+
+  <view class="loading-text" wx:if="{{loading}}">加载中…</view>
+</view>

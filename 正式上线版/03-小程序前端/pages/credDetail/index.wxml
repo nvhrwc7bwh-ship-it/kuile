@@ -1,0 +1,96 @@
+<!--
+  亏了 · 正式上线版 · 「立据」凭证
+  ===========================================================================
+  【这个页面回答什么】
+    「这一局的承诺是什么、锁死了什么」
+
+  【结构对齐 demo: PAGES.credDetail】
+    ① 一张橙色凭证卡（.voucher）
+       · 编号
+       · 发起人 / 目标 / 见证席 / 监督席 / 押金
+       · 随机词 / 时间戳
+       · 扫码见证（小程序里改成「保存凭证图」）
+    ② 一条说明（这张凭证会更新结局）
+
+  【⚠️ 扫码那一块在小程序里怎么处理】
+    demo 是一张 <img src="assets/qr_voucher.png">。
+    —— 小程序里没有「扫码见证」这个动作（那是给站外用的），
+       而且 assets/ 目录在小程序里是没法直接引的。
+    —— 所以这里换成【保存凭证图】按钮：把凭证卡存到相册，
+       别人看到这张图就知道这是一个承诺。
+    —— 按钮本身是真能用的（wx.saveImageToPhotosAlbum），
+       不是占位。
+-->
+<view class="page">
+  <view class="status-bar"></view>
+
+  <!-- 导航（demo: navRow('立据凭证')） -->
+  <view class="navbar">
+    <view class="navbar-back" bindtap="onBack">‹</view>
+    <text class="navbar-title">立据凭证</text>
+    <view class="navbar-back"></view>
+  </view>
+
+  <block wx:if="{{voucher}}">
+    <view class="pad">
+      <view class="voucher">
+        <text class="v-no">{{voucher.no}}</text>
+        <view class="v-line"></view>
+
+        <view class="v-kv">
+          <text class="v-k">发起人</text>
+          <text class="v-v">{{voucher.owner.name}}</text>
+        </view>
+        <view class="v-kv">
+          <text class="v-k">目标</text>
+          <text class="v-v">{{voucher.goalText}}</text>
+        </view>
+        <view class="v-kv">
+          <text class="v-k">见证席</text>
+          <text class="v-v">{{voucher.witnessText}}</text>
+        </view>
+        <view class="v-kv">
+          <text class="v-k">监督席</text>
+          <text class="v-v">{{voucher.supervisorCount}} 人</text>
+        </view>
+        <view class="v-kv">
+          <text class="v-k">押金</text>
+          <text class="v-v">{{voucher.depositText}}</text>
+        </view>
+
+        <view class="v-line"></view>
+
+        <view class="v-kv">
+          <text class="v-k">随机词</text>
+          <text class="v-v">{{voucher.randomWord || '—'}}</text>
+        </view>
+        <view class="v-kv">
+          <text class="v-k">时间戳</text>
+          <text class="v-v">{{voucher.lockedText}} 锁定</text>
+        </view>
+        <view class="v-kv">
+          <text class="v-k">当前结局</text>
+          <text class="v-v">{{voucher.outcome}}</text>
+        </view>
+
+        <view class="v-qr">
+          <view class="v-qr-cap">把这一页截图给别人看，就是一份承诺</view>
+        </view>
+      </view>
+
+      <view class="note">
+        <text class="em-b">这张凭证会更新结局。</text>
+        发起后「立据」页持续更新，最终显示：挣了 / 亏了。
+      </view>
+    </view>
+
+    <view class="sticky-cta">
+      <button class="btn block" bindtap="saveVoucher">
+        <k-icon name="archive" color="#FFFFFF" size="30" />
+        <text>保存凭证图</text>
+      </button>
+    </view>
+  </block>
+
+  <view class="loading-text" wx:if="{{loading}}">加载中…</view>
+</view>

@@ -1,0 +1,7 @@
+{
+  "navigationBarTitleText": "我的 Flag",
+  "navigationStyle": "custom",
+  "usingComponents": {
+    "k-icon": "/components/icon/index"
+  }
+}

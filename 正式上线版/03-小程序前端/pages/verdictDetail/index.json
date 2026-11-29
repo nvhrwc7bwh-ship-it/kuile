@@ -1,0 +1,7 @@
+{
+  "navigationBarTitleText": "判定详情",
+  "navigationStyle": "custom",
+  "usingComponents": {
+    "k-icon": "/components/icon/index"
+  }
+}

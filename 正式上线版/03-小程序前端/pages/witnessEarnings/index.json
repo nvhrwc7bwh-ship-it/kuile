@@ -1,0 +1,7 @@
+{
+  "navigationBarTitleText": "见证席收益",
+  "navigationStyle": "custom",
+  "usingComponents": {
+    "k-icon": "/components/icon/index"
+  }
+}

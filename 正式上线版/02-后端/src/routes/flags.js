@@ -443,4 +443,89 @@ router.get('/:id/checkins', optionalAuth, async (req, res, next) => {
   }
 });
 
+/* ---------------------------------------------------------------------------
+ * 「立据」凭证
+ * ---------------------------------------------------------------------------
+ * ⚠️ demo 的 PAGES.credDetail 是一张橙色的凭证卡：
+ *     编号 / 发起人 / 目标 / 见证席 / 监督席 / 押金 / 随机词 / 时间戳 / 扫码见证
+ *   —— 正式版这些字段全部从数据库拼出来，不写死。
+ *
+ *   ⚠️ 路由顺序要注意
+ *     这条必须排在 router.get('/:id') **之前** ——
+ *     否则「/:id」会先把 'xxx/voucher' 里的 'xxx' 当成 id 吃掉，
+ *     匹配不到再往下走（Express 按注册顺序匹配）。
+ * ------------------------------------------------------------------------ */
+router.get('/:id/voucher', optionalAuth, async (req, res, next) => {
+  try {
+    const f = await db.queryOne(
+      `SELECT f.*, u.nickname, u.avatar_url
+         FROM flag f JOIN user u ON u.id = f.user_id
+        WHERE f.id = ?`,
+      [req.params.id]
+    );
+    if (!f) throw new BizError(ERR.NOT_FOUND, '这个 Flag 不存在');
+
+    /* 见证席名单 */
+    const witnesses = await db.query(
+      `SELECT u.nickname, u.avatar_url, fw.status
+         FROM flag_witness fw JOIN user u ON u.id = fw.user_id
+        WHERE fw.flag_id = ? AND fw.status = 'accepted'
+        ORDER BY fw.invited_at ASC`,
+      [req.params.id]
+    );
+
+    /* 监督席人数 */
+    const sup = await db.queryOne(
+      'SELECT COUNT(*) AS c FROM supervise WHERE flag_id = ?',
+      [req.params.id]
+    );
+
+    /* 押金档位说明：区间（demo: 500（30 天 · 区间 500–2000））
+     * —— 区间来自周期配置（PERIODS[days].depositMin/Max），
+     *    不是信用分档 —— 信用分决定的是「你最多能押多少」，
+     *    周期决定的是「这一档位本身的区间」。 */
+    const period = R.PERIODS[f.period_days] || {};
+    const deposit = Number(f.deposit_paid) || Number(f.deposit_amount) || 0;
+    const depMin = period.depositMin || 0;
+    const depMax = period.depositMax || 0;
+
+    /* 随机词：取第一次打卡用的那个随机词（打卡时写在纸上的那一个） */
+    const firstCheckin = await db.queryOne(
+      `SELECT random_word FROM checkin
+        WHERE flag_id = ? AND random_word IS NOT NULL AND random_word <> ''
+        ORDER BY day_index ASC LIMIT 1`,
+      [req.params.id]
+    );
+
+    res.json(ok({
+      id: f.id,
+      /* 编号：拿 flag id 的前 6 位大写 —— 稳定、可复刻、可念出来 */
+      no: ('立据 · 编号 ' + String(f.id).replace(/-/g, '').slice(0, 6).toUpperCase()),
+      owner: {
+        id: f.user_id,
+        name: f.nickname,
+        avatar: f.avatar_url,
+      },
+      goal: {
+        title: f.title,
+        startWeight: Number(f.start_weight),
+        targetWeight: Number(f.target_weight),
+        days: f.period_days,
+      },
+      witnesses: witnesses.map(function (w) {
+        return { name: w.nickname, avatar: w.avatar_url };
+      }),
+      supervisorCount: sup ? Number(sup.c) : 0,
+      deposit: deposit,
+      depositRange: depMax > depMin ? (depMin + '–' + depMax) : String(depMin),
+      randomWord: firstCheckin ? firstCheckin.random_word : '',
+      lockedAt: f.created_at,
+      status: f.status,
+      outcome: f.status === 'success' ? '挣了' : (f.status === 'failed' ? '亏了' : '进行中'),
+    }));
+  } catch (e) {
+    next(e);
+  }
+});
+
 module.exports = router;

@@ -1,0 +1,198 @@
+/**
+ * 亏了 · 正式上线版 · 招募详情
+ * ---------------------------------------------------------------------------
+ * 【这个页面回答什么】
+ *   「Ta 在招见证席，我该不该去」
+ *
+ * 【结构对齐 demo: PAGES.recruitDetail】
+ *   ① 发起人
+ *   ② 他立的 Flag 是什么
+ *   ③ 招募状态
+ *   ④ 已经报名的人
+ *   ⑤ 「我想参加」
+ *
+ * 【⚠️ 见证席上限统一 10 人】
+ *   demo 的用户口径（2026-11-24 Part 五①）：
+ *   「已有见证席人数上限固定为 10 人，不区分目标或个人。」
+ *   —— 所以这里不再按周期算坑位，一律 10。
+ *
+ * 【数据来源】
+ *   GET  /api/witness/recruit/:flagId   招募状态 + 报名名单
+ *   GET  /api/flags/:id                  这一局本身（标题 / 体重 / 押金）
+ */
+const api = require('../../utils/api');
+
+/* 见证席上限（用户口径：统一 10 人） */
+const WITNESS_MAX = 10;
+
+Page({
+  data: {
+    loading: true,
+    flagId: '',
+    recruitId: '',
+    recruit: { open: false, applicants: [] },
+  },
+
+  onLoad(options) {
+    this.setData({ flagId: (options && options.id) || '' });
+    this.load();
+  },
+
+  load() {
+    const that = this;
+    const id = this.data.flagId;
+    if (!id) {
+      this.setData({ loading: false });
+      return Promise.resolve();
+    }
+
+    /* ① 这一局本身 */
+    return api.get('/api/flags/' + id).then(function (res) {
+      if (!res || res.code !== 0) {
+        that.setData({ loading: false });
+        return null;
+      }
+      const f = res.data;
+      that.setData({ flag: f });
+
+      /* ② 招募状态 */
+      return api.get('/api/witness/recruit/' + id).then(function (res2) {
+        if (!res2 || res2.code !== 0) {
+          that.setData({ loading: false });
+          return;
+        }
+        const r = res2.data;
+        if (!r.open) {
+          that.setData({ loading: false, recruit: { open: false, applicants: [] } });
+          return;
+        }
+        that.setData({ recruitId: r.id, loading: false, recruit: that.build(f, r) });
+      });
+    }).catch(function () {
+      that.setData({ loading: false });
+    });
+  },
+
+  /** 把招募数据拼成这一页要的样子 */
+  build(f, r) {
+    const applicants = (r.applicants || []).map(function (a) {
+      return {
+        userId: a.userId,
+        name: a.name,
+        avatar: a.avatar,
+        initial: (a.name || '?').slice(0, 1),
+        creditScore: a.creditScore,
+        subText: tierName(a.creditScore),
+        accepted: false,
+      };
+    });
+
+    const filled = (f.witnesses || []).length + applicants.length;
+
+    return {
+      open: true,
+      owner: {
+        id: f.user && f.user.id,
+        name: (f.user && f.user.name) || '有人',
+        avatar: (f.user && f.user.avatar) || '',
+        initial: ((f.user && f.user.name) || '?').slice(0, 1),
+        userCode: '',
+        subText: '',
+      },
+      goal: {
+        title: f.title,
+        startWeight: f.startWeight,
+        targetWeight: f.targetWeight,
+        days: f.totalDays || f.days,
+        deposit: Number(f.depositPaid !== undefined ? f.depositPaid : f.deposit) || 0,
+      },
+      witnessCount: (f.witnesses || []).length,
+      slots: WITNESS_MAX,
+      filled: filled,
+      applicantCount: applicants.length,
+      acceptedCount: 0,
+      applicants: applicants,
+      remainText: remainText(r.deadlineAt),
+      joined: false,
+      statusText: statusText(f.status),
+      statusCls: statusPillCls(f.status),
+    };
+  },
+
+  /* ---------------- 交互 ---------------- */
+
+  goOwner() {
+    const id = this.data.recruit.owner && this.data.recruit.owner.id;
+    if (id) wx.navigateTo({ url: '/pages/profile/index?id=' + id });
+  },
+
+  /** 报名参加 */
+  apply() {
+    const that = this;
+    const recruitId = this.data.recruitId;
+    if (!recruitId) {
+      wx.showToast({ title: '招募已经结束了', icon: 'none' });
+      return;
+    }
+    api.post('/api/witness/recruit/apply', { recruitId: recruitId }).then(function (res) {
+      if (res && res.code === 0) {
+        wx.showToast({ title: '报名成功', icon: 'success' });
+        that.load();
+      }
+    }).catch(function () {});
+  },
+
+  onBack() {
+    wx.navigateBack();
+  },
+});
+
+/* ---------------------------------------------------------------------------
+ * 小工具
+ * ------------------------------------------------------------------------- */
+
+/** 截止倒计时文案（demo: fmtRecruitRemain） */
+function remainText(deadlineAt) {
+  if (!deadlineAt) return '已截止';
+  const end = new Date(deadlineAt).getTime();
+  if (!isFinite(end)) return '—';
+  const diff = end - Date.now();
+  if (diff <= 0) return '已截止';
+  const hours = Math.floor(diff / 3600000);
+  const minutes = Math.floor((diff % 3600000) / 60000);
+  if (hours >= 24) {
+    return '还有 ' + Math.floor(hours / 24) + ' 天 ' + (hours % 24) + ' 小时';
+  }
+  if (hours >= 1) return '还有 ' + hours + ' 小时 ' + minutes + ' 分';
+  return '还有 ' + minutes + ' 分钟';
+}
+
+/** 状态 → 文案 */
+function statusText(s) {
+  if (s === 'prep') return '筹备中';
+  if (s === 'running') return '进行中';
+  if (s === 'settling') return '结算中';
+  if (s === 'success') return '挣了';
+  if (s === 'failed') return '亏了';
+  if (s === 'cancelled') return '已取消';
+  return '进行中';
+}
+
+/** 状态 → 徽标类 */
+function statusPillCls(s) {
+  if (s === 'prep') return 'tag-outline';
+  if (s === 'running') return 'tag-brand';
+  if (s === 'settling') return 'tag-amber';
+  if (s === 'success') return 'tag-mint';
+  return 'tag-gray';
+}
+
+/** 信用分 → 档位名 */
+function tierName(score) {
+  const s = Number(score) || 0;
+  if (s >= 90) return '卓越';
+  if (s >= 80) return '优秀';
+  if (s >= 70) return '良好';
+  if (s >= 60) return '普通';
+  return '受限';
+}
