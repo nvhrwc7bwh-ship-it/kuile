@@ -1,0 +1,6 @@
+{
+  "navigationStyle": "custom",
+  "usingComponents": {
+    "text-page": "/components/text-page/index"
+  }
+}

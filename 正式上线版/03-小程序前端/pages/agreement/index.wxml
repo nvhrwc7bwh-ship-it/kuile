@@ -1,0 +1,2 @@
+<!-- 用户协议（对应 demo: PAGES.agreement） -->
+<text-page title="用户协议" content="{{content}}" />

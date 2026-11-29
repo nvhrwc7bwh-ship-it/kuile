@@ -1,0 +1,2 @@
+<!-- 押金协议（对应 demo: PAGES.depositAgreement） -->
+<text-page title="押金协议" content="{{content}}" />

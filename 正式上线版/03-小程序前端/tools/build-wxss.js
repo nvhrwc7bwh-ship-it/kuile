@@ -300,6 +300,36 @@ const FAMILIES = [
   'c2', 'c4', 'cols3', 'divider', 'mini',
   'screen-scroll', 'icon-only',
   'cancel-link', 'guest-link',
+
+  /* ==================================================================
+   * 第三阶段新增（Phase 3）—— 入口页（启动页 / 登录页）
+   * ==================================================================
+   * 【为什么现在才加】
+   *   启动页和登录页是 demo 的第 1、2 页，一直没被列进白名单 ——
+   *   所以 tokens.wxss 里根本没有 .splash / .sp-* / .login-* 这些类，
+   *   页面即使写出来也是「无样式的裸元素」。
+   *
+   * 【登录页为什么不能用 .seg 复用】
+   *   demo 的 .login-tabs 是【药丸分段控件】：
+   *     · 圆角 999px（不是 .seg 的 12px）
+   *     · 选中态是【品牌橙底白字】（.seg 是白底黑字）
+   *     · 有个 .seg-thumb 指示块靠 transform 定位
+   *   跟 .seg 差别太大，所以单独成一族。
+   * ================================================================== */
+  /* ---- 启动页（splash / sp-*）---- */
+  'splash', 'sp-logo', 'sp-q', 'sp-s', 'sp-btn', 'sp-foot',
+  /* ---- 登录页（login-* / lh-* / ld-*）---- */
+  'login-page', 'login-deco', 'ld-arc',
+  'login-top', 'lh-dog', 'lh-logo',
+  'login-tabs', 'seg-thumb',
+  'login-card', 'login-panes', 'login-pane',
+  'login-check', 'code-row', 'code-btn',
+  'login-foot', 'login-sheet',
+  /* ---- 可点击的文字（demo 的 .tap-val：虚线下划线）----
+   * ⚠️ demo 里到处都在用（协议链接、ID号、数字…），
+   *    但它一直是【独立定义】的规则，不属于任何家族 ——
+   *    白名单不列出来就整组丢失，那些文字就没有虚线下划线了。 */
+  'tap-val',
 ];
 
 /* 小程序 WXML 里直接用的 <view> 类名，demo 没有 → 由 adapter.wxss 手写 */

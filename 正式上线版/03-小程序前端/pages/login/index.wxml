@@ -1,0 +1,54 @@
+<!-- 登录页（对应 demo: PAGES.login） -->
+<view class="login-page">
+
+  <!-- 装饰弧线背景层 -->
+  <view class="login-deco">
+    <view class="ld-arc ld-a"></view>
+    <view class="ld-arc ld-b"></view>
+    <view class="ld-arc ld-c"></view>
+    <view class="ld-arc ld-d"></view>
+    <view class="ld-arc ld-e"></view>
+  </view>
+
+  <!-- 柴犬头像 + 大字「亏了」 -->
+  <view class="login-top">
+    <image class="lh-dog" src="/assets/dog_new.png" mode="aspectFit" />
+    <text class="lh-logo">亏了</text>
+  </view>
+
+  <!-- 登录卡片 -->
+  <view class="login-card">
+
+    <!-- 协议勾选（两个登录按钮都被它 gate 住） -->
+    <k-check checked="{{agreed}}" cls="login-check" bind:change="toggleAgree">
+      <text>我已阅读并同意</text>
+      <text class="em-b" catchtap="goAgreement">《用户协议》</text>
+      <text class="em-b" catchtap="goPrivacy">《隐私政策》</text>
+    </k-check>
+
+    <!-- 微信登录面板 -->
+    <view class="login-panes">
+      <view class="login-pane on">
+        <button class="btn wx block {{agreed ? '' : 'disabled'}}"
+                disabled="{{!agreed || logging}}"
+                bindtap="onLogin">
+          <k-icon name="wechat" color="#FFFFFF" size="36" />
+          <text>微信一键登录</text>
+        </button>
+
+        <!-- A 方案：不做手机号验证码，这里说明为什么 -->
+        <text class="login-more">更多登录方式将在后续版本开放</text>
+      </view>
+    </view>
+  </view>
+
+  <!-- 不登录也能看 -->
+  <button class="guest-link" bindtap="goGuest">先吃瓜围观</button>
+
+  <!-- 底部协议链接 -->
+  <view class="login-foot">
+    <text class="tap-val" bindtap="goAgreement">用户协议</text>
+    <text class="sep">|</text>
+    <text class="tap-val" bindtap="goPrivacy">隐私政策</text>
+  </view>
+</view>

@@ -37,6 +37,8 @@ Page({
     witnessPending: 0,
     followingCount: 0,
     supervisedCount: 0,
+    /* 「更多功能」折叠区默认收起（demo: fold() 的默认状态） */
+    moreOpen: false,
     loading: true,
   },
 
@@ -119,8 +121,13 @@ Page({
     if (id) wx.navigateTo({ url: '/pages/flag/index?id=' + id });
   },
 
+  /** 展开 / 收起「更多功能」折叠区 */
+  toggleMore() {
+    this.setData({ moreOpen: !this.data.moreOpen });
+  },
+
   goAllFlags() {
-    wx.showToast({ title: '全部记录将在下一版开放', icon: 'none' });
+    wx.navigateTo({ url: '/pages/myFlags/index' });
   },
 
   goWitness() {
@@ -128,15 +135,23 @@ Page({
   },
 
   goFollowing() {
-    wx.showToast({ title: '「我关注的人」列表将在下一版开放', icon: 'none' });
+    wx.navigateTo({ url: '/pages/following/index' });
   },
 
   goSupervised() {
-    wx.showToast({ title: '「我监督的局」列表将在下一版开放', icon: 'none' });
+    wx.navigateTo({ url: '/pages/subs/index' });
+  },
+
+  goWitnessEarnings() {
+    wx.navigateTo({ url: '/pages/witnessEarnings/index' });
+  },
+
+  goSupervisorCard() {
+    wx.navigateTo({ url: '/pages/supervisorCard/index' });
   },
 
   goEditProfile() {
-    wx.showToast({ title: '编辑资料页将在下一版开放', icon: 'none' });
+    wx.navigateTo({ url: '/pages/editProfile/index' });
   },
 
   /** 点头像 → 更换头像的入口（demo: .me-ava-cam 小相机徽标） */
@@ -145,14 +160,22 @@ Page({
   },
 
   goAgreement() {
-    wx.showToast({ title: '用户协议已内置在提审材料中', icon: 'none' });
+    wx.navigateTo({ url: '/pages/agreement/index' });
   },
 
   goPrivacy() {
-    wx.showToast({ title: '隐私政策已内置在提审材料中', icon: 'none' });
+    wx.navigateTo({ url: '/pages/privacy/index' });
+  },
+
+  goSafeStop() {
+    wx.navigateTo({ url: '/pages/safeStop/index' });
+  },
+
+  goDepositAgreement() {
+    wx.navigateTo({ url: '/pages/depositAgreement/index' });
   },
 
   goAppeal() {
-    wx.showToast({ title: '客服邮箱：support@kuile.app', icon: 'none' });
+    wx.navigateTo({ url: '/pages/appeal/index' });
   },
 });

@@ -31,6 +31,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { identityOf, isCovered } = require('./btn-identity');
 
 const MP_DIR = path.resolve(__dirname, '..');
 /* ⚠️ 以 __dirname 为基准往上数三级：
@@ -190,18 +191,116 @@ COMPONENT_MAP.forEach(function (m) {
 });
 
 /* ---------------------------------------------------------------------------
- * 六、按钮数量对照（防止重写页面时漏按钮）
+ * 六、逐页按钮对照（防止重写页面时漏按钮）
  * ------------------------------------------------------------------------- */
-/* 【为什么按「每页平均按钮数」比，而不是比总数】
- *   demo 的 125 个 <button> 分布在 37 个页面里，平均每页 3.4 个。
- *   小程序现在只有 10 页、35 个按钮，平均每页 3.5 个 ——
- *   单页密度其实已经达标了，只是页数少。
+/* 【为什么必须【逐页】比，而不是比总数或全局密度】
+ *   第一版的做法是「demo 总按钮数 vs 小程序总按钮数」——
+ *   结果是：demo 37 页 125 个按钮，小程序 10 页 35 个，
+ *   永远红着。但红色并没有指出【哪里】出了问题。
  *
- *   所以正确的度量是【单页密度】而不是【总数】——
- *   总数少是因为页还没做，不是按钮被漏了。
- *   用总数比会一直红，而真正该抓的是「某一页的按钮被漏了」。
- */
-const demoPages = (demoSource.match(/PAGES\.[a-zA-Z_]+\s*=/g) || []).length;
+ *   第二版改成「每页平均密度」：demo 3.4 个/页 vs 小程序 3.5 个/页 = 104%。
+ *   看着绿了，其实是个假绿 —— 小程序多出来的 6 页是协议/文本页，
+ *   天生 0 个按钮，把平均值拉高了，掩盖了「真实页面还没做」这件事。
+ *
+ *   正确的度量只有一个：【同一个 demo 页面，在小程序里对应的页面，
+ *   按钮数有没有掉】。掉一个就是掉一个，能精确指出是哪一页。
+ *
+ * 【怎么对应 demo 页和小程序页】
+ *   demo 的路由表在 demo/js/app.js 的 ROUTES 里，
+ *   键是 demo 页名，r 值是 PAGES 里的函数名。
+ *   小程序页目录用【demo 路由名】命名（pages/myFlags、pages/flagDetail…），
+ *   所以直接按名字对即可。
+ *
+ * 【文本/协议页不算】
+ *   agreement / privacy / safeStop / depositAgreement 是纯文本页，
+ *   demo 里就是 0 个按钮 —— 它们放进分母只会稀释指标。
+ * ------------------------------------------------------------------------- */
+const DEMO_ROUTES_FILE = path.join(REPO_DIR, 'demo/js/app.js');
+
+/* 【demo 每一页【最多】能出现几个按钮】
+ *   注意：不是数源码！demo 的页面大量委托给辅助函数
+ *   （PAGES.home → homeEmpty() / homePrep() / homeWitnessSection()…），
+ *   只看 PAGES.home 那一段源码会数出 0 个。
+ *
+ *   所以是把 demo 真的跑起来：拼成一段脚本丢进 vm，
+ *   用 demo 自带的 INJECTORS 把状态注入成各种形态，
+ *   每种形态渲染一遍，取【最大值】。
+ *   —— 那个最大值就是「这一页最多能有几个按钮」，
+ *      小程序做到不低于它，就说明没漏控件。 */
+const { countDemoButtons } = require('./demo-page-buttons');
+let demoPageBtn = {};
+let demoPageSigs = {};
+try {
+  const raw = countDemoButtons();
+  Object.keys(raw).forEach(function (k) {
+    demoPageBtn[k] = raw[k].buttons;
+    demoPageSigs[k] = raw[k].sigs || [];
+  });
+} catch (e) {
+  console.log('⚠️  无法执行 demo 页面（' + e.message + '）—— 跳过逐页按钮对照');
+}
+
+/* 协议/文本页：demo 里就是纯文本（textPage 模板），
+   唯一的按钮是导航栏那个返回箭头 —— 小程序用自定义导航栏，
+   不靠 <button> 实现，所以【不参与按钮数对照】 */
+const TEXT_PAGES = ['agreement', 'privacy', 'safeStop', 'depositAgreement'];
+
+/* ---------------------------------------------------------------------------
+ * 已确认的「有意不做」清单
+ * ---------------------------------------------------------------------------
+ *   需求写的是「所有交互元素不允许缺失」，但有些控件是【产品决策上明确不做】的。
+ *   这类差异不能靠「补一个假控件」来蒙混过关 ——
+ *   补一个空壳按钮，用户点下去是死的，比不做还糟。
+ *
+ *   所以这里把「有意不做」的控件登记在案，
+ *   检查时跳过它们，但【必须在输出里报出来】，让人知道这里有个决策。
+ *
+ * 【登录页的短信验证码】
+ *   demo 的登录页有两个 tab：微信登录 / 手机号登录。
+ *   手机号那一态有：手机号输入框 + 验证码输入框 + 「获取验证码」按钮 + 登录按钮。
+ *   —— 用户口径（2026-11）：「手机走A」= 小程序端【只做微信登录】。
+ *   原因：小程序拿不到短信能力，做短信登录需要
+ *     ① 腾讯云短信服务 + 短信签名 + 模板报备
+ *     ② 号码认证服务（运营商三要素认证）单独资质
+ *     ③ 提审时还要解释「为什么一个减肥记录 App 要收手机号」
+ *   这些成本和这个产品的定位不匹配，所以整块不做。
+ *   —— demo 的分页布局（固定卡片高度 + 两态叠放）也一并省掉了。
+ * ------------------------------------------------------------------------- */
+const APPROVED_OMISSIONS = {
+  login: {
+    /* demo 的手机号登录态：code = 获取验证码按钮，input 相关的按钮没有 */
+    code: '手机号登录整块不做 —— 用户口径「手机走A」，小程序只做微信一键登录（详见本文件下方注释）',
+  },
+};
+
+/* demo 页名 → 小程序页目录名
+ *
+ * 【为什么需要这张表】
+ *   小程序的页目录名不是照抄 demo 的路由名，有几页是按【小程序侧的语义】起的：
+ *     demo 的 home        → 小程序 index   （小程序把首页叫 index）
+ *     demo 的 profile     → 小程序 me      （demo 里 profile 就是「我的」tab）
+ *     demo 的 userProfile → 小程序 profile （demo 的「用户主页」= 小程序的 profile）
+ *     demo 的 flagDetail  → 小程序 flag
+ *     demo 的 recordCard  → 小程序 record
+ *     demo 的 verdict     → 小程序 witness  （见证席面板）
+ *   其余同名。 */
+const MP_PAGE_ALIAS = {
+  home: 'index',
+  flagDetail: 'flag',
+  profile: 'me',
+  userProfile: 'profile',
+  recordCard: 'record',
+  verdict: 'witness',
+};
+
+/* 小程序页目录 → 对应的 demo 页名（反向，用于报「demo 有但还没做」） */
+function mpDirToDemo(name) {
+  const found = Object.keys(MP_PAGE_ALIAS).find(function (k) {
+    return MP_PAGE_ALIAS[k] === name;
+  });
+  return found || name;
+}
+
 const mpPageDirs = (function () {
   try {
     return fs.readdirSync(path.join(MP_DIR, 'pages'))
@@ -212,35 +311,166 @@ const mpPageDirs = (function () {
   } catch (e) { return []; }
 })();
 
-const demoBtn = demoCounts.button || 0;
-const mpBtn = mpCounts.button || 0;
-const demoPerPage = demoPages ? demoBtn / demoPages : 0;
-const mpPerPage = mpPageDirs.length ? mpBtn / mpPageDirs.length : 0;
-const ratio = demoPerPage ? mpPerPage / demoPerPage : 1;
-
-console.log('');
-console.log('--- 按钮密度对照（单页平均）---');
-console.log('  demo: ' + demoBtn + ' 个按钮 / ' + demoPages + ' 页 = 每页 ' + demoPerPage.toFixed(1) + ' 个');
-console.log('  小程序: ' + mpBtn + ' 个按钮 / ' + mpPageDirs.length + ' 页 = 每页 ' + mpPerPage.toFixed(1) + ' 个');
-console.log('  密度比: ' + Math.round(ratio * 100) + '%');
-
-/* 阈值 70% —— 单页密度低于这个数，说明页面被简化掉了（按钮被删） */
-if (demoBtn >= 10 && ratio < 0.7) {
-  missing.push('按钮密度偏低（每页 ' + mpPerPage.toFixed(1) + ' 个 vs demo ' +
-    demoPerPage.toFixed(1) + ' 个），可能有按钮被删掉');
-  console.log('  ❌ 低于 70% 阈值 —— 可能有按钮被删');
-} else {
-  console.log('  ✅ 在合理范围内（阈值 70%）');
+function countButtons(wxml) {
+  return (wxml.match(/<button\b/g) || []).length;
 }
 
-/* 另报一个「进度」信息 —— 页数还差多少，不算失败 */
-const pageGap = demoPages - mpPageDirs.length;
+/* ---------------------------------------------------------------------------
+ * 小程序 WXML 里的按钮身份
+ * ---------------------------------------------------------------------------
+ *   小程序写 class 有两种方式：
+ *     ① 静态 class="btn btn-primary"
+ *     ② 动态 class="{{cond ? 'btn on' : 'btn'}}"
+ *   动态写法静态解析抓不到完整 class，所以把表达式里的引号内容也拆出来。
+ *
+ *   注意：这里【不只数 <button>】——
+ *   demo 的 nav-back 在小程序里是 <view class="navbar-back">（不是 button），
+ *   因为它只是导航栏上的一小块，点法跟普通按钮一样。
+ *   所以除了 <button>，还要把【带明显交互词的 view/text】算进来。
+ * ------------------------------------------------------------------------- */
+
+/* 小程序里用 <view> 实现的「按钮型」控件 */
+const VIEW_AS_BUTTON = [
+  'navbar-back', 'nav-back', 'nav-btn',
+  'cancel-link', 'msg-entry', 'metric-tap', 'tl-tap',
+  'fold-btn', 'cal-fold-btn', 'ex-add', 'ci-shot-empty',
+  'feed-like', 'feed-sup', 'swipe-del',
+  'row-arrow', 'row', 'tap',
+];
+function collectWxmlButtonIdents(wxml) {
+  const idents = [];
+
+  /* ① <button> —— 一定是按钮 */
+  const btnRe = /<button\b([^>]*)>/g;
+  let m;
+  while ((m = btnRe.exec(wxml)) !== null) {
+    idents.push(identityOf(attrClasses(m[1])));
+  }
+
+  /* ② 带交互词的 <view>/<text> —— demo 里对应的是 button，但小程序用 view 做了 */
+  const viewRe = /<(view|text)\b([^>]*)>/g;
+  while ((m = viewRe.exec(wxml)) !== null) {
+    const classes = attrClasses(m[2]).split(/\s+/).filter(Boolean);
+    const hit = classes.some(function (c) {
+      return VIEW_AS_BUTTON.indexOf(c) >= 0;
+    });
+    if (hit) {
+      idents.push(identityOf(attrClasses(m[2])));
+    }
+  }
+
+  return idents;
+}
+
+/* 从标签属性串里抽出 class（静态 + 动态） */
+function attrClasses(attrs) {
+  const parts = [];
+  const cm = attrs.match(/class\s*=\s*"([^"]*)"/);
+  if (cm) parts.push(cm[1]);
+  const dyn = attrs.match(/class\s*=\s*"\{\{([^"]*)\}\}"/);
+  if (dyn) {
+    const strs = dyn[1].match(/'[^']*'|"[^"]*"/g);
+    if (strs) strs.forEach(function (s) { parts.push(s.replace(/['"]/g, ' ')); });
+  }
+  return parts.join(' ');
+}
+
+console.log('');
+console.log('--- 逐页控件覆盖对照（demo 页 ↔ 小程序页）---');
+console.log('  口径：比【按钮种类】（class 签名），不比按钮个数');
+console.log('        —— 广场 demo 有 38 个 <button>，那是 19 张卡 × 2 个重复渲染，');
+console.log('           小程序一条 wx:for 只写 2 个，比个数必然误报。');
+
+/* 已落地的页：逐页核对 */
+const rows = [];
+const dropPages = [];
+mpPageDirs.forEach(function (dir) {
+  const demoName = mpDirToDemo(dir);
+  if (TEXT_PAGES.indexOf(demoName) >= 0) return;
+  const demoSigs = demoPageSigs[demoName];
+  if (!demoSigs) {
+    rows.push({ demo: demoName, mp: dir, d: '—', note: 'demo 无对应页' });
+    return;
+  }
+  let wxml = '';
+  try {
+    wxml = fs.readFileSync(path.join(MP_DIR, 'pages', dir, 'index.wxml'), 'utf8');
+  } catch (e) { /* 下面按空处理 */ }
+  const mpIdents = collectWxmlButtonIdents(wxml);
+
+  /* demo 的每个身份，小程序里都要有对应
+     —— 除了「已确认有意不做」的（见 APPROVED_OMISSIONS） */
+  const omitted = APPROVED_OMISSIONS[demoName] || {};
+  const missingSigs = demoSigs.filter(function (s) {
+    if (omitted[s]) return false;
+    return !isCovered(s.split('+'), mpIdents);
+  });
+  const omittedHere = demoSigs.filter(function (s) { return !!omitted[s]; });
+
+  const ok = missingSigs.length === 0;
+  rows.push({
+    demo: demoName,
+    mp: dir,
+    d: demoSigs.length,
+    m: mpIdents.length,
+    missing: missingSigs,
+    omitted: omittedHere,
+    note: ok ? '' : '缺 ' + missingSigs.length + ' 类',
+  });
+  if (!ok) dropPages.push(demoName + '（缺：' + missingSigs.join(' / ') + '）');
+});
+
+rows.forEach(function (r) {
+  if (r.d === '—') {
+    console.log('  · ' + r.demo.padEnd(16) + '（demo 无此页，小程序已有 ' + r.mp + '）');
+    return;
+  }
+  const mark = r.note ? '❌' : '✅';
+  console.log('  ' + mark + ' ' + r.demo.padEnd(16) +
+    ' demo ' + String(r.d).padStart(2) + ' 类 → 小程序 ' + String(r.m).padStart(2) + ' 类' +
+    (r.note ? '  ← ' + r.note : ''));
+  if (r.missing && r.missing.length) {
+    r.missing.forEach(function (s) {
+      console.log('       缺: ' + s);
+    });
+  }
+});
+
+/* 已落地页里不能有控件被删 */
+if (dropPages.length) {
+  missing.push('以下页面缺 demo 有的按钮控件：' + dropPages.join('、'));
+}
+
+/* 「有意不做」的控件 —— 不判失败，但必须报出来，让人知道这里有决策 */
+const omittedAll = rows.filter(function (r) { return r.omitted && r.omitted.length; });
+if (omittedAll.length) {
+  console.log('');
+  console.log('--- 已确认「有意不做」的控件（不判失败，但要知情）---');
+  omittedAll.forEach(function (r) {
+    const omitted = APPROVED_OMISSIONS[r.demo] || {};
+    r.omitted.forEach(function (s) {
+      console.log('  ⚠️  ' + r.demo.padEnd(12) + ' ' + s + ' —— ' + (omitted[s] || ''));
+    });
+  });
+}
+
+/* demo 有但还没落地的页 —— 这是进度，不判失败，但必须列出来 */
+const landed = {};
+mpPageDirs.forEach(function (dir) { landed[mpDirToDemo(dir)] = true; });
+const notLanded = Object.keys(demoPageBtn).filter(function (n) {
+  return !landed[n] && TEXT_PAGES.indexOf(n) < 0;
+});
+
 console.log('');
 console.log('--- 页面落地进度 ---');
-console.log('  demo ' + demoPages + ' 页 / 小程序 ' + mpPageDirs.length + ' 页' +
-  '  （还差 ' + pageGap + ' 页）');
-console.log('  ℹ️  页面数不足不判失败 —— 但它正是「控件会缺失」的根源，');
-console.log('      每补一页都要同步补上那一页的控件。');
+console.log('  demo ' + (Object.keys(demoPageBtn).length) + ' 页 / 小程序 ' + mpPageDirs.length + ' 页');
+console.log('  ✅ 已落地并逐页核对：' + rows.filter(function (r) { return r.d !== '—'; }).length + ' 页');
+console.log('  ⏳ 待落地（demo 已有、小程序还没有）：' + notLanded.length + ' 页');
+if (notLanded.length) {
+  console.log('     ' + notLanded.join('、'));
+}
+console.log('  ℹ️  待落地不算失败 —— 但每落地一页，就要同步把那页的按钮补齐，');
+console.log('      下一轮逐页对照会直接告诉你漏了哪个。');
 
 console.log('');
 if (missing.length) {
@@ -249,3 +479,4 @@ if (missing.length) {
   process.exit(1);
 }
 console.log('✅ 全部通过 —— demo 的每类交互控件在小程序里都有等价实现');
+

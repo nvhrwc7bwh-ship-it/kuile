@@ -1,5 +1,7 @@
 {
   "pages": [
+    "pages/splash/index",
+    "pages/login/index",
     "pages/index/index",
     "pages/square/index",
     "pages/notifs/index",
@@ -9,7 +11,11 @@
     "pages/flag/index",
     "pages/witness/index",
     "pages/profile/index",
-    "pages/record/index"
+    "pages/record/index",
+    "pages/agreement/index",
+    "pages/privacy/index",
+    "pages/safeStop/index",
+    "pages/depositAgreement/index"
   ],
   "window": {
     "navigationStyle": "custom",
@@ -34,7 +40,8 @@
     "k-dialog": "/components/dialog/index",
     "k-picker": "/components/picker/index",
     "k-check": "/components/check/index",
-    "k-seg": "/components/seg/index"
+    "k-seg": "/components/seg/index",
+    "text-page": "/components/text-page/index"
   },
   "style": "v2",
   "sitemapLocation": "sitemap.json",

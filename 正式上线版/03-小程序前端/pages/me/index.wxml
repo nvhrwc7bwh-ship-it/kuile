@@ -170,6 +170,46 @@
           <k-icon name="chevR" color="#B3A79A" size="26" />
         </view>
       </view>
+
+      <!-- ============ ④-b 「更多功能」折叠区（demo: fold('更多功能', …)）============
+           demo 这里有一个【可展开/收起的折叠块】，里面藏着两行：
+             · 见证席收益   → witnessEarnings 页
+             · 我的记录卡   → supervisorCard 页
+           —— 折叠块的意义是【这两行是低频入口】，不展开就看不见，
+              避免功能区一上来就七八行把「我关注的人 / 我监督的局」这些高频项挤下去。
+           ⚠️ 之前这一块整个漏掉了 —— 对照 demo 才发现少了两个入口。 -->
+      <view class="fold {{moreOpen ? 'fold-open' : ''}}">
+        <view class="fold-btn" bindtap="toggleMore">
+          <text>更多功能</text>
+          <k-icon name="chevR" color="#B3A79A" size="26" />
+        </view>
+        <view class="fold-body">
+          <view class="fold-inner">
+            <view class="list sparse fold-list">
+              <view class="row tap" bindtap="goWitnessEarnings">
+                <view class="row-icon">
+                  <k-icon name="scale2" color="#FF6B00" size="28" />
+                </view>
+                <view class="row-main">
+                  <text class="row-title">见证席收益</text>
+                </view>
+                <text class="row-val">{{witnessCount}}</text>
+                <k-icon name="chevR" color="#B3A79A" size="26" />
+              </view>
+              <view class="row tap" bindtap="goSupervisorCard">
+                <view class="row-icon">
+                  <k-icon name="ticket" color="#FF6B00" size="28" />
+                </view>
+                <view class="row-main">
+                  <text class="row-title">我的记录卡</text>
+                  <text class="row-sub">「我监督了 30 天」</text>
+                </view>
+                <k-icon name="chevR" color="#B3A79A" size="26" />
+              </view>
+            </view>
+          </view>
+        </view>
+      </view>
     </view>
 
     <!-- ============ ⑤ 法律与安全 ============ -->
@@ -194,6 +234,28 @@
           </view>
           <view class="row-main">
             <text class="row-title">隐私政策</text>
+          </view>
+          <k-icon name="chevR" color="#B3A79A" size="26" />
+        </view>
+        <!-- ⚠️ demo 的「法律与安全」是 5 行，这里之前漏了 2 行：
+             安全减重须知 + 押金协议。
+             —— 漏掉的后果：用户在小程序里【点不到】这两份协议，
+                提审时「协议入口可达」这一项会挂。 -->
+        <view class="row tap" bindtap="goSafeStop">
+          <view class="row-icon">
+            <k-icon name="stop" color="#FF6B00" size="28" />
+          </view>
+          <view class="row-main">
+            <text class="row-title">安全减重须知</text>
+          </view>
+          <k-icon name="chevR" color="#B3A79A" size="26" />
+        </view>
+        <view class="row tap" bindtap="goDepositAgreement">
+          <view class="row-icon">
+            <k-icon name="wallet" color="#FF6B00" size="28" />
+          </view>
+          <view class="row-main">
+            <text class="row-title">押金协议</text>
           </view>
           <k-icon name="chevR" color="#B3A79A" size="26" />
         </view>

@@ -1,0 +1,87 @@
+/* ============================================================================
+ * 亏了 · 文本页样式
+ * ---------------------------------------------------------------------------
+ * 【说明】
+ *   .navbar / .navbar-back / .navbar-title / .card 全部来自
+ *   app.wxss（tokens + adapter），这里只补【文本页特有的】两点：
+ *     ① 卡片左右留白（demo 的 .card 外面还有一层 .page 的 padding）
+ *     ② 正文的行距与颜色（demo 的 textPage 卡片里正文是 13.5px）
+ * ========================================================================== */
+
+/* 正文卡片：左右留白，与其他页面的 .card 保持一致 */
+.text-page-card {
+  margin: 0 36rpx;
+  padding: 40rpx 32rpx;
+}
+
+/* rich-text 本身是块级的，撑满卡片 */
+.text-page-body {
+  display: block;
+  font-size: 27rpx;
+  line-height: 1.9;
+  color: #4A423B;
+}
+
+/* 正文里的表格 —— rich-text 的 table 没有默认间距，补一点 */
+.text-page-body table {
+  width: 100%;
+  margin: 20rpx 0;
+  border-collapse: collapse;
+  font-size: 25rpx;
+}
+
+.text-page-body th,
+.text-page-body td {
+  padding: 14rpx 12rpx;
+  border: 2rpx solid #F0E8E0;
+  text-align: left;
+}
+
+.text-page-body th {
+  background: #F5F1ED;
+  font-weight: 650;
+  color: #1C1613;
+}
+
+.text-page-body ul,
+.text-page-body ol {
+  padding-left: 36rpx;
+  margin: 0 0 20rpx;
+}
+
+.text-page-body li {
+  margin-bottom: 10rpx;
+}
+
+/* 提示底色块（对应 demo 的 .note / .good / .danger / .warn） */
+.text-page-body .note,
+.text-page-body .good,
+.text-page-body .danger,
+.text-page-body .warn {
+  display: block;
+  padding: 20rpx 22rpx;
+  border-radius: 20rpx;
+  margin: 20rpx 0;
+  font-size: 26rpx;
+  line-height: 1.75;
+}
+
+.text-page-body .note {
+  background: #F5F1ED;
+  color: #857A6F;
+}
+
+.text-page-body .good {
+  background: #E3F9F0;
+  color: #0A7A55;
+}
+
+.text-page-body .danger {
+  background: #FDECEC;
+  color: #C9302D;
+}
+
+.text-page-body .warn {
+  background: #FFF4E5;
+  color: #A97108;
+}
