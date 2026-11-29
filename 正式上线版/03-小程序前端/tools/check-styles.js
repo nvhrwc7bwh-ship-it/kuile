@@ -35,6 +35,36 @@ function classesOf(src) {
 const tokenClasses = classesOf(tokens);
 const adapterClasses = classesOf(adapter);
 
+/* --- 提取某文件里【任意位置】出现的类名（用于「样式覆盖」检查） ---
+ * ⚠️【为什么要分两套】
+ *   classesOf() 只认「独立定义」的类（.foo { }），
+ *   用来判断「tokens 和 adapter 是不是打架」——
+ *   那必须严格，否则 .footer-bar .btn 会让 btn 被算进 adapter，误报打架。
+ *
+ *   但「样式覆盖」检查问的是另一个问题：
+ *   「这个类有没有被样式管到？」
+ *   而 demo 的写法大量是「后代选择器」：
+ *     .opt-card .o-t  →  o-t 有样式
+ *     .field-label .req → req 有样式
+ *     .wiz-lead .wl-t → wl-t 有样式
+ *   这些类并没有「独立定义」，但确实被管到了。
+ *   如果只查独立定义，就会误报一堆「没样式」的类 —— 那是假警报，
+ *   久了就没人看这个检查了。
+ *
+ *   所以这里单独收一份「任意位置出现过的类」。
+ */
+function allClassesOf(src) {
+  const body = src.replace(/\/\*[\s\S]*?\*\//g, '');
+  const set = new Set();
+  const re = /\.([a-zA-Z][\w-]*)/g;
+  let m;
+  while ((m = re.exec(body)) !== null) set.add(m[1]);
+  return set;
+}
+
+const tokenAll = allClassesOf(tokens);
+const adapterAll = allClassesOf(adapter);
+
 /* --- 收集 WXML 用到的类名 --- */
 const used = new Map();
 (function walk(d) {
@@ -101,12 +131,15 @@ const used = new Map();
 
 /* --- 收集各页 wxss 定义的类名 --- */
 const pageClasses = new Set();
+const pageAll = new Set();
 (function walk(d) {
   for (const n of fs.readdirSync(d)) {
     const p = path.join(d, n);
     if (fs.statSync(p).isDirectory()) walk(p);
     else if (n.endsWith('.wxss')) {
-      classesOf(fs.readFileSync(p, 'utf8')).forEach(c => pageClasses.add(c));
+      const src = fs.readFileSync(p, 'utf8');
+      classesOf(src).forEach(c => pageClasses.add(c));
+      allClassesOf(src).forEach(c => pageAll.add(c));
     }
   }
 })(path.join(MP_DIR, 'pages'));
@@ -115,14 +148,16 @@ const pageClasses = new Set();
     const p = path.join(d, n);
     if (fs.statSync(p).isDirectory()) walk(p);
     else if (n.endsWith('.wxss')) {
-      classesOf(fs.readFileSync(p, 'utf8')).forEach(c => pageClasses.add(c));
+      const src = fs.readFileSync(p, 'utf8');
+      classesOf(src).forEach(c => pageClasses.add(c));
+      allClassesOf(src).forEach(c => pageAll.add(c));
     }
   }
 })(path.join(MP_DIR, 'components'));
 
 console.log('=== 1. 样式覆盖检查 ===');
 const missing = [...used.keys()].filter(c =>
-  !pageClasses.has(c) && !tokenClasses.has(c) && !adapterClasses.has(c)
+  !pageAll.has(c) && !tokenAll.has(c) && !adapterAll.has(c)
 ).sort();
 /* ⚠️ 「状态修饰词」不需要独立定义 ——
  *    它们总是组合在别的类上出现，比如

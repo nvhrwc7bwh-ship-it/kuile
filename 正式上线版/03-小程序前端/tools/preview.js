@@ -53,13 +53,22 @@ function resolveValue(expr, mock) {
   return resolvePath(raw, mock);
 }
 
-/** 按分隔符切分，忽略括号内的分隔符 */
+/** 按分隔符切分，忽略括号内和引号内的分隔符 */
 function splitTopLevel(raw, sep) {
   const parts = [];
   let depth = 0;
+  let quote = null;
   let cur = '';
   for (let i = 0; i < raw.length; i++) {
     const c = raw[i];
+    /* ⚠️ 引号里的内容不能被切开 ——
+     *    'a || b' 是一个字符串字面量，不是「或」运算。 */
+    if (quote) {
+      cur += c;
+      if (c === quote) quote = null;
+      continue;
+    }
+    if (c === '"' || c === "'") { quote = c; cur += c; continue; }
     if (c === '(' || c === '[') depth++;
     if (c === ')' || c === ']') depth--;
     if (depth === 0 && raw.startsWith(sep, i)) {
@@ -96,7 +105,7 @@ function findTernary(raw) {
 
 /**
  * 求值一个表达式，【返回原始值】（不转字符串）。
- * 支持：a.b / a || 0 / cond ? a : b
+ * 支持：a.b / a || 0 / cond ? a : b / a + 'x' + b
  */
 function evalValue(expr, mock) {
   const raw = expr.trim();
@@ -105,6 +114,21 @@ function evalValue(expr, mock) {
   if (ternary) {
     const cond = evalCondition(ternary.cond, mock);
     return evalValue(cond ? ternary.then : ternary.else, mock);
+  }
+
+  /* ⚠️ 字符串拼接要先于 || 处理
+   *   WXML 里常见：
+   *     {{item.depositMin + '–' + item.depositMax + ' 元'}}
+   *     {{'确认支付 ¥' + depositAmount + '.00'}}
+   *   之前没有这一层，拼接表达式原样输出成
+   *     "item.depositMin + '–' + item.depositMax + ' 元'"
+   *   —— 预览里显示的是表达式源码，不是真正要显示的内容。 */
+  const concat = splitTopLevel(raw, '+');
+  if (concat.length > 1) {
+    return concat.map(p => {
+      const v = evalValue(p, mock);
+      return v === undefined || v === null ? '' : String(v);
+    }).join('');
   }
 
   if (raw.includes('||')) {
@@ -121,18 +145,64 @@ function evalValue(expr, mock) {
   return resolveValue(raw, mock);
 }
 
+/* --------------------------------------------------------------------------
+ * 逻辑运算符 && / ||
+ * --------------------------------------------------------------------------
+ * 【为什么单独拆出来】
+ *   WXML 里最常见的写法是：
+ *     {{step > 1 ? 'done' : (step === 1 ? 'on' : '')}}
+ *     {{depositIndex === index && !item.disabled ? 'dep-pick-on' : ''}}
+ *     {{item.allowed ? 'x' : 'y'}}
+ *
+ *   关键：&& 和 || 的优先级【低于】比较运算符，
+ *   而且 == / === 的优先级【高于】&& —— 但 == / === 之间又【高于】> / <。
+ *
+ *   之前把比较和逻辑混在一个正则里，于是
+ *     a === b && c
+ *   被解析成「a === (b && c)」——
+ *   结果右边求值成布尔值 true/false，跟 b 永远不相等，
+ *   条件恒为 false —— 动态类名全部不生效。
+ * ------------------------------------------------------------------------ */
+
+/** 按顶层 && 切分（括号内不算） */
+function splitAnd(raw) {
+  return splitTopLevel(raw, '&&');
+}
+
 /** 求值一个「布尔条件」 */
 function evalCondition(expr, mock) {
-  const raw = expr.trim();
+  let raw = expr.trim();
   if (raw === '') return false;
   if (raw === 'true') return true;
   if (raw === 'false') return false;
 
-  const cmp = raw.match(/^(.+?)\s*(===|!==|==|!=)\s*(.+)$/);
-  if (cmp) {
-    const lv = evalValue(cmp[1], mock);
-    const rv = evalValue(cmp[3], mock);
-    switch (cmp[2]) {
+  /* ① 逻辑与：所有子条件都要为真 */
+  if (raw.includes('&&')) {
+    const parts = splitAnd(raw);
+    return parts.every(p => evalCondition(p, mock));
+  }
+
+  /* ② 逻辑或：任一子条件为真即可 */
+  if (raw.includes('||')) {
+    const parts = splitTopLevel(raw, '||');
+    return parts.some(p => evalCondition(p, mock));
+  }
+
+  /* ③ 一元否定 */
+  if (raw.startsWith('!') && !raw.startsWith('!==')) {
+    return !evalCondition(raw.slice(1), mock);
+  }
+
+  /* ④ 比较运算
+   * ⚠️ 顺序很重要：先试 === / !==（相等），再试 > / <（大小）。
+   *   因为 a === b 里的 = 不会被 > 匹配到，但反过来的顺序会出问题：
+   *   `a != b` 如果先试 `!=` 再试 `>`，会误把 `!=` 拆成 `!` + `=`。
+   *   所以这里按「相等类 → 关系类」的顺序试。 */
+  const eq = raw.match(/^(.+?)\s*(===|!==|==|!=)\s*(.+)$/);
+  if (eq) {
+    const lv = evalValue(eq[1], mock);
+    const rv = evalValue(eq[3], mock);
+    switch (eq[2]) {
       case '===': return lv === rv;
       case '!==': return lv !== rv;
       case '==': return String(lv) === String(rv);
@@ -140,7 +210,17 @@ function evalCondition(expr, mock) {
     }
   }
 
-  if (raw.startsWith('!')) return !evalCondition(raw.slice(1), mock);
+  const rel = raw.match(/^(.+?)\s*(>=|<=|>|<)\s*(.+)$/);
+  if (rel) {
+    const lv = evalValue(rel[1], mock);
+    const rv = evalValue(rel[3], mock);
+    switch (rel[2]) {
+      case '>': return lv > rv;
+      case '<': return lv < rv;
+      case '>=': return lv >= rv;
+      case '<=': return lv <= rv;
+    }
+  }
 
   const v = evalValue(raw, mock);
   if (v === '' || v === undefined || v === null) return false;
@@ -231,7 +311,16 @@ function wxmlToHtml(src, mock) {
 
     /* --- 标签 --- */
     if (src[i] === '<') {
-      const tagEnd = src.indexOf('>', i);
+      /* ⚠️ 找标签结束位置时【必须跳过引号里的内容】
+       *   原因：class 属性里经常有比较运算符
+       *     class="wiz-dot {{step > 1 ? 'done' : 'on'}}"
+       *   这里的 `>` 在引号里面 —— 如果直接用 indexOf('>')，
+       *   标签会在引号中间被截断：
+       *     rawTag = 'view class="wiz-dot {{step > 1 ? ...'
+       *   后面的 class 名就成了乱码，预览里出现一堆 "{{...}}"。
+       *
+       *   正确做法：扫描时跟踪引号状态，引号里的 > 不算标签结束。 */
+      const tagEnd = findTagEnd(src, i);
       if (tagEnd < 0) { i = src.length; break; }
 
       /* 结束标签 */
@@ -362,9 +451,31 @@ function wxmlToHtml(src, mock) {
       const htmlTag = tagToHtml(tagName);
       const isVoid = selfClose || VOID_TAGS.has(tagName);
 
+      /* --- wx:for 列表 ---
+       * ⚠️ 必须【在 push 栈之前】处理 ——
+       *    wx:for 的元素会重复 N 次，每次都要独立地入栈/出栈。
+       *    如果先入栈再展开，栈里的配对关系就乱了。
+       *    这里的做法是：把整个列表【一次性渲染成字符串】，
+       *    直接拼到 out 里，不进栈（因为它的内部已经闭合了）。
+       */
+      if (attrs['wx:for'] !== undefined && !skip) {
+        const html = renderFor(src, i, tagEnd, tagName, attrs, mock, selfClose);
+        out += html;
+        /* 跳过整个元素（含结束标签） */
+        if (!selfClose) {
+          const closeStart = findElementEnd(src, i, tagName);
+          if (closeStart < 0) { i = src.length; continue; }
+          const gt = findTagEnd(src, closeStart);
+          i = gt + 1;
+        } else {
+          i = tagEnd + 1;
+        }
+        continue;
+      }
+
       if (!skip) {
         const attrParts = [];
-        const cls = attrs.class ? attrs.class.split(/\s+/).filter(Boolean) : [];
+        const cls = evalClassAttr(attrs.class, mock);
         if (cls.length) attrParts.push('class="' + cls.join(' ') + '"');
 
         Object.keys(attrs).forEach(k => {
@@ -447,9 +558,186 @@ function wxmlToHtml(src, mock) {
     }  }
 }
 
+/* --------------------------------------------------------------------------
+ * 找标签的结束位置（跳过引号里的 >）
+ * --------------------------------------------------------------------------
+ * WXML 的属性值用引号包着，值里完全可能出现 >：
+ *   <view class="wiz-dot {{step > 1 ? 'done' : 'on'}}">
+ * 所以扫描时必须跟踪引号状态 —— 引号里的 > 不是标签结束符。
+ * ------------------------------------------------------------------------ */
+function findTagEnd(src, start) {
+  let quote = null;
+  for (let i = start + 1; i < src.length; i++) {
+    const c = src[i];
+    if (quote) {
+      if (c === quote) quote = null;
+      continue;
+    }
+    if (c === '"' || c === "'") { quote = c; continue; }
+    if (c === '>') return i;
+  }
+  return -1;
+}
+
+/* --------------------------------------------------------------------------
+ * wx:for 支持（Phase 2 新增）
+ * --------------------------------------------------------------------------
+ * 【为什么必须有】
+ *   列表是这个小程序的主体（押金档位、周期卡片、广场信息流…），
+ *   而 wx:for 不支持的话，预览里【一条列表都看不到】——
+ *   页面只剩几个标题，样式对不对完全看不出来。
+ *   预览工具失去了验收能力，就只是个摆设。
+ *
+ * 【实现方式】
+ *   1. 从 wx:for="{{list}}" 取出数组
+ *   2. 从 wx:for-item / wx:for-index 取出循环变量名（默认 item / index）
+ *   3. 找到这个元素【自己的】结束标签，切出内部内容
+ *   4. 对每一项，用「加了循环变量的 mock」递归渲染一遍
+ *
+ * 【坑】
+ *   ① 必须按【标签名配对】找结束位置，不能用第一个同名 </xxx> ——
+ *      嵌套了同名标签时会切错范围。
+ *   ② 递归时要把 wx:for / wx:for-item / wx:for-index / wx:key
+ *      从开始标签里【摘掉】，否则会无限递归。
+ *   ③ 循环变量只在这一层生效，退出这一层要还原 ——
+ *      所以每项都基于【外层 mock】复制一份，而不是在原对象上加。
+ * ------------------------------------------------------------------------ */
+
+/** 找到与 start 处开始标签配对的结束标签位置（返回该结束标签的起始下标） */
+function findElementEnd(src, start, tagName) {
+  const openEnd = findTagEnd(src, start);
+  if (openEnd < 0) return -1;
+
+  /* 自闭合 —— 没有内容也没有结束标签 */
+  const rawOpen = src.slice(start + 1, openEnd).trim();
+  if (rawOpen.endsWith('/')) return openEnd + 1;
+
+  let depth = 1;
+  let i = openEnd + 1;
+
+  while (i < src.length) {
+    const lt = src.indexOf('<', i);
+    if (lt < 0) return -1;
+    const gt = findTagEnd(src, lt);
+    if (gt < 0) return -1;
+
+    if (src[lt + 1] === '/') {
+      const name = src.slice(lt + 2, gt).trim();
+      if (name === tagName) {
+        depth--;
+        if (depth === 0) return lt;
+      }
+    } else {
+      const raw = src.slice(lt + 1, gt).trim();
+      const selfClose = raw.endsWith('/');
+      const name = (raw.match(/^([\w-]+)/) || [, ''])[1];
+      if (!selfClose && name === tagName) depth++;
+    }
+    i = gt + 1;
+  }
+  return -1;
+}
+
+/** 从开始标签的原始文本里摘掉 wx:for 相关属性 */
+function stripForAttrs(openTag) {
+  return openTag
+    .replace(/\s*wx:for\s*=\s*"[^"]*"/g, '')
+    .replace(/\s*wx:for-item\s*=\s*"[^"]*"/g, '')
+    .replace(/\s*wx:for-index\s*=\s*"[^"]*"/g, '')
+    .replace(/\s*wx:key\s*=\s*"[^"]*"/g, '');
+}
+
+/**
+ * 渲染一个带 wx:for 的元素
+ * @returns {string} HTML
+ */
+function renderFor(src, start, tagEnd, tagName, attrs, mock, selfClose) {
+  const listExpr = unwrapBraces(attrs['wx:for'] || '');
+  const list = evalValue(listExpr, mock);
+  if (!Array.isArray(list)) return '';
+
+  const itemName = attrs['wx:for-item'] ? unwrapBraces(attrs['wx:for-item']) : 'item';
+  const indexName = attrs['wx:for-index'] ? unwrapBraces(attrs['wx:for-index']) : 'index';
+
+  /* 自闭合元素（如 <image wx:for=... />）—— 没有内容，直接按次数输出 */
+  if (selfClose) {
+    const openTag = stripForAttrs(src.slice(start, tagEnd + 1));
+    return list.map((item, idx) => {
+      const scoped = Object.assign({}, mock);
+      scoped[itemName] = item;
+      scoped[indexName] = idx;
+      return wxmlToHtml(openTag, scoped);
+    }).join('');
+  }
+
+  const closeStart = findElementEnd(src, start, tagName);
+  if (closeStart < 0) return '';
+
+  const openTag = stripForAttrs(src.slice(start, tagEnd + 1));
+  const inner = src.slice(tagEnd + 1, closeStart);
+  const closeTag = '</' + tagName + '>';
+
+  return list.map((item, idx) => {
+    /* ⚠️ 每项都基于【外层 mock】复制一份 ——
+     *    直接改原对象的话，最后一项的值会漏到兄弟作用域里。 */
+    const scoped = Object.assign({}, mock);
+    scoped[itemName] = item;
+    scoped[indexName] = idx;
+    return wxmlToHtml(openTag + inner + closeTag, scoped);
+  }).join('');
+}
+
+/* --------------------------------------------------------------------------
+ * class 属性求值（Phase 2 修复）
+ * --------------------------------------------------------------------------
+ * 【为什么需要】
+ *   WXML 里的 class 经常是「静态类名 + 动态类名」混排：
+ *     <view class="check {{agreed ? 'check-on' : ''}}">
+ *     <view class="dep-pick {{item.disabled ? 'dep-pick-lock' : ''}} ...">
+ *
+ *   原来的实现只是 `attrs.class.split(/\s+/)`，
+ *   {{...}} 整段被当成一个「类名」原样输出 —— 于是：
+ *     class="check {{agreed ? 'check-on' : ''}}"
+ *   渲染出来是
+ *     class="check {{agreed ? 'check-on' : ''}}"
+ *   结果：
+ *     ① 动态状态（选中/锁定/高亮）全部【不生效】
+ *     ② 预览里出现一堆 "{{...}}" 的脏字符
+ *   —— 预览就失去了「肉眼验收」的意义。
+ *
+ * 【怎么处理】
+ *   把 class 字符串按 {{ }} 切开：
+ *     静态部分 → 直接当类名
+ *     {{expr}} → 求值；结果是字符串就当类名；是 false/undefined/null 就跳过
+ *   三元表达式返回的类名带空格时会拆成多个类 —— 这是对的
+ *   （小程序里 class="{{a ? 'x y' : ''}}" 也是两个类名）。
+ * ------------------------------------------------------------------------ */
+function evalClassAttr(raw, mock) {
+  if (!raw) return [];
+  const out = [];
+
+  /* ⚠️ 必须【按原文顺序】收集，不能「先收集动态、再收集静态」。
+   *    小程序的 class 是【顺序敏感】的 —— 同样是两个类，
+   *    "check check-on" 和 "check-on check" 的优先级不一样
+   *    （WXSS 里同优先级按出现顺序，后写的赢）。
+   *    顺序反了，预览看到的颜色和真机就可能不一样。 */
+  const parts = raw.split(/(\{\{[\s\S]*?\}\})/);
+  parts.forEach(part => {
+    const m = part.match(/^\{\{([\s\S]*?)\}\}$/);
+    if (m) {
+      const v = evalValue(m[1], mock);
+      if (v === undefined || v === null || v === false || v === true) return;
+      String(v).split(/\s+/).filter(Boolean).forEach(c => out.push(c));
+      return;
+    }
+    part.split(/\s+/).filter(Boolean).forEach(c => out.push(c));
+  });
+
+  return out;
+}
+
 /** 渲染自定义组件 */
-function renderCustomComponent(tagName, attrs) {
-  if (tagName === 'k-icon') {
+function renderCustomComponent(tagName, attrs) {  if (tagName === 'k-icon') {
     const size = attrs.size || '32';
     return `<span class="preview-icon" style="width:${size}px;height:${size}px;"></span>`;
   }
@@ -540,6 +828,87 @@ const MOCKS = {
     loading: false,
     showAbout: false,
   },
+  /* ==================================================================
+   * 立 Flag 三步向导（Phase 2）
+   * ------------------------------------------------------------------
+   * 【为什么要拆成 3 个 mock】
+   *   这个页面是「一步一变」的三步向导，
+   *   只给一个 mock 的话，预览只能看到第 1 步，
+   *   后面两步（选周期 / 押金确认）根本没法肉眼检查 ——
+   *   而这两步恰恰是 Phase 2 改动最多的地方。
+   * ================================================================== */
+  'create-1': {
+    step: 1,
+    stepTitle: '① 立什么',
+    title: '婚礼前瘦到能穿回那件西装',
+    startWeight: '68.4',
+    targetWeight: '63.4',
+    config: null,
+    credit: { score: 72, tier: '良好', failRate: 0.3 },
+    periods: [],
+    periodDays: 14,
+    currentPeriod: {},
+    maxPeriodDays: 30,
+    depositOptions: [],
+    depositAmount: 0,
+    depositIndex: 0,
+    isFree: false,
+    lossAmount: 0,
+    failRate: 30,
+    agreed: false,
+    submitting: false,
+  },
+  'create-2': {
+    step: 2,
+    stepTitle: '② 立多久',
+    title: '婚礼前瘦到能穿回那件西装',
+    startWeight: '68.4',
+    targetWeight: '63.4',
+    credit: { score: 72, tier: '良好', failRate: 0.3 },
+    periods: [
+      { days: 7, allowed: true, depositMin: 50, depositMax: 200, breakLimit: 1 },
+      { days: 14, allowed: true, depositMin: 100, depositMax: 500, breakLimit: 2 },
+      { days: 30, allowed: true, depositMin: 300, depositMax: 1000, breakLimit: 3 },
+      { days: 90, allowed: false, depositMin: 1000, depositMax: 3000, breakLimit: 5 },
+    ],
+    periodDays: 30,
+    currentPeriod: { days: 30, allowed: true, depositMin: 300, depositMax: 1000, breakLimit: 3 },
+    maxPeriodDays: 30,
+    depositOptions: [],
+    depositAmount: 0,
+    depositIndex: 0,
+    isFree: false,
+    lossAmount: 0,
+    failRate: 30,
+    agreed: false,
+    submitting: false,
+  },
+  'create-3': {
+    step: 3,
+    stepTitle: '③ 确认并支付',
+    title: '婚礼前瘦到能穿回那件西装',
+    startWeight: '68.4',
+    targetWeight: '63.4',
+    credit: { score: 72, tier: '良好', failRate: 0.3 },
+    periods: [],
+    periodDays: 30,
+    currentPeriod: { days: 30, allowed: true, depositMin: 300, depositMax: 1000, breakLimit: 3 },
+    maxPeriodDays: 30,
+    depositOptions: [
+      { amount: 0, label: '免费', disabled: false },
+      { amount: 300, label: '300 元', disabled: false },
+      { amount: 500, label: '500 元', disabled: false },
+      { amount: 1000, label: '1000 元', disabled: false },
+      { amount: 2000, label: '2000 元', disabled: true },
+    ],
+    depositAmount: 500,
+    depositIndex: 2,
+    isFree: false,
+    lossAmount: 150,
+    failRate: 30,
+    agreed: true,
+    submitting: false,
+  },
 };
 
 /* -------------------------------------------------------------------------- */
@@ -547,10 +916,18 @@ const MOCKS = {
 /* -------------------------------------------------------------------------- */
 
 function buildPage(pageName, mock) {
-  const wxmlPath = path.join(MP_DIR, 'pages', pageName, pageName + '.wxml');
-  const wxssPath = path.join(MP_DIR, 'pages', pageName, pageName + '.wxss');
+  /* ⚠️ 页面文件有两种命名方式：
+   *    pages/index/index.wxml（目录名 = 文件名）
+   *    pages/create/index.wxml（目录名 ≠ 文件名）
+   *  两种都要支持 —— 找不到就试另一种。 */
+  const candidates = [
+    path.join(MP_DIR, 'pages', pageName, pageName + '.wxml'),
+    path.join(MP_DIR, 'pages', pageName, 'index.wxml'),
+  ];
+  const wxmlPath = candidates.find(p => fs.existsSync(p));
+  if (!wxmlPath) return null;
 
-  if (!fs.existsSync(wxmlPath)) return null;
+  const wxssPath = path.join(path.dirname(wxmlPath), path.basename(wxmlPath).replace(/\.wxml$/, '.wxss'));
 
   const wxml = fs.readFileSync(wxmlPath, 'utf8');
   const html = wxmlToHtml(wxml, mock);

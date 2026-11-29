@@ -90,6 +90,89 @@ const FAMILIES = [
   'block', 'ghost', 'on', 'off', 'ok', 'pass', 'bad', 'cheat', 'doubt',
   'unread', 'empty', 'step', 'k', 'v', 'msg*', 'quorum', 'nav-btn*',
   'notif-dot', 'notif-list', 'notif-title',
+
+  /* ==================================================================
+   * 第二阶段新增（Phase 2）—— 其余页面对齐 demo
+   * ==================================================================
+   * 【原则】
+   *   这些类【全部】来自 demo/css/app.css，本文件只做「转换」，
+   *   不重新发明样式。demo CSS 是唯一真相来源。
+   *   如果这里出现了一个 demo 里没有的类名，那就是抄错了 ——
+   *   check-styles.js 会把「WXML 用了但没有样式」的类报出来。
+   *
+   * 【前缀族的安全规则】
+   *   家族条目 `foo*` 只匹配 `.foo` 和 `.foo-xxx`，
+   *   【不】匹配 `.foobar`（否则 .tags 会把 .tag 家族拖下水）。
+   *   改匹配规则见 makeMatcher()。
+   * ================================================================== */
+
+  /* ---- 立 Flag 分步向导（wiz-*） ---- */
+  'wiz-steps', 'wiz-step', 'wiz-dot', 'wiz-bar',
+  'wiz-lead', 'wiz-lead-1line', 'wl-t', 'wl-1line',
+  'wiz-2col', 'wiz-cta',
+  /* ---- 押金档位（dep-*）---- */
+  'dep-grid', 'dep-pick', 'dep-v', 'dep-s', 'dep-radio',
+  /* ---- 「失败你会损失」卡（vault / v-系列）---- */
+  'vault', 'vault-center', 'zero-vault',
+  'v-amount', 'v-sub', 'v-no', 'v-line', 'v-kv', 'v-k', 'v-v',
+  'v-invite', 'v-invite-t', 'v-invite-d', 'v-qr', 'v-qr-img', 'v-qr-cap', 'v-foot',
+  /* ---- 打卡页（ci-*）---- */
+  'ci-hero', 'ci-hero-tag', 'ci-hero-word',
+  'ci-guide', 'ci-guide-row', 'ci-guide-ico', 'ci-guide-t', 'ci-guide-s',
+  /* ---- 打卡日历（cal-*）---- */
+  'cal', 'cal-h', 'cal-d', 'cal-legend', 'cal-fold-btn', 'cal-brk',
+  'cal-lite', 'cal-dot-mark',
+  /* ---- 见证席判定（wf-*）---- */
+  'wf-head', 'wf-goal', 'wf-steps', 'wf-step', 'wf-step-dot',
+  'wf-step-name', 'wf-step-day', 'wf-step-flag',
+  'wf-act', 'wf-act-head', 'wf-act-t', 'wf-act-s', 'wf-act-timer',
+  'wf-shots', 'wf-summary', 'wf-sum', 'wf-sum-v', 'wf-sum-l',
+  /* ---- 目标详情（fd / st / tl / act / mr / brk / today 系列）---- */
+  'fd-title', 'fd-mine-id', 'fd-cancel', 'fd-cancel-hint', 'fd-sup', 'fd-sup-n',
+  'st-banner', 'st-ico', 'st-main', 'st-t', 'st-d', 'st-r',
+  'tl', 'tl-dot', 'tl-body', 'tl-t', 'tl-d', 'tl-tap', 'timeline',
+  'act', 'act-ico', 'act-q', 'act-row', 'act-txt', 'act-time',
+  'mr-tag', 'mr-text', 'mr-time',
+  'brk-card', 'brk-msg',
+  'today-row',
+  /* ---- 折叠区（fold-*）---- */
+  'fold', 'fold-btn', 'fold-body', 'fold-inner',
+  /* ---- 广场筛选（fp / sq / chips / chip / filter-panel）---- */
+  'filter-panel', 'fp-sec', 'fp-t', 'fp-sub', 'fp-foot', 'fp-clear', 'fp-cta',
+  'fp-badge', 'sq-seg', 'sq-filterbar', 'sq-filterbar-x', 'recruit-list',
+  'chips', 'chip',
+  /* ---- 「我的」/「Ta 的主页」（me / credit 系列）---- */
+  'me-card', 'me-top', 'me-ava', 'me-ava-cam', 'me-info', 'me-name',
+  'me-id', 'me-sub', 'me-bio', 'me-stats', 'me-stat', 'me-stat-l',
+  'me-follow',
+  'credit-panel', 'credit-v', 'credit-v-tier', 'credit-lv', 'credit-scale',
+  /* ---- 通知（notif-*）---- */
+  'notif-seg', 'notif-row', 'notif-ico', 'notif-main', 'notif-line',
+  'notif-body', 'notif-ts', 'notif-acts', 'notif-act',
+  /* ---- 记录卡（rc-*）---- */
+  'rc-poster', 'rc-badge', 'rc-kicker', 'rc-title', 'rc-sub',
+  'rc-proud', 'rc-proud-row', 'rc-counts', 'rc-count', 'rc-brand',
+  /* ---- 主力数字（lead / metric 系列）---- */
+  'lead', 'lead-range', 'lead-sub', 'l-v', 'l-u', 'l-arrow',
+  'metric', 'metrics', 'metric-tap', 'm-v', 'm-l',
+  /* ---- 留言轮播（mt-*）---- */
+  'mt-track', 'mt-item', 'mt-ico', 'mt-name', 'mt-text', 'mt-count',
+  /* ---- 导航栏（nav 系列）---- */
+  'nav', 'nav-row', 'nav-back', 'nav-title', 'nav-actions',
+  'nav-id', 'nav-id-slot', 'nav-id-name', 'nav-id-sep',
+  'nav-tier', 'nav-tier-slot', 'nav-tier-dep', 'nav-tier-t',
+  /* ---- 底部固定操作条（sticky-cta）---- */
+  'sticky-cta',
+  /* ---- 通用小工具类 ---- */
+  'muted', 'tiny', 'center', 'mt', 'sm', 'xs', 'lg', 'big',
+  'flat', 'sparse', 'tap', 'box', 'req',
+  /* ---- demo 的 <b> / <strong> / <em> 统一映射成 .em-b ---- */
+  'em-b',
+  'brand', 'sky', 'rose', 'mint', 'amber', 'coral', 'violet',
+  'loss', 'gain', 'good', 'bad', 'warn', 'danger', 'dead', 'done', 'now',
+  'c2', 'c4', 'cols3', 'divider', 'mini',
+  'screen-scroll', 'icon-only',
+  'cancel-link', 'guest-link',
 ];
 
 /* 小程序 WXML 里直接用的 <view> 类名，demo 没有 → 由 adapter.wxss 手写 */
@@ -138,11 +221,28 @@ const TAG_ALIAS = {
   i: 'view',
   div: 'view',
   span: 'text',
-  b: 'text',
-  strong: 'text',
-  em: 'text',
+  /* ⚠️ 第二阶段修复：b / strong / em 【不】再映射成 text。
+   *   原因：demo 里 <b> 是「行内加粗」，
+   *   而小程序里 <text> 是所有行内文字的通用标签。
+   *   如果把 b 映射成 text，那么
+   *     .wiz-lead b { font-weight:750 }
+   *   就变成
+   *     .wiz-lead text { font-weight:750 }
+   *   —— 整个引导条里的每一段字都变成粗体，和 demo 完全不一样。
+   *
+   *   正确做法：把 <b> 映射成一个【类】 .em-b，
+   *   小程序里写 <text class="em-b">…</text>，
+   *   只有该加粗的那几个字才加粗。 */
+  b: '.em-b',
+  strong: '.em-b',
+  em: '.em-b',
   small: 'text',
   h3: 'view',
+  /* ⚠️ 第二阶段新增：img → image
+   *   demo 的日历格 / 记录卡用 <img>，小程序对应的是 <image>。
+   *   原来没有这层映射，`img.avatar`、`.tr-cell img` 这类规则
+   *   会因为「未知元素 img」被整条丢掉 —— 头像和缩略图就没有尺寸了。 */
+  img: 'image',
 };
 
 /* 浏览器有、小程序没有的元素 —— 命中就整条规则丢弃 */
@@ -319,9 +419,16 @@ function hexToRgb(hex) {
 /**
  * 支持 color-mix(in srgb, <color> <pct>%, <color> <pct>%)
  * 只处理「一个百分比 + 另一个颜色」，第二个按补足 100% 处理。
+ *
+ * ⚠️【第二个颜色的百分比是可选的】（第二阶段修复）
+ *   demo 的导航栏写了
+ *     color-mix(in srgb, var(--bg) 82%, transparent)
+ *   —— transparent 后面【没有百分比】。
+ *   原来的正则要求第二个颜色也带 %，于是这条【原样漏过去】，
+ *   tokens 里就留下了 color-mix() —— WXSS 直接编译报错。
  */
 function precomputeColorMix(text) {
-  const re = /color-mix\(\s*in\s+srgb\s*,\s*([^,()]+?)\s+([\d.]+)%\s*,\s*([^,()]+?)\s*([\d.]*)%\s*\)/gi;
+  const re = /color-mix\(\s*in\s+srgb\s*,\s*([^,()]+?)\s+([\d.]+)%\s*,\s*([^,()]+?)(?:\s+([\d.]+)%)?\s*\)/gi;
   return text.replace(re, (m, c1, p1, c2, p2) => {
     const a1 = parseFloat(p1);
     const a2 = p2 ? parseFloat(p2) : 100 - a1;
@@ -377,6 +484,44 @@ function pxToRpx(text) {
   });
 }
 
+/**
+ * CSS Grid → Flex
+ * ---------------------------------------------------------------------------
+ * 【为什么必须转】
+ *   小程序 WXSS 【不支持 CSS Grid】 —— display:grid 会被忽略，
+ *   元素就变成普通的块级流式排列（一个接一个往下堆），
+ *   完全不是设计稿里的「一行 N 格」。
+ *   这类问题在小程序里【不报错】，只是「看起来不对」，极难排查。
+ *
+ * 【转换规则】
+ *   display:grid                          → display:flex
+ *   grid-template-columns: repeat(N,1fr)  → 删掉（列数改由 flex:1 表达）
+ *   grid-template-columns: repeat(N,minmax(0,1fr)) → 删掉
+ *   grid-template-rows: 0fr / 1fr         → 删掉（折叠区改用 max-height）
+ *   grid-column / grid-row               → 删掉
+ *
+ * 【配套：子项要能平分】
+ *   Grid 的 repeat(N,1fr) 会自动把宽度平分；
+ *   换成 flex 之后必须让每个子项 flex:1 才会等宽。
+ *   —— 这一步由 build-wxss.js 的 GRID_CHILD_FLEX 规则处理，
+ *      给对应的容器类补一条「子项 flex:1」的后代规则。
+ *
+ * ⚠️ flex-wrap 的坑：
+ *   Grid 不会换行，Flex 默认会（flex-wrap:wrap 是默认值）。
+ *   所以从 Grid 转过来的容器必须显式加 flex-wrap:nowrap，
+ *   否则格子数量一多就换行 —— 那是「多列」变成「多行」，版式全乱。
+ * ========================================================================== */
+function gridToFlex(text) {
+  if (!/display\s*:\s*grid/.test(text)) return text;
+
+  let out = text.replace(/display\s*:\s*grid/g, 'display:flex');
+  // Grid 的列/行定义在 Flex 里没有意义
+  out = out.replace(/grid-template-(columns|rows)\s*:[^;}]+/g, '');
+  out = out.replace(/grid-(column|row|gap|area|auto-flow)\s*:[^;}]+/g, '');
+  out = out.replace(/gap\s*:/g, 'gap:');
+  return out;
+}
+
 /** 清理单条声明 */
 function cleanDecl(decl, warnings) {
   const idx = decl.indexOf(':');
@@ -414,6 +559,9 @@ function cleanDecl(decl, warnings) {
 
   // ⑥ font-family 里带引号的字体名在 WXSS 里容易出问题，换成无引号写法
   value = value.replace(/"([^"]+)"/g, '$1');
+
+  // ⑦ CSS Grid → Flex（小程序不支持 grid）
+  value = gridToFlex(value);
 
   return prop + ':' + value;
 }
@@ -476,7 +624,7 @@ function firstClassOf(compound) {
  * ------------------------------------------------------------------------- */
 function applyTagAlias(compound) {
   return compound.replace(
-    /(^|[\s>+~])(i|div|span|b|strong|em|small|h3)(?=[\s>+~:.]|$)/g,
+    /(^|[\s>+~])(i|div|span|b|strong|em|small|h3|img)(?=[\s>+~:.]|$)/g,
     (m, pre, tag) => pre + TAG_ALIAS[tag]
   );
 }
@@ -493,6 +641,16 @@ function applyTagAlias(compound) {
  * 家族条目支持两种形式：
  *   'btn'      精确匹配 .btn
  *   'btn*'     前缀匹配 .btn / .btn-ghost / .btn-lg / .btn-primary ...
+ *
+ * ⚠️【前缀必须是「完整词」的前缀】（第二阶段修复）
+ *   原来的判断是 `cls.startsWith(p)` —— 那会把 .tags 也算成 .tag 家族，
+ *   把 .tags 的样式（demo 的标签组）连同 .tag 一起带进 tokens。
+ *   虽然暂时没炸，但这是「静默的样式污染」：哪天 demo 改��� .tags
+ *   的样式，小程序这边会跟着变，而源码里根本看不出关联。
+ *
+ *   正确规则：前缀只匹配【自己】和【自己 + 连字符】的类。
+ *     p = 'tag'  →  .tag  .tag-brand  .tag-lg   ✅
+ *                   .tags  .tagline  .tagx       ❌
  */
 function makeMatcher(families) {
   const exact = new Set();
@@ -505,7 +663,7 @@ function makeMatcher(families) {
     if (!cls) return false;
     if (exact.has(cls)) return true;
     for (const p of prefixes) {
-      if (cls === p || cls.startsWith(p + '-') || cls.startsWith(p)) return true;
+      if (cls === p || cls.startsWith(p + '-')) return true;
     }
     return false;
   };
@@ -534,6 +692,10 @@ const ALIAS_ROOTS = [
   'btn', 'tag', 'card', 'avatar', 'status-pill', 'empty-hero', 'empty-ico',
   'seg', 'opt-card', 'check', 'switch', 'bar', 'tile', 'row', 'section',
   'info-dot', 'list', 'field', 'input', 'textarea', 'hero', 'feed-card',
+  /* ---- 第二阶段新增：这些组件也有「根类 + 修饰类」的写法 ---- */
+  'dep-pick', 'wiz-dot', 'wiz-bar', 'vault', 'note', 'fold', 'tile',
+  'chip', 'st-banner', 'cal', 'ci-hero', 'wf-step', 'sq-seg', 'notif-row',
+  'me-card', 'rc-poster', 'opt-grid', 'wiz-step', 'feed-card', 'brand',
 ];
 
 /* 这些类由 adapter.wxss 负责，tokens 不生成（避免两边打架） */
@@ -772,23 +934,53 @@ function main() {
       if (!s) return;
       sels.push(s);
 
-      // 拆出「根类」和「修饰类」
-      const m = s.match(/^\.([\w-]+)\.([\w-]+)$/);
-      if (!m) return;
-      const rootName = m[1];
-      const modName = m[2];
-      if (!aliasRootSet.has(rootName)) return;
+      /* --------------------------------------------------------------
+       * 【第二阶段修复】别名展开要覆盖「任意位置」的修饰类，
+       *   不只是【最前面那两个类名连用】的情况。
+       *
+       *   demo 的写法：
+       *     .check.on .box        ← 修饰类在中间
+       *     .opt-card.on .o-t     ← 修饰类在中间
+       *     .dep-pick.on .dep-radio
+       *
+       *   小程序的写法：class="check check-on"，<view class="box"> 是子节点
+       *   —— 于是需要生成 .check-on .box 这样的规则，
+       *      否则「勾选框变橙」这个状态在小程序里根本不生效。
+       *
+       *   处理方式：把选择器里每一段里的「A.B」拆开，
+       *   段内的修饰类换成连字符别名，段与段之间保持原有关系。
+       *   例：.check.on .box  →  .check-on .box  +  .check.on .box
+       * ---------------------------------------------------------------- */
+      const parts = s.split(/\s+/).map(part => {
+        const m = part.match(/^((?:\.[\w-]+)+)\.([\w-]+)$/);
+        if (!m) return part;
+        const base = m[1];
+        const mod = m[2];
+        const baseName = base.replace(/^\./, '').split('.').pop();
+        if (!aliasRootSet.has(baseName)) return part;
+        /* 修饰类名本身就是「根类 + 连字符」的情况（如 .vault.vault-center）
+         * 不用再转 —— 转出来是 .vault-vault-center 这种没人会写的类名。 */
+        if (mod === baseName || mod.startsWith(baseName + '-')) return part;
+        // .check.on → .check-on
+        return '.' + baseName + '-' + mod;
+      });
 
-      // 连字符别名：.btn-ghost
-      const aliasSel = '.' + rootName + '-' + modName;
-      if (!sels.includes(aliasSel)) {
-        sels.push(aliasSel);
-        aliasCount++;
+      const aliasSel = parts.join(' ');
+      if (aliasSel !== s) {
+        if (!sels.includes(aliasSel)) {
+          sels.push(aliasSel);
+          aliasCount++;
+        }
+        /* 独立规则：别名选择器 { 声明 }
+         * ⚠️ 只有【单段】选择器才合并根类的声明。
+         *    多段（如 .check.on .box）合并根类声明会把
+         *    display:flex / gap 这些「布局声明」塞到 .box 上 —— 反而搞坏布局。 */
+        const rootName = s.match(/^\.([\w-]+)/)[1];
+        const merged = parts.length === 1
+          ? [...(baseDecls[rootName] || []), ...r.decls]
+          : r.decls;
+        aliasRules.push({ sel: aliasSel, decls: merged });
       }
-
-      // 独立规则：.btn-ghost { 根类声明 + 修饰类声明 }
-      const merged = [...(baseDecls[rootName] || []), ...r.decls];
-      aliasRules.push({ sel: aliasSel, decls: merged });
     });
 
     // 根类自身的额外别名：
@@ -916,7 +1108,59 @@ function main() {
     L.push('');
   }
 
-  // keyframes 放最后
+  /* ========================================================================
+   * Grid → Flex 的配套规则
+   * ---------------------------------------------------------------------
+   * 【为什么要单独加】
+   *   CSS Grid 的 repeat(N,1fr) 会自动把 N 列平分宽度。
+   *   换成 flex 之后，容器只是「排成一行」，但子项宽度还是内容宽度 ——
+   *   3 个格子不会等宽，会挤在左边、右边空一大块。
+   *   所以必须显式告诉子项「flex:1，各占一份」。
+   *
+   * 【怎么选子元素】
+   *   表格里写的是「这个容器里的直接子元素叫什么」。
+   *   子元素在 WXML 里是 <view> / <text>，在 WXSS 里选择器就是
+   *   .容器 > view —— 小程序支持子元素选择器。
+   * ======================================================================== */
+  const GRID_CHILD_FLEX = [
+    /* 广场信息流：双列瀑布流 */
+    ['.feed-grid', '> view', 'flex:1;min-width:0;'],
+    /* 打卡日历：7 列 */
+    ['.cal', '> view', 'flex:1;min-width:0;'],
+    /* 广场卡片里的 4 格互动计数 */
+    ['.rc-counts', '> view', 'flex:1;min-width:0;'],
+    /* 记录卡的 3 格统计 */
+    ['.receipt-stats', '> view', 'flex:1;min-width:0;'],
+    /* 「我的」/「Ta 的主页」的三格社交数据 */
+    ['.me-stats', '> view', 'flex:1;min-width:0;'],
+    /* 数据磁贴 */
+    ['.tiles', '> view', 'flex:1;min-width:0;'],
+    /* 分享渠道 4 格 */
+    ['.share-channels', '> view', 'flex:1;min-width:0;'],
+  ];
+  L.push('/* ---------------------------------------------------------------------------');
+  L.push(' * Grid → Flex 配套规则（小程序不支持 CSS Grid，列宽要靠 flex:1 平分）');
+  L.push(' * --------------------------------------------------------------------------- */');
+  GRID_CHILD_FLEX.forEach(([container, child, decls]) => {
+    L.push(container + ' ' + child + ' {');
+    L.push('  ' + decls);
+    L.push('}');
+    L.push('');
+  });
+
+  /* 折叠区（fold-body）在 demo 里用 grid-template-rows:0fr/1fr 做动画，
+     小程序不支持 grid，改成 max-height 过渡 —— 展开/收起效果一致。 */
+  L.push('.fold-body {');
+  L.push('  max-height:0;overflow:hidden;opacity:0;');
+  L.push('  transition:max-height .3s cubic-bezier(.32,.72,0,1),opacity .3s;');
+  L.push('}');
+  L.push('');
+  L.push('.fold.open .fold-body {');
+  L.push('  max-height:2400rpx;opacity:1;');
+  L.push('}');
+  L.push('');
+
+  /* keyframes 放最后
   /* 一个动画 = 一个 @keyframes 块，里面写多个帧
    * ⚠️ 不能把帧选择器（0% / 40% / from / to）当动画名 ——
    *    那样生成 `@keyframes 0% {...}`，WXSS 直接编译报错。 */
