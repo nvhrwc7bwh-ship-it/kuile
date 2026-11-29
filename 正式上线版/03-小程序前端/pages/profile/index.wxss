@@ -10,7 +10,7 @@
   width: 96rpx;
   height: 96rpx;
   border-radius: 48rpx;
-  background: #1F5F4E;
+  background: #FF6B00;
   color: #FFFFFF;
   font-size: 40rpx;
   text-align: center;
@@ -32,7 +32,7 @@
 .u-bio {
   display: block;
   font-size: 23rpx;
-  color: #6B6560;
+  color: #857A6F;
   margin: 4rpx 0 10rpx;
 }
 

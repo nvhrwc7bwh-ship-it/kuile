@@ -68,17 +68,48 @@
     <view class="hero prep-hero">
       <view class="hero-top">
         <text class="hero-label">我的 Flag</text>
-        <text class="hero-badge">筹备中</text>
+        <view class="hero-badge prep-badge">
+          <k-icon name="clock" color="#FFD9B0" size="26" />
+          <text>筹备中</text>
+        </view>
       </view>
       <text class="hero-title">{{mainFlag.title}}</text>
       <text class="hero-sub">押金 {{mainFlag.deposit}} 元 · {{mainFlag.days}} 天</text>
 
       <!-- 24 小时倒计时（逐秒递减） -->
-      <view class="prep-clock">
+      <view class="prep-clock prep-clock-static">
         <text class="prep-clock-label">距离正式开始还有</text>
         <text class="prep-clock-value" wx:if="{{prepCountdown}}">{{prepCountdown}}</text>
         <text class="prep-clock-value" wx:else>--:--:--</text>
         <text class="prep-clock-note">这 24 小时里还不能打卡 —— 先把见证人找齐。</text>
+      </view>
+
+      <!-- 招人状态：已有见证人数 + 申请情况 -->
+      <view class="prep-recruit">
+        <view class="pr-cell">
+          <text class="pr-v">{{mainFlag.witnessCount || 0}}</text>
+          <text class="pr-l">已有见证席</text>
+        </view>
+        <view class="pr-cell">
+          <text class="pr-v">{{appCount || 0}}</text>
+          <text class="pr-l">收到申请</text>
+        </view>
+        <view class="pr-cell">
+          <text class="pr-v">{{pendingCount || 0}}</text>
+          <text class="pr-l">待接受</text>
+        </view>
+        <view class="pr-cell">
+          <text class="pr-v pr-v-txt">{{mainFlag.tierName || mainFlag.tier || 'T0'}}</text>
+          <text class="pr-l">当前档位</text>
+        </view>
+      </view>
+
+      <!-- 坑位占用进度 -->
+      <view class="prep-bar-row">
+        <view class="bar mint">
+          <view style="width: {{slotPercent}}%"></view>
+        </view>
+        <text class="prep-bar-note">已占 {{slotUsed}}/{{slotMax}} 个坑位 · 档位按已接受的人数定</text>
       </view>
     </view>
 

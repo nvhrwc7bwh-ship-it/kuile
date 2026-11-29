@@ -1,0 +1,914 @@
+'use strict';
+/* ============================================================================
+ * 亏了 · demo CSS → 小程序 WXSS 转换器
+ * ---------------------------------------------------------------------------
+ * 【为什么需要这个脚本】
+ *   demo/css/app.css 是给【浏览器】写的，里面有一堆小程序不支持的语法：
+ *     · `*{...}`            通配选择器 —— WXSS 直接报 unexpected token '*'
+ *     · `html,body{...}`    小程序没有 html/body 标签
+ *     · `inset:0`           小程序不支持 inset 简写
+ *     · `filter:`           小程序不支持 filter
+ *     · `::placeholder`     小程序要用 placeholder-class
+ *     · `[disabled]`        属性选择器小程序支持有限
+ *     · `:hover` / `:focus` 小程序只支持 :active
+ *     · `svg` 元素选择器    小程序没有 svg 标签
+ *     · `color-mix()`       小程序不支持
+ *     · `var(--xxx)`        小程序不支持 CSS 变量
+ *   所以不能直接搬，必须逐条转换。
+ *
+ * 【转换步骤】
+ *   1. 解析 CSS（支持 @media / @keyframes 嵌套）
+ *   2. 从 :root 抽出所有 CSS 变量，递归展开成字面值
+ *   3. 预计算 color-mix()
+ *   4. px → rpx（1px = 2rpx）
+ *   5. 删掉小程序不支持的声明与选择器
+ *   6. 按「组件家族」白名单筛选（只留小程序真正要用的组件）
+ *   7. 输出 styles/tokens.wxss
+ *
+ * 【怎么用】
+ *   node tools/build-wxss.js
+ * ========================================================================== */
+
+const fs = require('fs');
+const path = require('path');
+
+const MP_DIR = path.resolve(__dirname, '..');
+const REPO_DIR = path.resolve(__dirname, '../../..');
+const DEMO_CSS = path.join(REPO_DIR, 'demo/css/app.css');
+const OUT_FILE = path.join(MP_DIR, 'styles/tokens.wxss');
+
+/* ============================================================================
+ * 一、组件家族白名单
+ * ---------------------------------------------------------------------------
+ * 【匹配规则】
+ *   一条规则里，只要【某个复合选择器的第一个类名】命中下面的家族，
+ *   这条规则就保留。
+ *   例：家族里有 `row`，那么 `.row`、`.row .row-main` 全部保留；
+ *       而 `.row-acts` 也保留 —— 见下面的「前缀族」。
+ *
+ * 【前缀族】
+ *   带 * 结尾的家族按【前缀】匹配，用于把 demo 的一整套子组件一次带走：
+ *     row*     → .row .row-main .row-sub .row-title .row-icon .row-arrow ...
+ *     section* → .section .section-head .section-title .section-sub
+ *
+ * 【两遍扫描】
+ *   第一遍：家族命中，收集「后代位置」的类名
+ *   第二遍：把第一遍收集到的后代类名也纳入
+ *   例：`.tile .t-v` 里的 `.t-v` 是 `.tile` 的子元素，靠第二遍带进来。
+ * ========================================================================== */
+const FAMILIES = [
+  /* ---- 空态 ---- */
+  'empty-hero', 'empty-ico', 'empty-t', 'empty-s', 'empty-hint',
+  /* ---- 卡片 / 列表 / 区块（含子组件） ---- */
+  'card', 'list', 'section*',
+  /* ---- 按钮 / 标签 ---- */
+  'btn*', 'tag*',
+  /* ---- 头像 ---- */
+  'avatar*', 'stack',
+  /* ---- 列表行（含子组件） ---- */
+  'row*',
+  /* ---- 表单 ---- */
+  'field*', 'input', 'textarea', 'select', 'note-input', 'note-foot', 'note-count',
+  /* ---- 分段 / 选项 / 开关 / 勾选 ---- */
+  'seg*', 'opt-grid', 'opt-card', 'switch*', 'check*',
+  /* ---- 进度 ---- */
+  'bar*', 'ring*', 'tiles*', 'tile*',
+  /* ---- 说明点 ---- */
+  'info-dot*',
+  /* ---- 主视觉 ---- */
+  'hero*', 'status-pill*',
+  /* ---- 浮层 ---- */
+  'sheet*', 'dialog*', 'toast',
+  /* ---- 内容卡（demo 的信息流卡片） ---- */
+  'feed-card', 'feed-head', 'feed-title', 'feed-body', 'feed-meta*',
+  'feed-actions', 'feed-cover*', 'feed-foot', 'feed-prog*', 'feed-strip',
+  'feed-like', 'feed-join', 'feed-weight', 'feed-name', 'feed-rc',
+  /* ---- 首页 · 筹备期 ---- */
+  'prep-hero*', 'prep-clock-block', 'prep-recruit*', 'prep-timer*',
+  'prep-badge', 'prep-act-h', 'prep-bar-row', 'prep-bar-note',
+  /* ---- 小程序与 demo 同名的零散类（状态修饰 / 状态色） ---- */
+  'block', 'ghost', 'on', 'off', 'ok', 'pass', 'bad', 'cheat', 'doubt',
+  'unread', 'empty', 'step', 'k', 'v', 'msg*', 'quorum', 'nav-btn*',
+  'notif-dot', 'notif-list', 'notif-title',
+];
+
+/* 小程序 WXML 里直接用的 <view> 类名，demo 没有 → 由 adapter.wxss 手写 */
+/* （这里只是记录，避免误以为漏了样式） */
+
+/* ============================================================================
+ * 二、语法白名单
+ * ========================================================================== */
+
+/* ---------------------------------------------------------------------------
+ * 兜底变量
+ * ---------------------------------------------------------------------------
+ * demo 的 :root 里漏定义了这两个，但代码里在用：
+ *   --r-md   圆角（介于 --r-sm 12px 和 --r 16px 之间）
+ *   --bg-2   比 --bg 略深的背景色
+ * 在浏览器里 var() 找不到就整条声明失效（回退成初始值），
+ * 视觉上不报错但效果不对。转换到小程序时我们补上明确的兜底值，
+ * 这样效果比 demo 更稳。
+ * ------------------------------------------------------------------------- */
+const FALLBACK_VARS = {
+  '--r-md': '14px',
+  '--bg-2': '#F3EDE7',
+};
+
+/* 元素选择器：小程序 WXML 的标签名 */
+const ALLOWED_ELEMENTS = new Set([
+  'view', 'text', 'image', 'button', 'input', 'textarea', 'scroll-view',
+  'swiper', 'swiper-item', 'page', 'navigator', 'icon', 'progress', 'slider',
+  'switch', 'label', 'form', 'checkbox', 'radio', 'picker', 'picker-view',
+  'camera', 'canvas', 'map', 'video', 'audio', 'rich-text', 'block', 'slot',
+  'cover', 'cover-view', 'movable-area', 'movable-view',
+]);
+
+/* --------------------------------------------------------------------------
+ * 标签别名：demo 用的是浏览器标签，小程序没有 —— 但【语义上是同一个东西】
+ *   i    → view   （demo 的进度条填充块，小程序里就是 <view>）
+ *   span → text   （行内文字）
+ *   b    → text   （加粗文字）
+ *   div  → view
+ *   em/strong → text
+ * 不做这层映射的后果（踩过的坑）：
+ *   demo 的 `.bar>i{height:100%;background:var(--brand)}` 会被当成
+ *   「未知元素 i」整条丢掉，导致小程序进度条永远是一条灰槽、没有填充色。
+ * ------------------------------------------------------------------------- */
+const TAG_ALIAS = {
+  i: 'view',
+  div: 'view',
+  span: 'text',
+  b: 'text',
+  strong: 'text',
+  em: 'text',
+  small: 'text',
+  h3: 'view',
+};
+
+/* 浏览器有、小程序没有的元素 —— 命中就整条规则丢弃 */
+const BANNED_ELEMENTS = new Set([
+  'html', 'body', 'ul', 'ol', 'li', 'a', 'h1', 'h2', 'h4', 'h5', 'h6',
+  'p', 'svg', 'select', 'thead', 'tbody', 'tr', 'td', 'th', 'option',
+]);
+
+/* 小程序只支持这些伪类 */
+const ALLOWED_PSEUDO = new Set([
+  'active', 'first-child', 'last-child', 'only-child',
+  'first-of-type', 'last-of-type', 'only-of-type',
+  'nth-child', 'nth-last-child', 'nth-of-type', 'nth-last-of-type',
+  'before', 'after', 'not',
+]);
+
+/* 小程序不支持的声明 —— 直接删掉这一条声明 */
+const BANNED_DECLS = [
+  'filter', '-webkit-filter', 'backdrop-filter', '-webkit-backdrop-filter',
+  'appearance', '-webkit-appearance', 'cursor', 'text-rendering',
+  '-webkit-font-smoothing', '-moz-osx-font-smoothing',
+  'font-variant-numeric', '-webkit-overflow-scrolling',
+  '::-webkit-scrollbar', 'scrollbar-width', 'aspect-ratio',
+  'pointer-events', 'user-select', '-webkit-user-select',
+  'mix-blend-mode', 'isolation', 'clip-path', 'mask-image',
+];
+
+/* ============================================================================
+ * 三、CSS 解析
+ * ========================================================================== */
+
+/**
+ * 解析一段 CSS，返回节点数组。
+ * 节点类型：
+ *   { type:'rule', sel, body }
+ *   { type:'at', name, params, children }
+ *   { type:'keyframes', params, body }
+ */
+function parseBlocks(src, start, end) {
+  const nodes = [];
+  let i = start;
+
+  while (i < end) {
+    while (i < end && /\s/.test(src[i])) i++;
+    if (src.startsWith('/*', i)) {
+      const e = src.indexOf('*/', i);
+      i = e < 0 ? end : e + 2;
+      continue;
+    }
+    if (i >= end) break;
+
+    let j = i;
+    while (j < end && src[j] !== '{' && src[j] !== '}') j++;
+    const prelude = src.slice(i, j).trim();
+
+    if (src[j] === '}') { i = j + 1; continue; }
+    if (src[j] !== '{') { i = j + 1; continue; }
+
+    // 找到配对的右括号
+    let depth = 1;
+    let k = j + 1;
+    while (k < end && depth > 0) {
+      if (src.startsWith('/*', k)) {
+        const e = src.indexOf('*/', k);
+        k = e < 0 ? end : e + 2;
+        continue;
+      }
+      const c = src[k];
+      if (c === '{') depth++;
+      else if (c === '}') depth--;
+      k++;
+    }
+    const body = src.slice(j + 1, k - 1);
+
+    if (prelude.startsWith('@')) {
+      const name = (prelude.match(/^@([\w-]+)/) || [, ''])[1].toLowerCase();
+      if (name === 'keyframes') {
+        nodes.push({ type: 'keyframes', params: prelude, body });
+      } else if (name === 'media' || name === 'supports') {
+        nodes.push({
+          type: 'at', name, params: prelude,
+          children: parseBlocks(body, 0, body.length),
+        });
+      } else {
+        nodes.push({ type: 'at', name, params: prelude, children: [] });
+      }
+    } else {
+      nodes.push({ type: 'rule', sel: prelude, body });
+    }
+    i = k;
+  }
+  return nodes;
+}
+
+/* ============================================================================
+ * 四、CSS 变量
+ * ========================================================================== */
+
+/** 从 :root 规则里抽出变量表 */
+function extractVars(nodes) {
+  const vars = {};
+  for (const n of nodes) {
+    if (n.type !== 'rule') continue;
+    if (!/(^|,)\s*:root\s*(,|$)/.test(n.sel)) continue;
+    const decls = splitDecls(n.body);
+    for (const d of decls) {
+      const m = d.match(/^(--[\w-]+)\s*:\s*([\s\S]+)$/);
+      if (m) vars[m[1]] = m[2].trim();
+    }
+  }
+  return vars;
+}
+
+/** 把声明串拆成一条条 `prop:value` */
+function splitDecls(body) {
+  // ⚠️ 必须先剥掉注释 ——
+  //    demo 的 :root 里每组变量上面都带 /* ... */ 说明文字，
+  //    不剥的话「注释 + 变量」会被当成一条声明，第一个变量就被吞掉了。
+  const clean = body.replace(/\/\*[\s\S]*?\*\//g, '');
+  const out = [];
+  let depth = 0;
+  let buf = '';
+  let quote = null;
+  for (let i = 0; i < clean.length; i++) {
+    const c = clean[i];
+    if (quote) {
+      buf += c;
+      if (c === quote && clean[i - 1] !== '\\') quote = null;
+      continue;
+    }
+    if (c === '"' || c === "'") { quote = c; buf += c; continue; }
+    if (c === '(') depth++;
+    if (c === ')') depth--;
+    if (c === ';' && depth === 0) {
+      if (buf.trim()) out.push(buf.trim());
+      buf = '';
+      continue;
+    }
+    buf += c;
+  }
+  if (buf.trim()) out.push(buf.trim());
+  return out;
+}
+
+/** 递归展开 var(--x) */
+function resolveVars(text, vars, depth) {
+  depth = depth || 0;
+  if (depth > 8 || text.indexOf('var(') === -1) return text;
+  const next = text.replace(
+    /var\(\s*(--[\w-]+)\s*(?:,\s*([\s\S]*?))?\)/g,
+    (m, name, fallback) => {
+      if (Object.prototype.hasOwnProperty.call(vars, name)) return vars[name];
+      if (fallback !== undefined) return fallback.trim();
+      return '\u0000UNDEFINED_VAR\u0000';
+    }
+  );
+  if (next === text) return next;
+  return resolveVars(next, vars, depth + 1);
+}
+
+/* ============================================================================
+ * 五、color-mix() 预计算
+ * ========================================================================== */
+
+/** #RRGGBB → [r,g,b] */
+function hexToRgb(hex) {
+  let h = hex.trim();
+  if (h[0] === '#') h = h.slice(1);
+  if (h.length === 3) h = h.split('').map(c => c + c).join('');
+  const n = parseInt(h, 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+/**
+ * 支持 color-mix(in srgb, <color> <pct>%, <color> <pct>%)
+ * 只处理「一个百分比 + 另一个颜色」，第二个按补足 100% 处理。
+ */
+function precomputeColorMix(text) {
+  const re = /color-mix\(\s*in\s+srgb\s*,\s*([^,()]+?)\s+([\d.]+)%\s*,\s*([^,()]+?)\s*([\d.]*)%\s*\)/gi;
+  return text.replace(re, (m, c1, p1, c2, p2) => {
+    const a1 = parseFloat(p1);
+    const a2 = p2 ? parseFloat(p2) : 100 - a1;
+    const total = a1 + a2 || 100;
+    const w1 = a1 / total;
+    const w2 = a2 / total;
+
+    const parse = (c) => {
+      c = c.trim();
+      if (/^transparent$/i.test(c)) return [0, 0, 0, 0];
+      if (c[0] === '#') {
+        const rgb = hexToRgb(c);
+        return [rgb[0], rgb[1], rgb[2], 1];
+      }
+      const m2 = c.match(/rgba?\(([^)]+)\)/i);
+      if (m2) {
+        const p = m2[1].split(',').map(x => parseFloat(x));
+        return [p[0], p[1], p[2], p.length > 3 ? p[3] : 1];
+      }
+      return null;
+    };
+
+    const A = parse(c1);
+    const B = parse(c2);
+    if (!A || !B) return m;
+
+    // 预乘 alpha 再混合（与 CSS 规范一致）
+    const r = A[0] * A[3] * w1 + B[0] * B[3] * w2;
+    const g = A[1] * A[3] * w1 + B[1] * B[3] * w2;
+    const b = A[2] * A[3] * w1 + B[2] * B[3] * w2;
+    const alpha = A[3] * w1 + B[3] * w2;
+
+    if (alpha === 0) return 'rgba(0,0,0,0)';
+    const R = Math.round(r / alpha);
+    const G = Math.round(g / alpha);
+    const Bc = Math.round(b / alpha);
+    const Aa = Math.round(alpha * 1000) / 1000;
+    return Aa >= 1
+      ? `rgb(${R},${G},${Bc})`
+      : `rgba(${R},${G},${Bc},${Aa})`;
+  });
+}
+
+/* ============================================================================
+ * 六、声明清洗
+ * ========================================================================== */
+
+/** px → rpx（1px = 2rpx） */
+function pxToRpx(text) {
+  return text.replace(/(-?\d*\.?\d+)px\b/g, (m, n) => {
+    const v = parseFloat(n) * 2;
+    return (Math.round(v * 100) / 100) + 'rpx';
+  });
+}
+
+/** 清理单条声明 */
+function cleanDecl(decl, warnings) {
+  const idx = decl.indexOf(':');
+  if (idx === -1) return null;
+  const prop = decl.slice(0, idx).trim();
+  let value = decl.slice(idx + 1).trim();
+  if (!prop || !value) return null;
+
+  // 浏览器私有/不支持的属性
+  if (BANNED_DECLS.indexOf(prop) !== -1) return null;
+  if (prop.startsWith('::-webkit-')) return null;
+
+  // ① 展开 CSS 变量（必须在 color-mix 之前，因为 color-mix 里也可能有 var）
+  value = resolveVars(value, warnings.vars);
+
+  // ② 预计算 color-mix()
+  value = precomputeColorMix(value);
+
+  // ③ 变量没定义 → 整条丢掉
+  if (value.indexOf('\u0000UNDEFINED_VAR\u0000') !== -1) {
+    warnings.list.push('变量未定义，已丢弃：' + prop + ':' +
+      value.replace(/\u0000UNDEFINED_VAR\u0000/g, '??').slice(0, 60));
+    return null;
+  }
+
+  // ④ px → rpx
+  value = pxToRpx(value);
+
+  // ⑤ inset:0 → top/right/bottom/left
+  if (prop === 'inset') {
+    const parts = value.split(/\s+/).map(p => p);
+    const [t, r = t, b = t, l = r] = parts;
+    return `top:${t};right:${r};bottom:${b};left:${l}`;
+  }
+
+  // ⑥ font-family 里带引号的字体名在 WXSS 里容易出问题，换成无引号写法
+  value = value.replace(/"([^"]+)"/g, '$1');
+
+  return prop + ':' + value;
+}
+
+/* ============================================================================
+ * 七、选择器清洗
+ * ========================================================================== */
+
+/** 把一个复合选择器拆开检查，返回 {ok, reason} */
+function checkCompound(compound) {
+  const c = compound.trim();
+  if (!c) return { ok: false, reason: '空' };
+
+  // 属性选择器 —— 小程序支持有限，整条丢弃
+  if (/\[[^\]]*\]/.test(c)) return { ok: false, reason: '属性选择器' };
+
+  // 元素名（伪类之外、且不是 .class 开头的那部分）
+  // ⚠️ 必须按【空白 + 组合符(> + ~)】一起切分 ——
+  //    否则 '.bar>view' 会被当成一个叫 '>view' 的元素，整条丢掉。
+  const stripped = c.replace(/\.[\w-]+/g, '').replace(/::?[\w-]+(\([^)]*\))?/g, '');
+  const elements = stripped.split(/[\s>+~]+/).filter(Boolean);
+  for (const el of elements) {
+    if (BANNED_ELEMENTS.has(el.toLowerCase())) {
+      return { ok: false, reason: '不支持的元素 ' + el };
+    }
+    if (!ALLOWED_ELEMENTS.has(el.toLowerCase())) {
+      return { ok: false, reason: '未知元素 ' + el };
+    }
+  }
+  // 伪类
+  const pseudos = [...c.matchAll(/::?([\w-]+)/g)].map(m => m[1].toLowerCase());
+  for (const p of pseudos) {
+    if (!ALLOWED_PSEUDO.has(p)) return { ok: false, reason: '不支持的伪类 :' + p };
+  }
+
+  // 伪元素 before/after 必须有 content
+  if (/::?(before|after)/i.test(c) && !/content\s*:/.test('')) {
+    // 占位，真正的 content 检查在声明层做
+  }
+
+  return { ok: true };
+}
+
+/** 取复合选择器里的所有类名 */
+function classesOf(compound) {
+  return [...compound.matchAll(/\.([\w-]+)/g)].map(m => m[1]);
+}
+
+/** 复合选择器的「第一个类名」 */
+function firstClassOf(compound) {
+  const m = compound.match(/\.([\w-]+)/);
+  return m ? m[1] : null;
+}
+
+/* --------------------------------------------------------------------------
+ * 把 demo 的浏览器标签替换成小程序标签
+ *   .bar>i   → .bar>view
+ *   .note b  → .note text
+ * 只替换【独立成词的元素名】，不会碰到类名（.bar-i / .mint 里的字母）。
+ * ------------------------------------------------------------------------- */
+function applyTagAlias(compound) {
+  return compound.replace(
+    /(^|[\s>+~])(i|div|span|b|strong|em|small|h3)(?=[\s>+~:.]|$)/g,
+    (m, pre, tag) => pre + TAG_ALIAS[tag]
+  );
+}
+
+/* ============================================================================
+ * 八、主流程
+ * ========================================================================== */
+
+/* ============================================================================
+ * 八、白名单匹配
+ * ========================================================================== */
+/**
+ * 判断一个类名是否命中白名单。
+ * 家族条目支持两种形式：
+ *   'btn'      精确匹配 .btn
+ *   'btn*'     前缀匹配 .btn / .btn-ghost / .btn-lg / .btn-primary ...
+ */
+function makeMatcher(families) {
+  const exact = new Set();
+  const prefixes = [];
+  families.forEach(f => {
+    if (f.endsWith('*')) prefixes.push(f.slice(0, -1));
+    else exact.add(f);
+  });
+  return function (cls) {
+    if (!cls) return false;
+    if (exact.has(cls)) return true;
+    for (const p of prefixes) {
+      if (cls === p || cls.startsWith(p + '-') || cls.startsWith(p)) return true;
+    }
+    return false;
+  };
+}
+
+/* ============================================================================
+ * 七点五、别名展开 + 排除列表
+ * ---------------------------------------------------------------------------
+ * 【为什么需要】
+ *   demo 写「修饰类」的方式是 `.btn.ghost`（两个类名连用）；
+ *   小程序的 WXML 里写的是 `.btn-ghost`（一个连字符类名）。
+ *   两者视觉必须一致，所以这里自动把 demo 的修饰类【复制一份】成
+ *   连字符写法，两种写法都会生成对应的规则。
+ *
+ *   例：`.btn.ghost { ... }`  → 额外生成 `.btn-ghost { ... }`
+ *       `.tag.brand { ... }`  → 额外生成 `.tag-brand { ... }`
+ *
+ * 【排除列表】
+ *   有些类小程序有自己的实现（见 styles/adapter.wxss），
+ *   demo 的版本是为浏览器外壳写的，搬过来会打架 —— 比如 .sheet
+ *   在 demo 里是 position:absolute + translateY 藏在页面底部，
+ *   小程序里要的是「遮罩 + 底部对齐」的 flex 布局。
+ *   所以这些类由 adapter 负责，tokens 不生成。
+ * ========================================================================== */
+const ALIAS_ROOTS = [
+  'btn', 'tag', 'card', 'avatar', 'status-pill', 'empty-hero', 'empty-ico',
+  'seg', 'opt-card', 'check', 'switch', 'bar', 'tile', 'row', 'section',
+  'info-dot', 'list', 'field', 'input', 'textarea', 'hero', 'feed-card',
+];
+
+/* 这些类由 adapter.wxss 负责，tokens 不生成（避免两边打架） */
+const EXCLUDE_CLASSES = new Set([
+  'sheet', 'sheet-handle',
+]);
+
+/* --------------------------------------------------------------------------
+ * 筹备期首页的样式由 pages/index/index.wxss 单独维护。
+ * 原因：demo 用的类名是 .pcb-label / .pcb-clock / .pr-v，
+ * 而小程序这边为了语义清晰用的是 .prep-clock-label / .prep-clock-value。
+ * 两套命名同时存在会让同一个组件有两份真值，后面改起来必然打架。
+ * 所以 tokens 里【不】再生成筹备期这一组，页面的 wxss 是唯一出处。
+ * ------------------------------------------------------------------------- */
+const EXCLUDE_CLASSES_PAGE = new Set([
+  'prep-hero', 'prep-badge', 'prep-clock-block',
+  'prep-recruit', 'prep-bar-row', 'prep-bar-note',
+]);
+
+/* ----------------------------------------------------------------------------
+ * 反向映射：demo 的修饰类 → 小程序实际用的类名
+ * --------------------------------------------------------------------------
+ * demo 里叫 `.btn.primary`，小程序里叫 `.btn-primary`；
+ * demo 里叫 `.btn.ghost`，小程序里叫 `.btn-ghost`。
+ * 这一层把它们对上，避免每加一个变体都要手写一遍。
+ * ------------------------------------------------------------------------ */
+const ALIAS_MAP = {
+  primary: 'primary', ghost: 'ghost', plain: 'plain', hover: 'hover',
+  danger: 'danger', soft: 'soft', warn: 'warn', dark: 'dark', sm: 'sm',
+  lg: 'lg', xs: 'xs', block: 'block',
+  brand: 'brand', coral: 'coral', amber: 'amber', sky: 'sky', violet: 'violet',
+  rose: 'rose', mint: 'mint', green: 'green', orange: 'orange', red: 'red',
+  gray: 'gray', grey: 'gray',
+};
+
+/* ----------------------------------------------------------------------------
+ * 「根类 → 额外别名」映射
+ * --------------------------------------------------------------------------
+ * 有些根类自己就代表一种外观，小程序需要单独的类名来表达它。
+ *   .btn       demo 里就是品牌橙主按钮 → 小程序还叫它 .btn-primary
+ *   .tag      demo 里默认是中性灰    → 小程序还叫它 .tag-gray
+ * ------------------------------------------------------------------------ */
+const ROOT_EXTRA_ALIAS = {
+  btn: ['primary'],
+  tag: ['gray'],
+};
+
+/**
+ * 把「连用修饰类」展开成独立的连字符类。
+ *
+ *   demo:  .btn.primary   →  额外产出 .btn-primary
+ *   demo:  .btn.ghost     →  额外产出 .btn-ghost
+ *
+ * 【为什么要拆成独立规则】
+ *   小程序的 WXML 里，`<button class="btn btn-primary">` 是两个类名，
+ *   CSS 选择器要写 `.btn-primary`（不能写 `.btn.primary`，
+ *   因为那要求同一个元素同时有这两个类 —— 实际上倒也对得上，
+ *   但 WXML 里的类名是 `btn-primary`，根本没有 `primary` 这个类）。
+ *   所以必须生成一条【只含连字符类名】的规则。
+ */
+function expandAlias(comp, isRoot) {
+  const parts = comp.split(/\s+/);
+  const out = [];
+
+  parts.forEach(part => {
+    const m = part.match(/^((?:\.[\w-]+)*)\.([\w-]+)$/);
+    if (!m) { out.push(part); return; }
+
+    const base = m[1];                 // ".btn"
+    const mod = m[2];                  // "ghost"
+    const baseName = base.replace(/^\./, '');
+
+    if (!isRoot(baseName)) { out.push(part); return; }
+
+    out.push(part);                    // 保留原写法
+    out.push(base + '-' + mod);        // 追加连字符写法
+  });
+
+  return out.join(' ');
+}
+
+function main() {
+  const css = fs.readFileSync(DEMO_CSS, 'utf8');
+  const nodes = parseBlocks(css, 0, css.length);
+  const vars = extractVars(nodes);
+  // 补上 demo 漏定义的变量兜底
+  Object.keys(FALLBACK_VARS).forEach(k => {
+    if (!vars[k]) vars[k] = FALLBACK_VARS[k];
+  });
+  const warnings = { list: [], vars };
+
+  console.log('【1】解析 demo CSS：' + nodes.length + ' 个顶层节点');
+  console.log('【2】CSS 变量：' + Object.keys(vars).length + ' 个');
+
+  // --- 收集所有规则（把 @media 里的规则也提上来；小程序不支持媒体查询，条件一律去掉） ---
+  const allRules = [];
+  const keyframes = [];
+
+  (function collect(list) {
+    for (const n of list) {
+      if (n.type === 'rule') allRules.push(n);
+      else if (n.type === 'at' && n.children) collect(n.children);
+      else if (n.type === 'keyframes') keyframes.push(n);
+    }
+  })(nodes);
+
+  console.log('【3】规则总数：' + allRules.length + ' 条（已展开 @media）');
+
+  // --- 白名单匹配 ---
+  const matches = makeMatcher(FAMILIES);
+  const pass1 = [];
+  const pass2 = [];
+
+  // 第一遍：家族命中
+  for (const rule of allRules) {
+    const compounds = rule.sel.split(',').map(s => s.trim()).filter(Boolean);
+    const valid = [];
+    for (const comp of compounds) {
+      const aliased = applyTagAlias(comp);
+      const chk = checkCompound(aliased);
+      if (!chk.ok) continue;
+      const fc = firstClassOf(aliased);
+      if (matches(fc)) valid.push(aliased);
+    }
+    if (valid.length) pass1.push({ rule, compounds: valid });
+  }
+
+  // 第二遍：把第一遍规则里出现的后代类名也纳入
+  const childClasses = new Set();
+  for (const p of pass1) {
+    for (const comp of p.compounds) {
+      // 只取「后代位置」的类名（不是第一个）
+      const parts = comp.split(/[\s>+~]+/);
+      if (parts.length < 2) continue;
+      for (const part of parts.slice(1)) {
+        classesOf(part).forEach(c => childClasses.add(c));
+      }
+    }
+  }
+
+  const matches2 = makeMatcher([...FAMILIES, ...childClasses]);
+  for (const rule of allRules) {
+    const compounds = rule.sel.split(',').map(s => s.trim()).filter(Boolean);
+    const valid = [];
+    for (const comp of compounds) {
+      // ⚠️ 先做标签别名（i → view / span → text），再做元素合法性检查 ——
+      //    顺序反了的话 `.bar>i` 会被当成「未知元素 i」整条丢掉，
+      //    进度条就永远没有填充色。
+      const aliased = applyTagAlias(comp);
+      const chk = checkCompound(aliased);
+      if (!chk.ok) continue;
+      const fc = firstClassOf(aliased);
+      if (!matches2(fc)) continue;
+
+      // 排除列表：这个类由 adapter.wxss 负责，tokens 不生成
+      if (EXCLUDE_CLASSES.has(fc)) continue;
+      if (EXCLUDE_CLASSES_PAGE.has(fc)) continue;
+
+      // 后代位置的类如果被排除，整条也不要
+      const parts = aliased.split(/[\s>+~]+/);
+      if (parts.length > 1) {
+        const childHit = parts.slice(1).some(p =>
+          classesOf(p).some(c => EXCLUDE_CLASSES.has(c))
+        );
+        if (childHit) continue;
+      }
+
+      valid.push(aliased);
+    }
+    if (valid.length) pass2.push({ rule, compounds: valid });
+  }
+
+  const chosen = pass2;
+  console.log('【4】白名单命中：' + chosen.length + ' 条规则');
+
+  // --- 转换声明 ---
+  const out = [];
+  const usedKeyframes = new Set();
+
+  for (const { rule, compounds } of chosen) {
+    const decls = splitDecls(rule.body);
+    const cleaned = [];
+
+    for (const d of decls) {
+      // 先查 content（伪元素必须有 content）
+      const ci = d.indexOf(':');
+      if (ci > -1 && d.slice(0, ci).trim() === 'content') {
+        // 保留
+      }
+      const r = cleanDecl(d, warnings);
+      if (!r) continue;
+      cleaned.push(r);
+    }
+    if (!cleaned.length) continue;
+
+    // 伪元素规则必须有 content，否则小程序不渲染
+    const needContent = compounds.some(c => /::?(before|after)/i.test(c));
+    if (needContent && !cleaned.some(d => d.startsWith('content:'))) continue;
+
+    // 记录用到的 keyframes
+    cleaned.forEach(d => {
+      const m = d.match(/animation(?:-name)?\s*:\s*([\w-]+)/);
+      if (m) usedKeyframes.add(m[1]);
+    });
+
+    out.push({
+      sel: compounds.join(','),
+      decls: cleaned,
+    });
+  }
+
+  // --- 别名展开：.btn.ghost → 同时产出 .btn-ghost ---
+  // ⚠️ 这里还要把【根类的样式】一起带过去 ——
+  //    小程序写的是 class="btn btn-primary"，两个类名并存，
+  //    但 CSS 里的 .btn-primary 是独立规则，不会自动继承 .btn 的样式。
+  //    所以每条别名规则都要把根类的声明合并进来。
+  const aliasRootSet = new Set(ALIAS_ROOTS);
+  let aliasCount = 0;
+  const finalOut = [];
+
+  // 先建立「根类 → 声明」索引
+  // ⚠️ r.sel 只是选择器、不含花括号，所以正则不能带 \{
+  const baseDecls = {};
+  for (const r of out) {
+    const m = r.sel.match(/^\.([\w-]+)$/);
+    if (!m) continue;
+    if (!baseDecls[m[1]]) baseDecls[m[1]] = r.decls;
+  }
+
+  for (const r of out) {
+    const sels = [];
+    const aliasRules = [];
+
+    r.sel.split(',').forEach(comp => {
+      const s = comp.trim();
+      if (!s) return;
+      sels.push(s);
+
+      // 拆出「根类」和「修饰类」
+      const m = s.match(/^\.([\w-]+)\.([\w-]+)$/);
+      if (!m) return;
+      const rootName = m[1];
+      const modName = m[2];
+      if (!aliasRootSet.has(rootName)) return;
+
+      // 连字符别名：.btn-ghost
+      const aliasSel = '.' + rootName + '-' + modName;
+      if (!sels.includes(aliasSel)) {
+        sels.push(aliasSel);
+        aliasCount++;
+      }
+
+      // 独立规则：.btn-ghost { 根类声明 + 修饰类声明 }
+      const merged = [...(baseDecls[rootName] || []), ...r.decls];
+      aliasRules.push({ sel: aliasSel, decls: merged });
+    });
+
+    // 根类自身的额外别名：
+    //   .btn  → .btn-primary（demo 的 .btn 本身就是品牌橙主按钮）
+    //   .tag  → .tag-gray（demo 的 .tag  默认就是中性灰）
+    const rootM = r.sel.match(/^\.([\w-]+)$/);
+    if (rootM) {
+      const rootName = rootM[1];
+      const extras = ROOT_EXTRA_ALIAS[rootName] || [];
+      extras.forEach(ex => {
+        const sel = '.' + rootName + '-' + ex;
+        if (!sels.includes(sel)) {
+          sels.push(sel);
+          aliasCount++;
+        }
+        // 独立规则：样式直接复制根类的
+        aliasRules.push({ sel, decls: r.decls });
+      });
+    }
+
+    finalOut.push({ sel: [...new Set(sels)].join(','), decls: r.decls });
+    aliasRules.forEach(a => finalOut.push(a));
+  }
+
+  console.log('【5】转换后规则：' + finalOut.length + ' 条（别名展开 ' + aliasCount + ' 处）');
+
+  // --- keyframes ---
+  const kfOut = [];
+  for (const kf of keyframes) {
+    const name = (kf.params.match(/@keyframes\s+([\w-]+)/) || [, ''])[1];
+    if (!usedKeyframes.has(name)) continue;
+    const inner = parseBlocks(kf.body, 0, kf.body.length);
+    for (const n of inner) {
+      if (n.type !== 'rule') continue;
+      const decls = splitDecls(n.body).map(d => cleanDecl(d, warnings)).filter(Boolean);
+      if (!decls.length) continue;
+      kfOut.push({ sel: n.sel.trim(), decls });
+    }
+  }
+  console.log('【6】@keyframes：' + kfOut.length + ' 条（用到 ' + usedKeyframes.size + ' 个动画）');
+
+  /* ========================================================================
+   * 七、生成输出
+   * ====================================================================== */
+  const L = [];
+  L.push('/* ============================================================================');
+  L.push(' * 亏了 · 设计令牌与共享组件（由 tools/build-wxss.js 自动生成，请勿手改）');
+  L.push(' * ---------------------------------------------------------------------------');
+  L.push(' * 来源：demo/css/app.css');
+  L.push(' * 转换：CSS 变量展开 · color-mix 预计算 · px→rpx · 删除浏览器专属语法');
+  L.push(' *');
+  L.push(' * 【为什么有这一层】');
+  L.push(' *   demo 的 CSS 是给浏览器写的，通配选择器、inset、filter、::placeholder');
+  L.push(' *   这些小程序都不支持，直接搬会编译报错。所以这一层是「转换后的产物」。');
+  L.push(' *');
+  L.push(' * 【颜色速查】（来自 demo 设计系统）');
+  L.push(' *   品牌橙 #FF6B00   背景米 #FAF7F4   文字深 #1C1613   文字灰 #857A6F');
+  L.push(' *   成功绿 #0FBE7E   失败红 #F0413E   见证紫 #8B5CF6   信息蓝 #3B82F6');
+  L.push(' * ========================================================================== */');
+  L.push('');
+
+  // 变量速查表（注释形式，方便查阅）
+  // ⚠️ 注意：注释必须【到最后一行才闭合】——
+  //    中途闭合的话，后面那些以 * 开头的行会裸露在 CSS 里，
+  //    WXSS 解析器看到就报 unexpected token '*'。
+  L.push('/* ---------------------------------------------------------------------------');
+  L.push(' * 设计令牌速查（对应 demo/css/app.css 的 :root）');
+  L.push(' * ---------------------------------------------------------------------------');
+  const tokenOrder = [
+    '--brand', '--brand-600', '--brand-400', '--brand-tint', '--brand-tint-2',
+    '--brand-deep', '--brand-lite', '--coral', '--amber', '--sky', '--violet',
+    '--rose', '--mint', '--bg', '--surface', '--surface-2', '--surface-3',
+    '--line', '--line-2', '--ink', '--ink-2', '--ink-3', '--ink-4',
+    '--r-xs', '--r-sm', '--r-md', '--r', '--r-lg', '--r-xl', '--r-full',
+    '--sh-1', '--sh-2', '--sh-3', '--sh-4',
+    '--sh-brand', '--sh-brand-sm', '--sh-brand-md', '--sh-brand-lg', '--sh-brand-ring',
+    '--sh-lift', '--sh-lift-sm', '--sh-lift-lg',
+  ];
+  tokenOrder.forEach(k => {
+    if (vars[k]) L.push(' *   ' + k.padEnd(16) + vars[k]);
+  });
+  L.push(' * --------------------------------------------------------------------------- */');
+  L.push('');
+
+  // 页面根节点（小程序没有 body，用 page）
+  const fontStack = '-apple-system,BlinkMacSystemFont,PingFang SC,HarmonyOS Sans SC,Microsoft YaHei,Noto Sans CJK SC,system-ui,sans-serif';
+  L.push('page {');
+  L.push('  background: ' + (vars['--bg'] || '#FAF7F4') + ';');
+  L.push('  color: ' + (vars['--ink'] || '#1C1613') + ';');
+  L.push('  font-size: 30rpx;');
+  L.push('  line-height: 1.5;');
+  L.push('  font-family: ' + fontStack + ';');
+  L.push('}');
+  L.push('');
+
+  // 规则
+  for (const r of finalOut) {
+    L.push(r.sel + ' {');
+    r.decls.forEach(d => L.push('  ' + d + ';'));
+    L.push('}');
+    L.push('');
+  }
+
+  // keyframes 放最后
+  for (const r of kfOut) {
+    L.push('@keyframes ' + r.sel + ' {');
+    r.decls.forEach(d => L.push('  ' + d + ';'));
+    L.push('}');
+    L.push('');
+  }
+
+  fs.writeFileSync(OUT_FILE, L.join('\n'), 'utf8');
+  console.log('');
+  console.log('✅ 已生成 ' + path.relative(MP_DIR, OUT_FILE) + '（' + (L.join('\n').length / 1024).toFixed(1) + ' KB）');
+
+  if (warnings.list.length) {
+    console.log('');
+    console.log('⚠️ 警告 ' + warnings.list.length + ' 条：');
+    [...new Set(warnings.list)].slice(0, 20).forEach(w => console.log('   ' + w));
+  }
+}
+
+main();

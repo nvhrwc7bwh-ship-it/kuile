@@ -22,13 +22,13 @@
   margin-bottom: 8rpx;
 }
 
-.banner.ok .banner-title { color: #1F5F4E; }
-.banner.no .banner-title { color: #B3261E; }
+.banner.ok .banner-title { color: #FF6B00; }
+.banner.no .banner-title { color: #C9302D; }
 
 .banner-sub {
   display: block;
   font-size: 26rpx;
-  color: #6B6560;
+  color: #857A6F;
 }
 
 .nums {
@@ -45,13 +45,13 @@
   display: block;
   font-size: 40rpx;
   font-weight: 700;
-  color: #1F5F4E;
+  color: #FF6B00;
 }
 
 .n-k {
   display: block;
   font-size: 21rpx;
-  color: #6B6560;
+  color: #857A6F;
 }
 
 .kv {
@@ -63,7 +63,7 @@
 }
 
 .kv:last-child { border-bottom: none; }
-.k { color: #6B6560; }
+.k { color: #857A6F; }
 .v { font-weight: 500; }
 
 /* 头像墙 */
@@ -83,7 +83,7 @@
   width: 80rpx;
   height: 80rpx;
   border-radius: 40rpx;
-  background: #1F5F4E;
+  background: #FF6B00;
   color: #FFFFFF;
   font-size: 30rpx;
   text-align: center;
@@ -94,7 +94,7 @@
 .w-n {
   display: block;
   font-size: 21rpx;
-  color: #6B6560;
+  color: #857A6F;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -105,6 +105,6 @@
   font-size: 30rpx;
   line-height: 1.6;
   text-align: center;
-  color: #1F5F4E;
+  color: #FF6B00;
   font-style: italic;
 }

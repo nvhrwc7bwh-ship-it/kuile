@@ -10,7 +10,7 @@
   width: 96rpx;
   height: 96rpx;
   border-radius: 48rpx;
-  background: #1F5F4E;
+  background: #FF6B00;
   color: #FFFFFF;
   font-size: 40rpx;
   text-align: center;
@@ -32,7 +32,7 @@
 .u-bio {
   display: block;
   font-size: 23rpx;
-  color: #6B6560;
+  color: #857A6F;
   margin: 4rpx 0;
 }
 
@@ -45,12 +45,12 @@
 .credit-num {
   font-size: 32rpx;
   font-weight: 700;
-  color: #1F5F4E;
+  color: #FF6B00;
 }
 
 .credit-tier {
   font-size: 23rpx;
-  color: #6B6560;
+  color: #857A6F;
 }
 
 .u-arrow {
@@ -71,7 +71,7 @@
   border-bottom: none;
 }
 
-.k { color: #6B6560; }
+.k { color: #857A6F; }
 .v { font-weight: 500; }
 
 /* 卡片头 */
@@ -83,7 +83,7 @@
 
 .link {
   font-size: 25rpx;
-  color: #1F5F4E;
+  color: #FF6B00;
 }
 
 /* 我的 Flag */
@@ -116,7 +116,7 @@
 .mf-sub {
   display: block;
   font-size: 22rpx;
-  color: #6B6560;
+  color: #857A6F;
   margin-top: 4rpx;
 }
 
@@ -148,7 +148,7 @@
   height: 36rpx;
   padding: 0 10rpx;
   border-radius: 18rpx;
-  background: #B3261E;
+  background: #C9302D;
   color: #FFFFFF;
   font-size: 21rpx;
   line-height: 36rpx;

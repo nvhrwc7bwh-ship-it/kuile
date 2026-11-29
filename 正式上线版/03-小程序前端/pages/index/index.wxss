@@ -164,61 +164,157 @@
   z-index: 1;
 }
 
-/* ---------- 筹备期倒计时（demo: .prep-clock-block） ---------- */
+/* ---------- 筹备期（demo: .prep-hero / .prep-clock-block / .prep-recruit） ----------
+ * ⚠️ demo 的筹备期卡是【深棕渐变 + 白字】，不是浅色卡 ——
+ *    浅色会和「进行中」的橙色主卡撞脸，用户分不清当前是哪个阶段。
+ *
+ * 【分工】
+ *   tokens.wxss 里已经从 demo 的 app.css 原样搬来了 .prep-hero / .prep-badge /
+ *   .prep-clock-block / .prep-recruit / .prep-bar-row —— 那边的数值是权威版本。
+ *   这里【只写小程序特有的差异】：
+ *     · 标签名不一样（demo 的 .pcb-label → 小程序的 .prep-clock-label）
+ *     · 字号/间距按 rpx 微调（demo 是 px，1px=2rpx）
+ *   不重复定义 demo 已有的属性，避免两边打架。
+ */
 
 .prep-hero {
-  background: linear-gradient(150deg, #F0E9E1 0%, #E6DACF 100%);
-  color: #1C1613;
-  box-shadow: 0 8rpx 24rpx rgba(74, 52, 32, 0.09);
+  background: linear-gradient(150deg, #4A3A32 0%, #2E241E 100%);
+  color: #FFFFFF;
+  box-shadow: 0 24rpx 60rpx rgba(46, 36, 30, 0.28);
 }
 
+/* 徽标在 demo 里是 .prep-badge 独立类，小程序是 .hero-badge.prep-badge 组合 */
 .prep-hero .hero-badge {
-  background: rgba(255, 255, 255, 0.7);
-  color: #A97108;
+  background: rgba(255, 255, 255, 0.16);
+  color: #FFD9B0;
 }
 
 .prep-hero .hero-label {
-  color: #857A6F;
+  color: rgba(255, 255, 255, 0.72);
   opacity: 1;
 }
 
 .prep-hero .hero-sub {
-  color: #857A6F;
+  color: rgba(255, 255, 255, 0.8);
   opacity: 1;
 }
 
+/* 倒计时块 —— 不可点击，纯展示 */
 .prep-clock {
-  margin-top: 32rpx;
-  padding: 32rpx 24rpx;
-  border-radius: 32rpx;
-  background: rgba(255, 255, 255, 0.66);
-  text-align: center;
   position: relative;
   z-index: 1;
+  margin: 32rpx 0 8rpx;
+  padding: 36rpx 32rpx 30rpx;
+  border-radius: 40rpx;
+  background: rgba(255, 255, 255, 0.1);
+  border: 2rpx solid rgba(255, 255, 255, 0.18);
+  text-align: center;
 }
 
 .prep-clock-label {
   display: block;
-  font-size: 24rpx;
-  color: #857A6F;
-  font-weight: 550;
+  font-size: 23rpx;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.72);
+  letter-spacing: 4rpx;
 }
 
 .prep-clock-value {
   display: block;
-  font-size: 76rpx;
-  font-weight: 780;
-  letter-spacing: -2rpx;
-  line-height: 1.15;
-  margin: 8rpx 0;
-  color: #C2571A;
-  font-variant-numeric: tabular-nums;
+  font-size: 88rpx;
+  font-weight: 800;
+  letter-spacing: 4rpx;
+  line-height: 1.08;
+  margin: 14rpx 0 0;
+  color: #FFFFFF;
+}
+
+.prep-clock-value.done {
+  font-size: 48rpx;
+  letter-spacing: 2rpx;
 }
 
 .prep-clock-note {
   display: block;
+  font-size: 24rpx;
+  color: rgba(255, 255, 255, 0.78);
+  margin-top: 16rpx;
+  line-height: 1.6;
+}
+
+/* 招人状态四格 —— 已有见证 / 收到申请 / 待接受 / 当前档位 */
+.prep-recruit {
+  display: flex;
+  position: relative;
+  z-index: 1;
+  margin: 32rpx 0 0;
+  padding: 26rpx 0 24rpx;
+  border-radius: 28rpx;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.pr-cell {
+  flex: 1;
+  text-align: center;
+  position: relative;
+}
+
+.pr-cell + .pr-cell::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 6rpx;
+  bottom: 2rpx;
+  width: 2rpx;
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.pr-v {
+  display: block;
+  font-size: 42rpx;
+  font-weight: 780;
+  color: #FFFFFF;
+  letter-spacing: -1.2rpx;
+  line-height: 1.15;
+}
+
+/* 档位名是中文，字号比数字小一档，否则一格放不下 */
+.pr-v-txt {
+  font-size: 27rpx;
+  font-weight: 680;
+  letter-spacing: -0.4rpx;
+  line-height: 1.5;
+  padding-top: 8rpx;
+}
+
+.pr-l {
+  display: block;
+  font-size: 21rpx;
+  color: rgba(255, 255, 255, 0.74);
+  margin-top: 8rpx;
+  font-weight: 550;
+}
+
+/* 坑位进度条 */
+.prep-bar-row {
+  position: relative;
+  z-index: 1;
+  margin-top: 28rpx;
+}
+
+.prep-bar-row .bar {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.prep-bar-row .bar > view {
+  background: #FFD9B0;
+}
+
+.prep-bar-note {
+  display: block;
   font-size: 23rpx;
-  color: #857A6F;
+  color: rgba(255, 255, 255, 0.8);
+  margin-top: 14rpx;
   line-height: 1.6;
 }
 

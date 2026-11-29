@@ -9,24 +9,24 @@
 
 .step {
   font-size: 24rpx;
-  color: #9A938A;
+  color: #B3A79A;
   white-space: nowrap;
 }
 
 .step.on {
-  color: #1F5F4E;
+  color: #FF6B00;
   font-weight: 600;
 }
 
 .step-line {
   flex: 1;
   height: 2rpx;
-  background: #E5E1DB;
+  background: #F0E8E0;
   margin: 0 16rpx;
 }
 
 .step-line.on {
-  background: #1F5F4E;
+  background: #FF6B00;
 }
 
 /* 周期列表 */
@@ -47,7 +47,7 @@
 }
 
 .period.on .period-days {
-  color: #1F5F4E;
+  color: #FF6B00;
   font-weight: 700;
 }
 
@@ -64,7 +64,7 @@
 .period-sub {
   display: block;
   font-size: 23rpx;
-  color: #6B6560;
+  color: #857A6F;
   margin-top: 4rpx;
 }
 
@@ -73,8 +73,8 @@
   margin-top: 8rpx;
   padding: 2rpx 12rpx;
   border-radius: 6rpx;
-  background: rgba(31, 95, 78, 0.10);
-  color: #1F5F4E;
+  background: rgba(255, 107, 0, 0.10);
+  color: #FF6B00;
   font-size: 21rpx;
 }
 
@@ -85,13 +85,13 @@
 .period-dep {
   display: block;
   font-size: 26rpx;
-  color: #6B6560;
+  color: #857A6F;
 }
 
 .period-off {
   display: block;
   font-size: 21rpx;
-  color: #C2571A;
+  color: #E85A00;
   margin-top: 4rpx;
 }
 
@@ -106,7 +106,7 @@
 .deposit {
   width: calc(50% - 8rpx);
   height: 92rpx;
-  border: 2rpx solid #E5E1DB;
+  border: 2rpx solid #F0E8E0;
   border-radius: 16rpx;
   display: flex;
   flex-direction: column;
@@ -115,7 +115,7 @@
 }
 
 .deposit.on {
-  border-color: #1F5F4E;
+  border-color: #FF6B00;
   background: rgba(31, 95, 78, 0.06);
 }
 
@@ -130,7 +130,7 @@
 
 .deposit-off {
   font-size: 20rpx;
-  color: #C2571A;
+  color: #E85A00;
 }
 
 /* 新人保护 */
@@ -144,13 +144,13 @@
   display: block;
   font-size: 30rpx;
   font-weight: 600;
-  color: #1F5F4E;
+  color: #FF6B00;
 }
 
 .free-sub {
   display: block;
   font-size: 24rpx;
-  color: #6B6560;
+  color: #857A6F;
   margin-top: 6rpx;
 }
 
@@ -168,7 +168,7 @@
 }
 
 .k {
-  color: #6B6560;
+  color: #857A6F;
   flex-shrink: 0;
 }
 

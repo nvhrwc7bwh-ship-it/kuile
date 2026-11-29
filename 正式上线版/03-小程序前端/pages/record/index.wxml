@@ -50,8 +50,8 @@
   </view>
 
   <view class="actions">
-    <button class="btn ghost" hover-class="btn-hover" bindtap="onShare">分享战绩</button>
-    <button class="btn primary" hover-class="btn-hover" bindtap="onAgain">再来一次</button>
+    <button class="btn btn-ghost" hover-class="btn-hover" bindtap="onShare">分享战绩</button>
+    <button class="btn btn-primary" hover-class="btn-hover" bindtap="onAgain">再来一次</button>
   </view>
 </view>
 

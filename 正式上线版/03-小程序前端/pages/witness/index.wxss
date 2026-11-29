@@ -10,7 +10,7 @@
 .intro-sub {
   display: block;
   font-size: 25rpx;
-  color: #6B6560;
+  color: #857A6F;
 }
 
 /* 节点 */
@@ -29,7 +29,7 @@
 .node-sub {
   display: block;
   font-size: 23rpx;
-  color: #6B6560;
+  color: #857A6F;
   margin-bottom: 16rpx;
 }
 
@@ -48,8 +48,8 @@
   width: 48rpx;
   height: 48rpx;
   border-radius: 24rpx;
-  background: #EFECE7;
-  color: #1F5F4E;
+  background: #F0E9E1;
+  color: #FF6B00;
   font-size: 22rpx;
   text-align: center;
   line-height: 48rpx;
@@ -67,9 +67,9 @@
   border-radius: 8rpx;
 }
 
-.v-dec.ok { background: rgba(31, 95, 78, 0.10); color: #1F5F4E; }
-.v-dec.bad { background: rgba(179, 38, 30, 0.10); color: #B3261E; }
-.v-dec.mid { background: rgba(194, 87, 26, 0.10); color: #C2571A; }
+.v-dec.ok { background: rgba(255, 107, 0, 0.10); color: #FF6B00; }
+.v-dec.bad { background: rgba(240, 65, 62, 0.10); color: #C9302D; }
+.v-dec.mid { background: rgba(232, 90, 0, 0.10); color: #E85A00; }
 
 /* 任务列表 */
 .task-head {
@@ -88,7 +88,7 @@
 .task-sub {
   display: block;
   font-size: 23rpx;
-  color: #6B6560;
+  color: #857A6F;
   margin-top: 6rpx;
 }
 
@@ -105,7 +105,7 @@
 .nm-name {
   display: block;
   font-size: 21rpx;
-  color: #6B6560;
+  color: #857A6F;
 }
 
 .nm-dec {
@@ -115,15 +115,18 @@
   margin-top: 4rpx;
 }
 
-.nm-dec.ok { color: #1F5F4E; }
-.nm-dec.bad { color: #B3261E; }
-.nm-dec.mid { color: #C2571A; }
-.nm-dec.none { color: #9A938A; }
+.nm-dec.ok { color: #FF6B00; }
+.nm-dec.bad { color: #C9302D; }
+.nm-dec.mid { color: #E85A00; }
+.nm-dec.none { color: #B3A79A; }
 
 /* 判定弹层 */
 .mask {
   position: fixed;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   background: rgba(0, 0, 0, 0.45);
   z-index: 100;
   display: flex;
@@ -132,7 +135,7 @@
 
 .sheet {
   width: 100%;
-  background: #F7F5F2;
+  background: #FAF7F4;
   border-radius: 32rpx 32rpx 0 0;
   padding: 32rpx 32rpx calc(32rpx + env(safe-area-inset-bottom));
 }
@@ -146,7 +149,7 @@
 .sheet-sub {
   display: block;
   font-size: 23rpx;
-  color: #6B6560;
+  color: #857A6F;
   margin: 6rpx 0 24rpx;
 }
 
@@ -156,7 +159,7 @@
 
 .dec {
   padding: 22rpx 24rpx;
-  border: 2rpx solid #E5E1DB;
+  border: 2rpx solid #F0E8E0;
   border-radius: 16rpx;
   margin-bottom: 14rpx;
   background: #FFFFFF;
@@ -171,13 +174,13 @@
 .dec-d {
   display: block;
   font-size: 22rpx;
-  color: #6B6560;
+  color: #857A6F;
   margin-top: 2rpx;
 }
 
-.dec.on-pass { border-color: #1F5F4E; background: rgba(31, 95, 78, 0.05); }
-.dec.on-cheat { border-color: #B3261E; background: rgba(179, 38, 30, 0.05); }
-.dec.on-doubt { border-color: #C2571A; background: rgba(194, 87, 26, 0.05); }
+.dec.on-pass { border-color: #FF6B00; background: rgba(255, 107, 0, 0.05); }
+.dec.on-cheat { border-color: #C9302D; background: rgba(240, 65, 62, 0.05); }
+.dec.on-doubt { border-color: #E85A00; background: rgba(232, 90, 0, 0.05); }
 
 .sheet .textarea {
   margin-bottom: 20rpx;

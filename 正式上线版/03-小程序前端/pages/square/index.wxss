@@ -13,12 +13,12 @@
   padding: 10rpx 24rpx;
   border-radius: 28rpx;
   background: #FFFFFF;
-  color: #6B6560;
+  color: #857A6F;
   font-size: 25rpx;
 }
 
 .filter.on {
-  background: #1F5F4E;
+  background: #FF6B00;
   color: #FFFFFF;
 }
 
@@ -31,13 +31,13 @@
 
 .sort {
   font-size: 24rpx;
-  color: #9A938A;
+  color: #B3A79A;
   padding: 6rpx 16rpx;
   border-radius: 8rpx;
 }
 
 .sort.on {
-  color: #1F5F4E;
+  color: #FF6B00;
   background: rgba(31, 95, 78, 0.08);
   font-weight: 600;
 }
@@ -62,7 +62,7 @@
   width: 64rpx;
   height: 64rpx;
   border-radius: 32rpx;
-  background: #1F5F4E;
+  background: #FF6B00;
   color: #FFFFFF;
   font-size: 28rpx;
   text-align: center;
@@ -84,7 +84,7 @@
 .who-reason {
   display: block;
   font-size: 23rpx;
-  color: #6B6560;
+  color: #857A6F;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -112,25 +112,25 @@
   display: block;
   font-size: 32rpx;
   font-weight: 600;
-  color: #1F5F4E;
+  color: #FF6B00;
 }
 
 .fn-k {
   display: block;
   font-size: 21rpx;
-  color: #6B6560;
+  color: #857A6F;
 }
 
 .progress {
   height: 10rpx;
-  background: #EFECE7;
+  background: #F0E9E1;
   border-radius: 5rpx;
   overflow: hidden;
 }
 
 .progress-bar {
   height: 100%;
-  background: #1F5F4E;
+  background: #FF6B00;
 }
 
 .flag-foot {
@@ -147,7 +147,7 @@
   width: 104rpx;
   height: 104rpx;
   border-radius: 52rpx;
-  background: #1F5F4E;
+  background: #FF6B00;
   color: #FFFFFF;
   font-size: 60rpx;
   line-height: 104rpx;
@@ -157,7 +157,7 @@
 
 .loading {
   text-align: center;
-  color: #9A938A;
+  color: #B3A79A;
   font-size: 26rpx;
   padding: 40rpx 0;
 }

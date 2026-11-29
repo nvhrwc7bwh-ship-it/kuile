@@ -36,6 +36,12 @@ Page({
     prepCountdown: '',
     /* 主卡进度百分比 */
     progress: 0,
+    /* 筹备期 · 招人状态 */
+    appCount: 0,        // 收到的申请数
+    pendingCount: 0,    // 待接受数
+    slotUsed: 0,        // 已占坑位
+    slotMax: 5,         // 坑位总数
+    slotPercent: 0,     // 坑位占用百分比
     /* 产品说明弹层 */
     showAbout: false,
     aboutHtml: '',
@@ -105,6 +111,16 @@ Page({
       const days = Number(main && main.days) || 0;
       const checked = Number(main && main.checkedDays) || 0;
 
+      /* 筹备期 · 招人状态（对应 demo 的 homePrep 里的四格 + 坑位进度条）
+       * ⚠️ demo 里这四个数字来自前端全局 STATE（见证人列表 / 招募申请表），
+       *    小程序这边接口只给了 witnessCount（已接受数），
+       *    所以「收到申请 / 待接受」暂时取 0 —— 等后端补了接口再接。
+       *    坑位总数按 demo 的 WITNESS_MAX = 5。 */
+      const SLOT_MAX = 5;
+      const accepted = Number(main && main.witnessCount) || 0;
+      const slotUsed = Math.min(accepted, SLOT_MAX);
+      const slotPercent = SLOT_MAX > 0 ? Math.round(slotUsed / SLOT_MAX * 100) : 0;
+
       that.setData({
         mainFlag: main,
         user: user || null,
@@ -112,6 +128,11 @@ Page({
         canCreate: !main,
         notifUnread: res[1] && res[1].data ? res[1].data.count : 0,
         progress: days > 0 ? Math.round(checked / days * 100) : 0,
+        appCount: Number(main && main.applyCount) || 0,
+        pendingCount: Number(main && main.pendingCount) || 0,
+        slotUsed: slotUsed,
+        slotMax: SLOT_MAX,
+        slotPercent: slotPercent,
         loading: false,
       });
 
