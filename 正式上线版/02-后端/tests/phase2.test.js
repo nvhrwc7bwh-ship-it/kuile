@@ -128,6 +128,75 @@ async function main() {
       `tokens 和 adapter 都定义了：${dup.join(', ')} —— 同一份样式有两个出处，早晚走形`);
   });
 
+  /* ------------------------------------------------------------------
+   * 2026-11-30 补的断言
+   *
+   * 背景：.login-page / .login-card 原来【同时】在 tokens 和 adapter 里定义。
+   *   tokens   → .login-card { height: 412rpx; }
+   *   adapter  → .login-card { height: 280rpx; }
+   * 两个都生效（adapter 在后、赢），但读代码的人只看到 tokens 的 412rpx，
+   * 改的时候很容易改错地方 —— 这就是「同一个类两个出处」的真实危害。
+   *
+   * 已修：adapter 里那两条挪到了 pages/login/index.wxss
+   *      （页面级 wxss 优先级高于 app.wxss，效果一样且只影响登录页）。
+   * ------------------------------------------------------------------ */
+
+  await test('登录页的紧凑化覆盖在页面级 wxss 里（不在 adapter 里）', () => {
+    const loginWxss = readFile(path.join(frontRoot, 'pages', 'login', 'index.wxss'));
+
+    /* ① 页面级 wxss 存在，且含这两条覆盖 */
+    assert.ok(/\.login-page\s*\{[^}]*padding-top\s*:\s*200rpx/.test(loginWxss),
+      'pages/login/index.wxss 里缺 .login-page { padding-top: 200rpx }');
+    assert.ok(/\.login-card\s*\{[^}]*height\s*:\s*280rpx/.test(loginWxss),
+      'pages/login/index.wxss 里缺 .login-card { height: 280rpx }');
+
+    /* ② adapter 里【不能】再定义这两个类 */
+    function bareDefs(src) {
+      const body = src.replace(/\/\*[\s\S]*?\*\//g, '');
+      const set = new Set();
+      const re = /(^|[},])\s*\.([a-zA-Z][\w-]*)\s*(?=[,{:]|\s*[,{])/gm;
+      let m;
+      while ((m = re.exec(body)) !== null) set.add(m[2]);
+      return set;
+    }
+    const adapterBare = bareDefs(adapter);
+    ['login-page', 'login-card'].forEach(c => {
+      assert.ok(!adapterBare.has(c),
+        `adapter.wxss 又定义了 .${c} —— 它是 demo 的类（tokens 里已有），`
+        + '在本层重复定义就是「两个出处」；页面级覆盖请写在 pages/login/index.wxss');
+    });
+  });
+
+  await test('登录页覆盖的数值跟 tokens 原值对得上（别改错了目标）', () => {
+    /* ⚠️ 必须先去掉注释再匹配 ——
+     *   pages/login/index.wxss 的说明注释里举了
+     *   「.login-card { height: 412rpx; }」这个【反例】，
+     *   不去注释的话会先匹到注释里那行，拿到 412rpx。 */
+    const strip = s => s.replace(/\/\*[\s\S]*?\*\//g, '');
+    const loginWxss = strip(readFile(path.join(frontRoot, 'pages', 'login', 'index.wxss')));
+    const tokensBody = strip(tokens);
+
+    /* tokens 里 .login-card 的高度是 412rpx，页面级要覆盖成 280rpx */
+    const tokensCard = tokensBody.match(/\.login-card\s*\{([^}]*)\}/);
+    assert.ok(tokensCard, 'tokens.wxss 里找不到 .login-card');
+    assert.ok(/height\s*:\s*412rpx/.test(tokensCard[1]),
+      'tokens.wxss 里 .login-card 的 height 不是 412rpx —— '
+      + 'demo 的卡片高度改了，页面级的 280rpx 覆盖值可能已经不对了');
+
+    const pageCard = loginWxss.match(/\.login-card\s*\{([^}]*)\}/);
+    assert.ok(pageCard && /height\s*:\s*280rpx/.test(pageCard[1]),
+      'pages/login/index.wxss 里 .login-card 的 height 不是 280rpx');
+
+    /* .login-page 只覆盖 padding-top，左右和底部必须保持 tokens 原值 */
+    const pagePage = loginWxss.match(/\.login-page\s*\{([^}]*)\}/);
+    assert.ok(pagePage, 'pages/login/index.wxss 里找不到 .login-page');
+    assert.ok(/padding-top\s*:\s*200rpx/.test(pagePage[1]),
+      'pages/login/index.wxss 里 .login-page 缺 padding-top: 200rpx');
+    assert.ok(!/padding\s*:/.test(pagePage[1]),
+      'pages/login/index.wxss 里 .login-page 写了 padding 简写 —— '
+      + '会把 tokens 的左右 / 底部留白一起覆盖掉（应该只覆盖 padding-top）');
+  });
+
   /* ============================================================
      二、广场页结构
      ============================================================ */

@@ -1143,12 +1143,21 @@ swiper-item {
  *      —— 304 是 demo 给「手机号登录态」留的位置，现在用不上了。
  *   ② .login-card   高度 412rpx → 280rpx
  *      —— 内容只剩「协议勾选 + 微信按钮」，280rpx 装得下还有余量。
- *   ③ .test-box     加 position:relative + z-index:1
- *      —— .login-deco 是 position:absolute + top/right/bottom/left:0 + z-index:0，
- *         它铺满整个登录页。它自己透明（只有渐变和几个圆弧），
- *         但会【吃掉所有点击】—— 这就是「测试账号下拉框点不动」的真凶。
- *         .login-top / .login-card / .guest-link / .login-foot 都带 z-index:1，
- *         只有 .test-box 漏了 —— 在下面第十二节的那份 .test-box 里补上。
+ *
+ * 【⛔ 这两条【已经搬到 pages/login/index.wxss 了】
+ *   本层【不重复定义 demo 已有的类】 —— 这是本文件的铁律（见文件头）。
+ *   .login-page / .login-card 都是 demo 的类（tokens.wxss 里已定义），
+ *   在这里再写一遍就是「同一个类两个出处」——
+ *   2026-11-30 那次 tokens 与 adapter 重复定义体检，就是它们俩报出来的。
+ *
+ *   而且 .login-card 是【真冲突】，不是无害重复：
+ *     tokens   → height: 412rpx
+ *     adapter  → height: 280rpx
+ *   两边都生效（adapter 在后、赢），但读代码的人只会看到 tokens 里的 412rpx，
+ *   改的时候很容易改错地方。
+ *
+ *   页面级 wxss 的优先级【高于】app.wxss，
+ *   所以覆盖放在 pages/login/index.wxss 里 —— 效果一样，且只影响登录页。
  *
  * 【⛔ 刻意没动的】
  *   .login-panes 的 flex:1 和 .login-pane 的绝对定位 ——
@@ -1157,14 +1166,6 @@ swiper-item {
  *   .login-pane 绝对定位填满它，justify-content:center 照常生效。
  *   改它反而会弄坏居中效果。
  * --------------------------------------------------------------------- */
-
-.login-page {
-  padding-top: 200rpx;
-}
-
-.login-card {
-  height: 280rpx;
-}
 
 /* --------------------------------------------------------------------------
  * 十二、登录页 · 测试账号面板（内测用）
