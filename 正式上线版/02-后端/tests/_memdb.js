@@ -143,14 +143,41 @@ function makeMemDb() {
       const setCols = splitTop(setPart, ',').map((c) => c.trim().split('=')[0].trim().replace(/`/g, ''));
       const setOps = splitTop(setPart, ',').map((c) => c.trim().split('=').slice(1).join('=').trim());
 
-      /* ⚠️ 顺序很重要：SET 里的 ? 在前，WHERE 里的 ? 在后 */
-      const p = (params || []).slice();
-      const setValues = setOps.map((op) => evalExpr(op, p, {}));
+      /* ⚠️ 顺序很重要：SET 里的 ? 在前，WHERE 里的 ? 在后。
+       *   所以先把参数按【占位符出现顺序】切成两段 —— SET 一段、WHERE 一段。 */
+      const setCount = (setPart.match(/\?/g) || []).length;
+      const setParamsAll = (params || []).slice(0, setCount);
+      const whereParamsAll = (params || []).slice(setCount);
 
-      const where = parseWhere(wherePart, p, 0);
+      /* 每个 setOp 里的 ? 从第几个参数开始取 —— 按出现顺序数 */
+      const opParamStart = [];
+      let pcursor = 0;
+      setOps.forEach(function (op) {
+        opParamStart.push(pcursor);
+        pcursor += (op.match(/\?/g) || []).length;
+      });
+
+      const where = parseWhere(wherePart, whereParamsAll, 0);
       let n = 0;
       for (const r of rows) {
         if (!matchWhere(r, where)) continue;
+        /* ⚠️ setValues 必须【按行】算，不能提前算好 ——
+         *   SET x = x + 1 这种自增语句依赖【该行当前的值】。
+         *   之前是在循环外用空 row {} 算的，
+         *   于是每次自增都变成「0 + 1 = 1」——
+         *   累加计数永远停在 1，看起来像「计数没涨」。
+         *
+         *   真实 MySQL 的语义就是【逐行按当前值计算】，这里要跟它一致。
+         *
+         * ⚠️ 但参数值【每行都一样】（同一个 ? 绑定同一个值）——
+         *   所以不能靠 shift() 顺序消费参数（那样第二行就没参数了），
+         *   也不能给每个 op 同一份参数副本（那样三个 ? 会都取到第一个值）。
+         *   正确做法：按 op 预先算好它该取哪几个参数，逐行只重算列引用。 */
+        const setValues = setOps.map(function (op, i) {
+          const start = opParamStart[i];
+          const cnt = (op.match(/\?/g) || []).length;
+          return evalExpr(op, setParamsAll.slice(start, start + cnt), r);
+        });
         setCols.forEach((c, i) => { r[c] = setValues[i]; });
         n++;
       }

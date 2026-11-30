@@ -9,9 +9,11 @@
     "migrate": "node scripts/migrate.js",
     "seed": "node scripts/seed.js",
     "seed:test": "node scripts/seed-test-users.js",
+    "seed:test:pool": "node scripts/seed-witness-pool.js",
+    "backfill:interactions": "node scripts/backfill-interactions.js",
     "cleanup:test": "node scripts/cleanup-test-users.js",
     "cleanup:test:code": "node scripts/cleanup-test-code.js",
-    "test": "node tests/rules.test.js && node tests/cos-sign.test.js && node tests/schema-check.js && node tests/check-columns.js && node tests/check-dup-columns.js && node tests/flow.test.js && node tests/beta-deposit.test.js && node tests/regression.test.js && node tests/phase2.test.js && node tests/test-account.test.js && node tests/cn-param.test.js && node tests/e2e-test-account.js && node tests/run-smoke.js",
+    "test": "node tests/rules.test.js && node tests/cos-sign.test.js && node tests/schema-check.js && node tests/check-columns.js && node tests/check-dup-columns.js && node tests/flow.test.js && node tests/beta-deposit.test.js && node tests/regression.test.js && node tests/phase2.test.js && node tests/test-account.test.js && node tests/cn-param.test.js && node tests/e2e-test-account.js && node tests/seed-witness-pool.test.js && node tests/interaction-count.test.js && node tests/run-smoke.js",
     "test:rules": "node tests/rules.test.js",
     "test:cos-sign": "node tests/cos-sign.test.js",
     "test:schema": "node tests/schema-check.js",
@@ -24,6 +26,8 @@
     "test:account": "node tests/test-account.test.js",
     "test:cnparam": "node tests/cn-param.test.js",
     "test:e2e": "node tests/e2e-test-account.js",
+    "test:seedpool": "node tests/seed-witness-pool.test.js",
+    "test:interaction": "node tests/interaction-count.test.js",
     "test:smoke": "node tests/run-smoke.js"
   },
   "engines": {

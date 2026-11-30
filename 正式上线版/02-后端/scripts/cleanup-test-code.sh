@@ -37,10 +37,14 @@ src/routes/test.js
 src/middleware/testAuth.js
 src/services/testUserService.js
 scripts/seed-test-users.js
+scripts/seed-witness-pool.js
+scripts/backfill-interactions.js
 scripts/cleanup-test-users.js
 tests/test-account.test.js
 tests/cn-param.test.js
 tests/e2e-test-account.js
+tests/seed-witness-pool.test.js
+tests/interaction-count.test.js
 tests/mockdb-inject.js
 "
 

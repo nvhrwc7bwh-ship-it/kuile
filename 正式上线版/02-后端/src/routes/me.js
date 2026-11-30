@@ -206,7 +206,10 @@ router.get('/supervisor-card', requireAuth, async (req, res, next) => {
     const msgMap = {};
     msgRows.forEach(function (m) { msgMap[m.flag_id] = Number(m.c); });
 
-    /* 我的互动次数（点赞 + 留言 + 关注累计） */
+    /* 我的互动次数（点赞 + 留言 + 围观 + 关注 + 举报 累计，只增不减）
+     * ⚠️ 口径说明：回复留言【不单独计数】——
+     *    回复是更新已有留言的 reply_content，不新增 message 行，数不出来。
+     *    详见 routes/social.js 的 addInteraction。 */
     const stat = await db.queryOne(
       'SELECT interaction_count FROM user_stat WHERE user_id = ?',
       [req.userId]

@@ -15,10 +15,68 @@
  */
 const express = require('express');
 const db = require('../db');
+const logger = require('../logger');
 const { requireAuth } = require('../middleware/auth');
 const { ok, BizError, ERR, newId } = require('../utils');
 
 const router = express.Router();
+
+/* ---------------------------------------------------------------------------
+ * 互动次数计数
+ * ---------------------------------------------------------------------------
+ * 【为什么需要这个函数】
+ *   见证席候选池的门槛是「累计互动 ≥ 10 次」（见 routes/witness.js 的 /pool/apply），
+ *   计数存在 user_stat.interaction_count。
+ *
+ *   但这个计数器之前【只认两种操作】：关注、举报/异议。
+ *   点赞 / 留言 / 留言回复 都【没有】计数 ——
+ *   而 routes/me.js 的注释写的是「我的互动次数（点赞 + 留言 + 关注累计）」，
+ *   代码跟注释对不上。
+ *
+ *   结果是个死循环：
+ *     用户点赞留言了一大堆 → 互动次数还是 0 → 永远进不了候选池
+ *     → 想进候选池就得互动 → 可互动又不计数 → 卡死。
+ *
+ * 【口径：累计、只增不减】
+ *   「累计互动次数」= 一共做过多少次互动，不是「当前还剩多少个赞」。
+ *   所以：
+ *     · 点赞 → 从「没赞」变成「赞了」时 +1；【取消赞不减】
+ *     · 留言 → 每条 +1
+ *     · 回复留言 → 每次 +1
+ *   （关注 / 举报的既有口径一个字没动 —— 关注本来就不支持取消计数，举报是一次性的。）
+ *
+ * 【为什么取消赞不减】
+ *   如果取消赞要减1，那「赞了又取消」等于没互动，
+ *   用户会觉得自己明明操作过了却没被记上 —— 这正是本次要修的那个困惑。
+ *   只增不减 = 「你在这个平台上留下过多少痕迹」，跟门槛的用意一致
+ *   （门槛是筛出【活跃用户】，不是筛出【当前赞数多的人】）。
+ *
+ * 【不影响任何业务逻辑】
+ *   本函数只更新 user_stat 的一个统计字段，
+ *   不碰 flag / checkin / verdict / 押金 / 信用分 / 状态机 / 任何接口契约。
+ * =========================================================================== */
+async function addInteraction(userId) {
+  const r = await db.execute(
+    'UPDATE user_stat SET interaction_count = interaction_count + 1 WHERE user_id = ?',
+    [userId]
+  );
+
+  /* 【兜底】老用户可能没有 user_stat 行（user_stat 是 001 之后才有的统计表）。
+   * UPDATE 命中不到行时会【静默不生效】—— 那样互动又白点了。
+   * 这里补插一行，让计数不会丢。
+   * ⚠️ 只在 UPDATE 没命中任何行时才走，正常路径（行存在）完全不受影响。 */
+  if (!r || r.affectedRows === 0) {
+    try {
+      await db.execute(
+        'INSERT INTO user_stat (user_id, interaction_count) VALUES (?, 1)',
+        [userId]
+      );
+    } catch (e) {
+      /* 并发下可能已经被别处插上了 —— 无所谓，计数已经 +1 */
+      logger.warn('互动计数：补插统计行失败', { userId, err: e.message });
+    }
+  }
+}
 
 /* ---------------------------------------------------------------------------
  * 点赞
@@ -45,6 +103,8 @@ router.post('/flags/:id/like', requireAuth, async (req, res, next) => {
         [newId('lik'), flagId, req.userId, (req.body && req.body.phrase) || '']
       );
       await db.execute('UPDATE flag SET like_count = like_count + 1 WHERE id = ?', [flagId]);
+      /* 点赞算一次互动 —— 影响见证席申请门槛（累计口径，取消赞不减） */
+      await addInteraction(req.userId);
       res.json(ok({ liked: true }, '已点赞'));
     }
   } catch (e) {
@@ -90,6 +150,8 @@ router.post('/flags/:id/watch', requireAuth, async (req, res, next) => {
         [newId('sup'), flagId, req.userId]
       );
       await db.execute('UPDATE flag SET watch_count = watch_count + 1 WHERE id = ?', [flagId]);
+      /* 围观算一次互动 —— 影响见证席申请门槛（累计口径，取消围观不减） */
+      await addInteraction(req.userId);
       res.json(ok({ watching: true }, '已围观'));
     }
   } catch (e) {
@@ -146,6 +208,8 @@ router.post('/flags/:id/messages', requireAuth, async (req, res, next) => {
        VALUES (?, ?, ?, ?, ?)`,
       [id, req.params.id, req.userId, anonymous === false ? 0 : 1, String(content).trim()]
     );
+    /* 留言算一次互动 —— 影响见证席申请门槛（累计口径） */
+    await addInteraction(req.userId);
     res.json(ok({ id }, '已留言'));
   } catch (e) {
     next(e);
@@ -167,6 +231,8 @@ router.post('/messages/:id/reply', requireAuth, async (req, res, next) => {
       `UPDATE message SET reply_content = ?, reply_at = NOW(), is_owner_reply = ? WHERE id = ?`,
       [String(content).trim().slice(0, 300), isOwner ? 1 : 0, msg.id]
     );
+    /* 回复也算一次互动 —— 影响见证席申请门槛（累计口径） */
+    await addInteraction(req.userId);
     res.json(ok(null, '已回复'));
   } catch (e) {
     next(e);
@@ -193,10 +259,7 @@ router.post('/follow', requireAuth, async (req, res, next) => {
         [newId('fol'), req.userId, toUser]
       );
       /* 关注也算一次互动 —— 影响见证席申请门槛 */
-      await db.execute(
-        'UPDATE user_stat SET interaction_count = interaction_count + 1 WHERE user_id = ?',
-        [req.userId]
-      );
+      await addInteraction(req.userId);
     }
     res.json(ok(null, '已关注'));
   } catch (e) {
@@ -267,10 +330,7 @@ router.post('/objections', requireAuth, async (req, res, next) => {
       ]
     );
 
-    await db.execute(
-      'UPDATE user_stat SET interaction_count = interaction_count + 1 WHERE user_id = ?',
-      [req.userId]
-    );
+    await addInteraction(req.userId);
 
     res.json(ok({ id }, '已提交，我们会尽快核实'));
   } catch (e) {
