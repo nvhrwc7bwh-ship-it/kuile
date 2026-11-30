@@ -156,7 +156,10 @@ Page({
 
   /** 点头像 → 更换头像的入口（demo: .me-ava-cam 小相机徽标） */
   pickAvatar() {
-    wx.showToast({ title: '更换头像将在下一版开放', icon: 'none' });
+    /* 头像上传已经做好了（编辑资料页里用 wx.chooseImage 选 + 预览），
+     * 所以这里直接跳到「编辑资料」页去选，不再是假按钮了。
+     * —— 只改这一处跳转，原来的 toast 文案去掉。 */
+    wx.navigateTo({ url: '/pages/editProfile/index' });
   },
 
   goAgreement() {

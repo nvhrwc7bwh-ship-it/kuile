@@ -1,5 +1,21 @@
-<!-- 图标 -->
+<!--
+  亏了 · 图标组件
+
+  【⚠️ mode 为什么必须是 aspectFit，不能是 widthFix】
+    widthFix 的语义是「保持宽高比，高度由宽度自动撑开」——
+    它会【忽略】style 里写的 height，改用图片的原始比例。
+    而小程序对 SVG data URI 拿不到 intrinsic ratio（原始宽高比），
+    结果高度被算成 0 —— 图标被压成一条线，等于完全没显示。
+    （实测：2026-11-29 全部图标都不显示，改成 aspectFit 后恢复正常）
+
+    aspectFit 是「保持宽高比、完整显示、可能留白」——
+    正方形图标放进正方形容器，不裁切也不变形，最合适。
+
+  【src 的来源】
+    utils/icon.js 的 iconSrc(name, color) —— 把 SVG 转成 base64 data URI，
+    并在里面补好 xmlns、替换好 currentColor。
+-->
 <image class="k-ico" wx:if="{{src}}"
        src="{{src}}"
        style="width: {{size}}rpx; height: {{size}}rpx;"
-       mode="widthFix" />
+       mode="aspectFit" />

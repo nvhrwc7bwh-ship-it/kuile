@@ -115,4 +115,21 @@ async function uploadCheckinPhoto(buffer, ext) {
   return r;
 }
 
-module.exports = { uploadCheckinPhoto, putObject, buildKey, buildUrl };
+/**
+ * 上传头像
+ * ---------------------------------------------------------------------------
+ *   跟打卡照片一样存 COS，只是目录不同（avatar/ 而不是 checkin/）。
+ *   —— 分开存，以后清理过期文件、好统计用量都好区分。
+ * @param {Buffer} buffer
+ * @param {string} ext 文件扩展名
+ */
+async function uploadAvatar(buffer, ext) {
+  const key = buildKey('avatar', ext);
+  const e = (ext || 'jpg').toLowerCase();
+  const mime = e === 'png' ? 'image/png' : (e === 'webp' ? 'image/webp' : 'image/jpeg');
+  const r = await putObject(buffer, key, mime);
+  logger.info('头像已上传 COS', { key, size: buffer.length });
+  return r;
+}
+
+module.exports = { uploadCheckinPhoto, uploadAvatar, putObject, buildKey, buildUrl };

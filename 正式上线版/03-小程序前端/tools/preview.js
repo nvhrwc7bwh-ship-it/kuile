@@ -21,6 +21,12 @@
 const fs = require('fs');
 const path = require('path');
 
+/* 【图标渲染】预览器要画出【真图标】，不能只画灰圆点 ——
+ *   否则「图标有没有、颜色对不对、大小对不对」在预览里全都看不出来，
+ *   只能开开发者工具才知道 —— 而开发者工具里又看不全所有页面。
+ *   这里直接复用小程序那套 iconSrc()，保证预览 = 真机。 */
+const { iconSrc } = require('../utils/icon');
+
 const MP_DIR = path.resolve(__dirname, '..');
 const OUT_DIR = path.join(MP_DIR, 'preview');
 
@@ -83,6 +89,52 @@ function splitTopLevel(raw, sep) {
   return parts;
 }
 
+/**
+ * 剥掉【包住整个表达式】的最外层括号
+ *
+ * 【为什么需要】
+ *   嵌套三元表达式在 WXML 里常常整体套一层括号：
+ *     {{item.type === 'echo' ? 'reply' : (item.type === 'like' ? 'thumbsUp' : 'message')}}
+ *   递归求值时会走到 else 分支 —— 而 else 分支是
+ *     (item.type === 'like' ? 'thumbsUp' : 'message')
+ *   这时 findTernary 看到的 '?' 在 depth 1（因为被括号包着），
+ *   找不到三元 → 当成普通路径去解析 → 拿到 undefined → 图标名解析失败。
+ *
+ *   所以每次求值前先把最外层那对括号脱掉，
+ *   让三元能被正确识别。
+ *
+ * 【注意】
+ *   只脱【包住整个字符串】的那一对括号。
+ *   (a || b) + c 这种不能脱 —— 它的括号只包住前半段。
+ *
+ * @param {string} raw
+ * @returns {string}
+ */
+function stripOuterParens(raw) {
+  let s = String(raw).trim();
+  while (s.length >= 2 && s.charAt(0) === '(' && s.charAt(s.length - 1) === ')') {
+    /* 确认这个开括号跟结尾那个闭括号【配对】——
+       也就是括号内部没有把结尾那个 ')' 提前用掉。
+       扫一遍，深度回到 0 的那一刻必须正好是倒数第二个字符。 */
+    let depth = 0;
+    let matchedAtEnd = false;
+    for (let i = 0; i < s.length; i++) {
+      const c = s.charAt(i);
+      if (c === '(') depth++;
+      else if (c === ')') {
+        depth--;
+        if (depth === 0) {
+          matchedAtEnd = (i === s.length - 1);
+          break;
+        }
+      }
+    }
+    if (!matchedAtEnd) break;
+    s = s.slice(1, -1).trim();
+  }
+  return s;
+}
+
 /** 找出最外层的三元表达式 */
 function findTernary(raw) {
   let depth = 0;
@@ -108,7 +160,11 @@ function findTernary(raw) {
  * 支持：a.b / a || 0 / cond ? a : b / a + 'x' + b
  */
 function evalValue(expr, mock) {
-  const raw = expr.trim();
+  /* ⚠️ 先剥掉包住整个表达式的最外层括号 ——
+   *   否则嵌套三元（cond ? a : (cond2 ? b : c)）的 else 分支
+   *   会因为 '?' 在括号内（depth > 0）而识别不出来。
+   *   详见 stripOuterParens 的注释。 */
+  const raw = stripOuterParens(expr.trim());
 
   const ternary = findTernary(raw);
   if (ternary) {
@@ -798,10 +854,16 @@ function attrStr(attrs, name, mock) {
  *   所以这里把每个组件的【最终视觉】直接模拟出来。
  * ------------------------------------------------------------------------- */
 function renderCustomComponent(tagName, attrs, mock, innerHtml) {
-  /* --- k-icon：占位圆点（真图标要靠小程序运行时渲染）--- */
+  /* --- k-icon：画真图标（复用小程序的 iconSrc，预览=真机）--- */
   if (tagName === 'k-icon') {
     const size = attrs.size || '32';
-    return `<span class="preview-icon" style="width:${size}px;height:${size}px;"></span>`;
+    const name = attrStr(attrs, 'name', mock);
+    const color = attrStr(attrs, 'color', mock) || '#FF6B00';
+    const src = name ? iconSrc(name, color) : '';
+    if (!src) {
+      return `<span class="preview-icon preview-icon-missing" style="width:${size}px;height:${size}px;"></span>`;
+    }
+    return `<img class="preview-icon" src="${src}" style="width:${size}px;height:${size}px;" alt="" />`;
   }
 
   /* --- k-dialog：居中弹窗 --- */
@@ -2353,13 +2415,17 @@ function main() {
     text-align: center;
     background: #F3EDE7;
   }
-  /* k-icon 的占位 */
+  /* k-icon：真图标（src 是 base64 data URI，由 iconSrc 生成）*/
   .preview-icon {
     display: inline-block;
-    border-radius: 50%;
-    background: currentColor;
-    opacity: .55;
     flex: none;
+    vertical-align: middle;
+  }
+  /* 图标名不存在时的占位（红色虚线框，方便一眼看出是缺图标） */
+  .preview-icon-missing {
+    border: 1px dashed #C4373C;
+    border-radius: 50%;
+    opacity: .5;
   }
   .preview-dialog {
     position: fixed;

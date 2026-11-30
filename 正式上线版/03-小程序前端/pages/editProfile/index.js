@@ -46,10 +46,130 @@ Page({
     joinedAt: '',
     genders: GENDERS,
     provinces: PROVINCES,
+    /* ---------------- 头像（新增）---------------- */
+    /* 已经传到服务器的头像 URL（COS 上的地址） */
+    avatarUrl: '',
+    /* 头像预览区的大图路径（上传前是本机临时路径，上传后是服务器 URL） */
+    avatarPreviewPath: '',
+    /* 头像弹层是否显示 */
+    showAvatarPicker: false,
+    /* 头像上传中 */
+    uploading: false,
   },
 
   onLoad() {
     this.load();
+  },
+
+  /* ---------------- 头像（新增）---------------- */
+
+  /**
+   * 打开头像选择弹层
+   */
+  openAvatarPicker() {
+    this.setData({ showAvatarPicker: true });
+  },
+
+  /**
+   * 关闭头像选择弹层
+   */
+  closeAvatarPicker() {
+    this.setData({ showAvatarPicker: false });
+  },
+
+  /**
+   * 选择图片（wx.chooseImage）
+   * ---------------------------------------------------------------------------
+   *   【流程】选图 → 本机预览 → 压缩 → 上传服务器 → 拿到 COS 上的 URL
+   *
+   *   【为什么要压缩】
+   *     手机拍的照片 3~5MB，直接传太浪费 —— 头像显示出来只有几十像素。
+   *     wx.compressImage 是小程序原生 API（基础库 2.26.0+），零依赖。
+   *
+   *   【为什么选完立刻上传，不等「保存」按钮】
+   *     wx.chooseImage 给的是临时路径（wxfile://tmp_xxx），
+   *     小程序退出、或者临时文件被系统清理后就失效了。
+   *     立刻上传拿到永久 URL，再随「保存」提交给数据库。
+   */
+  chooseImage() {
+    const that = this;
+    wx.chooseImage({
+      count: 1,
+      sizeType: ['original'],
+      sourceType: ['album', 'camera'],
+      success: function (res) {
+        const path = res.tempFilePaths && res.tempFilePaths[0];
+        if (!path) return;
+
+        /* ① 先本机预览（不等上传完） */
+        that.setData({
+          avatarPreviewPath: path,
+          showAvatarPicker: false,
+          uploading: true,
+        });
+
+        /* ② 压缩（失败了就用原图，不阻断流程） */
+        wx.compressImage({
+          src: path,
+          quality: 80,
+          success: function (cres) {
+            that.uploadAvatarFile(cres.tempFilePath);
+          },
+          fail: function () {
+            that.uploadAvatarFile(path);
+          },
+        });
+      },
+      fail: function (err) {
+        const msg = (err && err.errMsg) || '';
+        /* 用户自己点了取消 —— 不打扰 */
+        if (msg.indexOf('cancel') >= 0) return;
+        wx.showToast({ title: '选择图片失败', icon: 'none' });
+      },
+    });
+  },
+
+  /**
+   * 把头像文件传到服务器
+   */
+  uploadAvatarFile(filePath) {
+    const that = this;
+    api.uploadAvatar(filePath).then(function (r) {
+      that.setData({
+        avatarUrl: r.url,
+        avatarPreviewPath: r.url,
+        uploading: false,
+      });
+      wx.showToast({ title: '头像已上传', icon: 'success' });
+    }).catch(function () {
+      that.setData({ uploading: false });
+    });
+  },
+
+  /**
+   * 清除已选头像
+   * ---------------------------------------------------------------------------
+   *   注意：这里只清「本页的引用」，
+   *   真正生效要等点「保存」（保存时会把空字符串提交给后端）。
+   */
+  clearAvatar() {
+    this.setData({
+      avatarUrl: '',
+      avatarPreviewPath: '',
+      showAvatarPicker: false,
+    });
+    wx.showToast({ title: '已清除，保存后生效', icon: 'none' });
+  },
+
+  /**
+   * 弹层内容区的空事件（阻止冒泡）
+   * ---------------------------------------------------------------------------
+   *   弹层遮罩上绑了 closeAvatarPicker（点外面关闭），
+   *   但内容区不能跟着一起关 —— 所以内容区 catchtap 这个空方法，
+   *   把点击「吃掉」，不让它冒泡到遮罩。
+   */
+  noopTap() {
+    /* 什么都不做 —— 存在的意义就是阻止冒泡 */
   },
 
   load() {
@@ -68,6 +188,9 @@ Page({
         province: p.province || '',
         bio: p.bio || '',
         joinedAt: p.joinedAt || '—',
+        /* 头像：后端返回的 avatarUrl（COS 上的地址），没有就空字符串 */
+        avatarUrl: p.avatarUrl || '',
+        avatarPreviewPath: p.avatarUrl || '',
       });
     }).catch(function () {
       that.setData({ loading: false });
@@ -102,6 +225,8 @@ Page({
       gender: this.data.gender,
       province: this.data.province,
       bio: this.data.bio,
+      /* 头像 —— 已经传到服务器上的 URL */
+      avatarUrl: this.data.avatarUrl,
     };
 
     /* 年龄兜底：demo 的 input 有 min=10 max=100 */

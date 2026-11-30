@@ -1,0 +1,145 @@
+/* ============================================================================
+ * 亏了 · 编辑资料页 · 头像相关样式（新增）
+ * ---------------------------------------------------------------------------
+ * 【定位】
+ *   这个文件【只管头像】这一块。
+ *   页面里其他部分（ID号 / 年龄 / 性别 / 省份 / 签名 / 加入时间 / 保存按钮）
+ *   的样式全部来自 app.wxss 里的通用类（.field / .input / .textarea / .btn…），
+ *   这里一个都不重复定义，避免和全局样式打架。
+ *
+ * 【类名命名前缀】
+ *   一律用 edit-avatar- 开头 —— 因为这个页面没有专属 wxss，
+ *   如果不加前缀，类名可能会跟别的页面的通用类撞车。
+ * ========================================================================== */
+
+/* ---------------------------------------------------------------------------
+ * 一、头像字段（容器）
+ * ------------------------------------------------------------------------- */
+
+.edit-avatar-field {
+  margin-bottom: 36rpx;
+}
+
+/* ---------------------------------------------------------------------------
+ * 二、头像行（左边头像框 + 右边按钮）
+ * ------------------------------------------------------------------------- */
+
+.edit-avatar-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 28rpx;
+}
+
+/* ---------------------------------------------------------------------------
+ * 三、头像框（点它也能打开选择）
+ * ------------------------------------------------------------------------- */
+
+.edit-avatar-box {
+  width: 140rpx;
+  height: 140rpx;
+  flex: 0 0 140rpx;
+  border-radius: 50%;
+  border: 3rpx solid #F0E8E0;
+  background: #FDFAF7;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.edit-avatar-img {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* 没选头像时的占位文字 */
+.edit-avatar-ph {
+  font-size: 24rpx;
+  color: #857A6F;
+}
+
+/* ---------------------------------------------------------------------------
+ * 四、右侧操作区（按钮 + 说明）
+ * ------------------------------------------------------------------------- */
+
+.edit-avatar-ops {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 16rpx;
+}
+
+.edit-avatar-btn {
+  height: 72rpx;
+  padding: 0 32rpx;
+  border-radius: 20rpx;
+  font-size: 27rpx;
+}
+
+/* 「清除」按钮 —— 描边款，和主按钮区分开 */
+.edit-avatar-btn-plain {
+  background: #FFFFFF;
+  color: #4A423B;
+  border: 3rpx solid #F0E8E0;
+}
+
+/* ---------------------------------------------------------------------------
+ * 五、预览弹层
+ * ------------------------------------------------------------------------- */
+
+.edit-avatar-mask {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  z-index: 900;
+  background: rgba(28, 22, 19, .72);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 60rpx;
+}
+
+.edit-avatar-dialog {
+  width: 100%;
+  background: #FFFFFF;
+  border-radius: 32rpx;
+  padding: 36rpx;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+/* 大图预览 —— aspectFit 保证整张图都能看到 */
+.edit-avatar-big {
+  width: 100%;
+  height: 640rpx;
+  display: block;
+}
+
+.edit-avatar-big-empty {
+  width: 100%;
+  height: 640rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 28rpx;
+  color: #857A6F;
+}
+
+.edit-avatar-dialog-ops {
+  margin-top: 32rpx;
+  display: flex;
+  gap: 20rpx;
+}
+
+.edit-avatar-dialog-btn {
+  height: 80rpx;
+  padding: 0 40rpx;
+  border-radius: 24rpx;
+  font-size: 29rpx;
+}

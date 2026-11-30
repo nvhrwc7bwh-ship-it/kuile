@@ -277,6 +277,40 @@ function uploadPhoto(filePath) {
   });
 }
 
+/**
+ * 上传头像到服务器
+ * @param {string} filePath 本地文件路径
+ * @returns {Promise<{url:string}>}
+ */
+function uploadAvatar(filePath) {
+  return new Promise(function (resolve, reject) {
+    const token = store.get('token');
+    wx.uploadFile({
+      url: BASE_URL + withTestParam('/api/upload/avatar'),
+      filePath: filePath,
+      name: 'file',
+      header: token ? { Authorization: 'Bearer ' + token } : {},
+      success: function (res) {
+        try {
+          const body = JSON.parse(res.data);
+          if (body.code === 0) {
+            resolve(body.data);
+          } else {
+            wx.showToast({ title: body.msg || '上传失败', icon: 'none' });
+            reject(body);
+          }
+        } catch (e) {
+          reject(e);
+        }
+      },
+      fail: function (err) {
+        wx.showToast({ title: '头像上传失败', icon: 'none' });
+        reject(err);
+      },
+    });
+  });
+}
+
 module.exports = {
   get,
   post,
@@ -284,6 +318,7 @@ module.exports = {
   del,
   login,
   uploadPhoto,
+  uploadAvatar,
   /* 测试账号（内测用） */
   testLogin,
   testAccounts,
