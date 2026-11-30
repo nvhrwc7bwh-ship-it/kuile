@@ -289,8 +289,20 @@ function uploadAvatar(filePath) {
       url: BASE_URL + withTestParam('/api/upload/avatar'),
       filePath: filePath,
       name: 'file',
-      header: token ? { Authorization: 'Bearer ' + token } : {},
+      /* ⚠️ header 的 key 必须用【小写】authorization ——
+       *   wx.uploadFile 不像 wx.request 那样会自动忽略大小写，
+       *   大写的 Authorization 在部分基础库版本上会被丢弃 → 后端收不到 token → 401。
+       *   （wx.request 那边保持原样没动，避免影响其他接口。） */
+      header: token ? { authorization: 'Bearer ' + token } : {},
       success: function (res) {
+        /* 413 = Nginx 的 client_max_body_size 拦下来了（图片太大），
+         *   这时 res.data 是 HTML 错误页，不是 JSON —— 要单独提示，
+         *   否则用户只看到「上传失败」，完全不知道是图片太大。 */
+        if (res.statusCode === 413) {
+          wx.showToast({ title: '图片太大，请换一张小一点的', icon: 'none' });
+          reject({ code: 413, msg: '图片太大' });
+          return;
+        }
         try {
           const body = JSON.parse(res.data);
           if (body.code === 0) {
@@ -300,6 +312,7 @@ function uploadAvatar(filePath) {
             reject(body);
           }
         } catch (e) {
+          wx.showToast({ title: '上传失败（' + res.statusCode + '）', icon: 'none' });
           reject(e);
         }
       },

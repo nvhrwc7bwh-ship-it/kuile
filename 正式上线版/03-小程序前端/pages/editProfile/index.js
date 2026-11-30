@@ -93,32 +93,33 @@ Page({
    */
   chooseImage() {
     const that = this;
-    wx.chooseImage({
+    /* ⚠️ 用 wx.chooseMedia + sizeType: ['compressed']，
+     *   不是 wx.chooseImage —— 原因：
+     *   ① chooseImage 的 sizeType: ['original'] 拿的是原图（手机 2~5MB），
+     *      会被 Nginx 的 client_max_body_size 直接 413 挡掉；
+     *   ② wx.compressImage 在微信开发者工具（PC 模拟器）里经常直接 fail，
+     *      一 fail 就退回传原图 —— 于是又变成大文件；
+     *   ③ chooseMedia 的 compressed 是微信官方压缩，真机和模拟器行为一致，
+     *      而且压缩后通常只有几百 KB。
+     *   —— 打卡页（pages/checkin）的拍照就是用这套写法，已验证可用。 */
+    wx.chooseMedia({
       count: 1,
-      sizeType: ['original'],
+      mediaType: ['image'],
       sourceType: ['album', 'camera'],
+      sizeType: ['compressed'],
       success: function (res) {
-        const path = res.tempFilePaths && res.tempFilePaths[0];
+        const file = res.tempFiles && res.tempFiles[0];
+        const path = file && file.tempFilePath;
         if (!path) return;
 
-        /* ① 先本机预览（不等上传完） */
+        /* 先本机预览（不等上传完） */
         that.setData({
           avatarPreviewPath: path,
           showAvatarPicker: false,
           uploading: true,
         });
 
-        /* ② 压缩（失败了就用原图，不阻断流程） */
-        wx.compressImage({
-          src: path,
-          quality: 80,
-          success: function (cres) {
-            that.uploadAvatarFile(cres.tempFilePath);
-          },
-          fail: function () {
-            that.uploadAvatarFile(path);
-          },
-        });
+        that.uploadAvatarFile(path);
       },
       fail: function (err) {
         const msg = (err && err.errMsg) || '';
