@@ -26,15 +26,63 @@ const logger = require('../logger');
 
 /**
  * 生成 COS 上传签名
- * 腾讯云 COS 的签名算法（简化版，与官方文档一致）
+ * ---------------------------------------------------------------------------
+ *   【算法来源】
+ *     腾讯云官方文档：https://cloud.tencent.com/document/product/436/7778
+ *     官方 Node SDK 实现：cos-nodejs-sdk-v5/sdk/util.js → getAuth()
+ *     （本函数与官方 SDK 的 getAuth 保持一致，改动时请对照）
+ *
+ *   【四步流程】
+ *     ① SignKey     = HMAC-SHA1(SecretKey, KeyTime)                        → 十六进制
+ *     ② FormatString= method \n pathname \n 参数 \n 头 \n                   → 再取 SHA1
+ *     ③ StringToSign= sha1 \n KeyTime \n SHA1(FormatString) \n
+ *     ④ Signature   = HMAC-SHA1(SignKey, StringToSign)                    → 十六进制
+ *
+ *   【⚠️ 三个曾经写错的地方（别改回去）】
+ *     ① SignKey 必须用 SecretKey 做 HMAC 的密钥 —— 之前误写成把
+ *        'qcs::cam::uin/...' 字符串当密钥，导致 SecretKey 完全没参与运算，
+ *        COS 一律回 SignatureDoesNotMatch。
+ *     ② FormatString 结尾不能塞 KeyTime —— 官方格式固定是
+ *        [method, pathname, params, headers, ''].join('\n')，
+ *        最后那个 '' 带来的换行必须保留（空字段也要占位）。
+ *     ③ Signature 输出【十六进制】不是 base64 —— 官方 SDK 用 digest('hex')。
+ *
+ *   【关于 header-list】
+ *     这里没把 Host / Content-Type / Content-Length 放进签名（q-header-list 为空），
+ *     所以请求头里即便带了这些头，COS 也不会校验它们 ——
+ *     少了 header-list 反而更不容易踩「头变了签名就失效」的坑。
+ *     代价是请求头没有防篡改保护，但密钥本身只在这台服务器上，可接受。
  */
 function buildAuthorization({ method, pathname, expires }) {
-  const signKey = 'qcs::cam::uin/' + config.cos.secretId + ':uin/' + config.cos.secretId;
-  const signTime = `${Math.floor(Date.now() / 1000 - 60)};${Math.floor(Date.now() / 1000 + expires)}`;
-  const httpString = `${method.toLowerCase()}\n${pathname}\n\n\n${signTime}\n`;
-  const stringToSign = `sha1\n${signTime}\n${crypto.createHash('sha1').update(httpString).digest('hex')}\n`;
-  const sign = crypto.createHmac('sha1', signKey).update(stringToSign).digest('base64');
-  return `q-sign-algorithm=sha1&q-ak=${config.cos.secretId}&q-sign-time=${signTime}&q-key-time=${signTime}&q-header-list=&q-url-param-list=&q-signature=${sign}`;
+  const secretId = config.cos.secretId;
+  const secretKey = config.cos.secretKey;
+
+  /* 签名有效时间 —— 往前留 60 秒余量，防止服务器时钟偏差 */
+  const now = Math.floor(Date.now() / 1000);
+  const keyTime = `${now - 60};${now + expires}`;
+
+  /* ① SignKey —— HMAC-SHA1(SecretKey, KeyTime) */
+  const signKey = crypto.createHmac('sha1', secretKey).update(keyTime).digest('hex');
+
+  /* ② FormatString —— 末尾那个 '' 产生的换行要保留 */
+  const formatString = [method.toLowerCase(), pathname, '', '', ''].join('\n');
+  const sha1Format = crypto.createHash('sha1').update(Buffer.from(formatString, 'utf8')).digest('hex');
+
+  /* ③ StringToSign */
+  const stringToSign = ['sha1', keyTime, sha1Format, ''].join('\n');
+
+  /* ④ Signature —— 十六进制，不是 base64 */
+  const signature = crypto.createHmac('sha1', signKey).update(stringToSign).digest('hex');
+
+  return [
+    'q-sign-algorithm=sha1',
+    `q-ak=${secretId}`,
+    `q-sign-time=${keyTime}`,
+    `q-key-time=${keyTime}`,
+    'q-header-list=',
+    'q-url-param-list=',
+    `q-signature=${signature}`,
+  ].join('&');
 }
 
 /**
@@ -132,4 +180,4 @@ async function uploadAvatar(buffer, ext) {
   return r;
 }
 
-module.exports = { uploadCheckinPhoto, uploadAvatar, putObject, buildKey, buildUrl };
+module.exports = { uploadCheckinPhoto, uploadAvatar, putObject, buildKey, buildUrl, buildAuthorization };
