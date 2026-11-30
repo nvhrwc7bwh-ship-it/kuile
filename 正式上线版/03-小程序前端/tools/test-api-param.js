@@ -40,7 +40,30 @@ const fakeStorage = {};
 
 global.wx = {
   request: function (opts) {
-    captured.push({ kind: 'request', url: opts.url, method: opts.method });
+    /* ---- 模拟 wx.request 的 GET 参数序列化 ----
+     * 【为什么必须模拟】
+     *   小程序对 GET 请求会把 data 拼成查询串：
+     *     encodeURIComponent(key) + '=' + encodeURIComponent(value)
+     *   而 encodeURIComponent(undefined) === 'undefined'（字符串）——
+     *   这正是「广场永远空」的根因。
+     *   如果假实现不模拟这一层，测试就测不出真问题（会假通过）。 */
+    let url = opts.url;
+    if ((opts.method || 'GET') === 'GET' && opts.data) {
+      const parts = [];
+      Object.keys(opts.data).forEach(function (k) {
+        parts.push(encodeURIComponent(k) + '=' + encodeURIComponent(opts.data[k]));
+      });
+      if (parts.length) {
+        url += (url.indexOf('?') >= 0 ? '&' : '?') + parts.join('&');
+      }
+    }
+    captured.push({
+      kind: 'request',
+      url: url,
+      method: opts.method,
+      /* POST 的 body 走 JSON.stringify —— undefined 本来就会被丢掉 */
+      body: opts.data,
+    });
     /* 立刻回调成功，模拟一个空响应 */
     if (opts.success) {
       opts.success({ statusCode: 200, data: { code: 0, data: {} } });
@@ -179,6 +202,64 @@ async function main() {
     captured = [];
     await api.get('/api/flags');
     assert.ok(lastUrl().indexOf(ENC) < 0, '实际：' + lastUrl());
+  });
+
+  await test('⑪ GET 请求不会发出 undefined 参数', async function () {
+    /* 【这条锁的是一个真实踩过的坑】
+     *   wx.request 序列化 GET 参数时用 encodeURIComponent(value)，
+     *   而 encodeURIComponent(undefined) === 'undefined'（字符串）。
+     *   后端于是收到 ?status=undefined，
+     *   拼成 WHERE f.status IN ('undefined') → 恒 0 行 → 广场永远是空的。
+     *   utils/api.js 的 cleanUndefined() 负责挡掉它。
+     *
+     * ⚠️【断言怎么写才准确】
+     *   不能查 'undefined=' —— 参数值是 undefined 时，
+     *   URL 里出现的是 'status=undefined&'（后面跟的是 & 不是 =），
+     *   查 'undefined=' 会漏掉 → 测试假通过。
+     *   正确做法：把查询串按 & 切开，逐个检查「值」不等于 'undefined'。 */
+    store.set(store.TEST_USER_KEY, 'usr_test_01');
+    captured = [];
+    await api.get('/api/flags', {
+      view: 'rec',
+      status: undefined,
+      days: undefined,
+      tier: undefined,
+      page: 1,
+      size: 20,
+    });
+    const url = lastUrl();
+    const qs = url.split('?')[1] || '';
+    const bad = qs.split('&').filter(function (kv) {
+      const v = kv.split('=')[1];
+      return v === 'undefined';
+    });
+    assert.strictEqual(bad.length, 0, '不该有值为 undefined 的参数，实际：' + url);
+    /* 该传的还得在 */
+    assert.ok(url.indexOf('view=rec') >= 0, '实际：' + url);
+    assert.ok(url.indexOf('page=1') >= 0, '实际：' + url);
+    assert.ok(url.indexOf('size=20') >= 0, '实际：' + url);
+  });
+
+  await test('⑫ undefined 清洗不影响 null 和空串', async function () {
+    /* null / '' 可能承载业务语义，不能动 */
+    store.set(store.TEST_USER_KEY, 'usr_test_01');
+    captured = [];
+    await api.get('/api/x', { a: null, b: '', c: undefined });
+    const url = lastUrl();
+    const qs = url.split('?')[1] || '';
+    const keys = qs.split('&').map(function (kv) { return kv.split('=')[0]; });
+    assert.ok(keys.indexOf('a') >= 0, 'null 应该保留，实际：' + url);
+    assert.ok(keys.indexOf('b') >= 0, '空串应该保留，实际：' + url);
+    assert.ok(keys.indexOf('c') < 0, 'undefined 不该出现，实际：' + url);
+  });
+
+  await test('⑬ POST 请求不受 undefined 清洗影响（本来就会被 JSON.stringify 丢掉）', async function () {
+    store.set(store.TEST_USER_KEY, 'usr_test_03');
+    captured = [];
+    await api.post('/api/flags', { title: '测试', note: undefined, tag: '' });
+    const body = captured[0];
+    assert.strictEqual(body.method, 'POST');
+    assert.ok(body.url.indexOf(ENC + '=usr_test_03') >= 0, '实际：' + body.url);
   });
 
   /* ---------------------------------------------------------------------

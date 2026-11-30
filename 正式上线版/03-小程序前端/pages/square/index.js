@@ -183,14 +183,30 @@ Page({
 
     const f = this.data.filter;
 
-    return api.get('/api/flags', {
+    /* ---- 组装查询参数 ----
+     * ⚠️【为什么不能直接写 `status: STATUS_MAP[f.status] || undefined`】
+     *   wx.request 序列化 GET 参数时用的是
+     *     encodeURIComponent(key) + '=' + encodeURIComponent(value)
+     *   而 encodeURIComponent(undefined) 的结果是字符串 'undefined'（不是空）——
+     *   后端于是收到 ?status=undefined，
+     *   再拿它去拼 WHERE f.status IN ('undefined') —— 永远 0 行，
+     *   广场于是永远是空的（实测症状，跟 Flag 数量无关）。
+     *
+     *   所以这里【只往 params 里塞真正要传的键】：
+     *   不传 → 后端走它本来就设计好的默认分支（不加任何过滤条件）。
+     *   接口契约（路径 / 参数名 / 响应结构）一个字都没变。
+     */
+    const params = {
       view: this.data.view,
-      status: STATUS_MAP[f.status] || undefined,
-      days: f.days !== 'all' ? f.days : undefined,
-      tier: f.tier !== 'all' ? f.tier : undefined,
       page: page,
       size: 20,
-    }).then(function (res) {
+    };
+    const st = STATUS_MAP[f.status];
+    if (st) params.status = st;
+    if (f.days !== 'all') params.days = f.days;
+    if (f.tier !== 'all') params.tier = f.tier;
+
+    return api.get('/api/flags', params).then(function (res) {
       if (!res || res.code !== 0) {
         that.setData({ loading: false, loadingMore: false });
         return;

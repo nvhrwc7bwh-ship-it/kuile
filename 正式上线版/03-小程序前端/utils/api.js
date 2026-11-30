@@ -53,6 +53,37 @@ function withTestParam(url) {
 }
 
 /* ---------------------------------------------------------------------------
+ * 剔除 undefined 参数
+ * ---------------------------------------------------------------------------
+ * 【为什么必须有】
+ *   wx.request 序列化 GET 的查询参数时用的是
+ *     encodeURIComponent(key) + '=' + encodeURIComponent(value)
+ *   而 encodeURIComponent(undefined) 的结果是字符串 'undefined'（不是空）。
+ *   于是后端会收到 ?status=undefined，
+ *   再拿它去拼 WHERE f.status IN ('undefined') —— 永远 0 行。
+ *   （status 列的枚举只有 prep/running/settling/success/failed/cancelled，
+ *     永远不等于字符串 'undefined'。）
+ *   实测症状：广场页永远是空的，跟立了多少个 Flag 无关。
+ *
+ * 【为什么只剔 undefined，不剔 null / 空串】
+ *   null 和 '' 可能承载业务语义（比如「清空备注」），
+ *   动了会改变接口行为 —— 只剔 undefined 这一种「本来就不该出现」的值。
+ *
+ * 【影响面】
+ *   · GET：只影响本来就传了 undefined 的那个请求（目前只有 /api/flags）。
+ *   · POST：走 JSON.stringify，本来就会自动丢弃 undefined，
+ *           所以这个函数对 POST 是恒等变换 —— 零副作用。
+ * ------------------------------------------------------------------------- */
+function cleanUndefined(data) {
+  if (!data || typeof data !== 'object') return data;
+  const out = {};
+  Object.keys(data).forEach(function (k) {
+    if (data[k] !== undefined) out[k] = data[k];
+  });
+  return out;
+}
+
+/* ---------------------------------------------------------------------------
  * 核心请求
  * ------------------------------------------------------------------------ */
 
@@ -73,7 +104,7 @@ function request(url, method, data, noAuth) {
     wx.request({
       url: BASE_URL + withTestParam(url),
       method: method || 'GET',
-      data: data || {},
+      data: cleanUndefined(data) || {},
       header: header,
       timeout: TIMEOUT,
       success: function (res) {

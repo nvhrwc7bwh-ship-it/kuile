@@ -33,7 +33,12 @@ Page({
   },
 
   onLoad(options) {
-    this.setData({ flagId: (options && options.id) || '' });
+    /* ⚠️【两个参数名都要读】
+     *   created 页跳过来传的是 ?flagId=xxx（pages/created/index.js）
+     *   而本页原来只读 options.id —— 于是拿到空串，
+     *   点「邀请」时直接弹「缺少 Flag 信息」，请求都发不出去。
+     *   这里两个名字都读，谁传的都能接住。 */
+    this.setData({ flagId: (options && (options.flagId || options.id)) || '' });
     this.load(this.data.sort);
   },
 
