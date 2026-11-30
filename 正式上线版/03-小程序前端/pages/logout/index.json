@@ -1,0 +1,7 @@
+{
+    "navigationStyle": "custom",
+    "navigationBarTitleText": "退出当前账号",
+    "usingComponents": {
+        "k-icon": "/components/icon/index"
+    }
+}

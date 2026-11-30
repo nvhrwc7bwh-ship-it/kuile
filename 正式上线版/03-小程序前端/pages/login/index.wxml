@@ -35,9 +35,6 @@
           <k-icon name="wechat" color="#FFFFFF" size="36" />
           <text>微信一键登录</text>
         </button>
-
-        <!-- A 方案：不做手机号验证码，这里说明为什么 -->
-        <text class="login-more">更多登录方式将在后续版本开放</text>
       </view>
     </view>
   </view>
