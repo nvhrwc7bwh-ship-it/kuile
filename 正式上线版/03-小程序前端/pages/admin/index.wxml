@@ -1,0 +1,97 @@
+<!--
+  亏了 · 正式上线版 · 管理后台（内部工具）
+  ===========================================================================
+  【这个页面回答什么】
+    「有哪些筹备中的 Flag 可以立刻结束」「全部 Flag 现在什么状态」
+
+  【⚠️ 上线前删掉这个页面】
+    删除清单：
+      ① pages/admin/ 整个目录
+      ② app.json 里那一行 "pages/admin/index"
+      ③ pages/me/index.wxml 里管理后台那个按钮
+      ④ pages/me/index.js 里 goAdmin 方法
+      ⑤ pages/me/index.wxss 里 .navbar-action-multi
+    删完之后普通用户的所有页面和功能照常运行，一点影响都没有。
+
+  【本页只做两件事】
+    ① 跳过筹备期 —— 让筹备中的 Flag 立刻进入打卡阶段
+    ② 查看全部 Flag 状态 —— 运维排查用
+-->
+<view class="page">
+  <view class="status-bar"></view>
+
+  <!-- 导航栏 -->
+  <view class="navbar">
+    <view class="navbar-back" bindtap="onBack">
+      <k-icon name="chevL" color="#1C1613" size="30" />
+    </view>
+    <text class="navbar-title">管理后台</text>
+    <view class="navbar-action"></view>
+  </view>
+
+  <!-- ============ 提示条 ============ -->
+  <view class="pad">
+    <view class="admin-tip">
+      <k-icon name="alert" color="#FF6B00" size="26" />
+      <text class="admin-tip-t">内部工具 · 上线前请连同后端 /api/admin 一起删除</text>
+    </view>
+  </view>
+
+  <!-- ============ 一、筹备中的 Flag（跳过筹备期）============ -->
+  <view class="section">
+    <view class="section-head">
+      <text class="section-title">筹备中的 Flag</text>
+      <text class="section-sub">{{prepList.length}} 个</text>
+    </view>
+
+    <view class="list" wx:if="{{prepList.length > 0}}">
+      <view class="row" wx:for="{{prepList}}" wx:key="id">
+        <view class="row-main">
+          <text class="row-title">{{item.title}}</text>
+          <text class="row-sub">{{item.userName}} · {{item.days}} 天 · {{item.remainText}}</text>
+        </view>
+        <button class="btn btn-primary btn-sm admin-btn"
+                data-id="{{item.id}}"
+                data-title="{{item.title}}"
+                bindtap="skipPrep"
+                disabled="{{workingId === item.id}}">
+          {{workingId === item.id ? '处理中' : '立刻结束'}}
+        </button>
+      </view>
+    </view>
+
+    <!-- 空态 -->
+    <view class="card empty-record" wx:else>
+      <view class="empty-ico">
+        <k-icon name="checkCircle" color="#FFFFFF" size="48" />
+      </view>
+      <text class="empty-t">没有筹备中的 Flag</text>
+      <text class="empty-s">所有局都已经开始或结束了</text>
+    </view>
+  </view>
+
+  <!-- ============ 二、全部 Flag 状态 ============ -->
+  <view class="section">
+    <view class="section-head">
+      <text class="section-title">全部 Flag 状态</text>
+      <text class="section-sub">{{allList.length}} 个</text>
+    </view>
+
+    <view class="list" wx:if="{{allList.length > 0}}">
+      <view class="row" wx:for="{{allList}}" wx:key="id">
+        <view class="row-main">
+          <text class="row-title">{{item.title}}</text>
+          <text class="row-sub">{{item.userName}} · {{item.days}} 天 · 打卡 {{item.checkedDays}}/{{item.totalDays}}</text>
+        </view>
+        <text class="tag {{item.tagCls}}">{{item.tagText}}</text>
+      </view>
+    </view>
+
+    <view class="card empty-record" wx:else>
+      <text class="empty-t">还没有任何 Flag</text>
+      <text class="empty-s">数据库里一条记录都没有</text>
+    </view>
+  </view>
+
+  <view class="loading-text" wx:if="{{loading}}">加载中…</view>
+</view>

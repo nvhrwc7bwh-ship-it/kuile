@@ -34,7 +34,8 @@
     "pages/privacy/index",
     "pages/safeStop/index",
     "pages/depositAgreement/index",
-    "pages/logout/index"
+    "pages/logout/index",
+    "pages/admin/index"
   ],
   "window": {
     "navigationStyle": "custom",

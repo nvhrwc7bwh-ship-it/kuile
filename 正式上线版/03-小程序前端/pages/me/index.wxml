@@ -20,10 +20,14 @@
 
   <view class="status-bar"></view>
 
-  <!-- ============ 导航栏（demo: navBig('我的') + 编辑资料按钮）============ -->
+  <!-- ============ 导航栏（demo: navBig('我的') + 编辑资料按钮 + 管理后台）============ -->
   <view class="navbar navbar-big">
     <text class="navbar-brand">我的</text>
-    <view class="navbar-action">
+    <view class="navbar-action navbar-action-multi">
+      <!-- 管理后台（内部工具入口）—— ⚠️ 上线前删掉这个按钮 -->
+      <view class="nav-btn" bindtap="goAdmin">
+        <k-icon name="clipboard" color="#1C1613" size="30" />
+      </view>
       <view class="nav-btn" bindtap="goEditProfile">
         <k-icon name="pencil" color="#1C1613" size="30" />
       </view>

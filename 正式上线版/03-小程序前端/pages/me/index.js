@@ -154,6 +154,16 @@ Page({
     wx.navigateTo({ url: '/pages/editProfile/index' });
   },
 
+  /**
+   * 管理后台（内部工具）
+   * ---------------------------------------------------------------------------
+   * ⚠️ 上线前删掉这个方法 + pages/admin/ 整个目录 + app.json 里那一行。
+   *    删完之后「我的」页所有功能照常运行。
+   */
+  goAdmin() {
+    wx.navigateTo({ url: '/pages/admin/index' });
+  },
+
   /** 点头像 → 更换头像的入口（demo: .me-ava-cam 小相机徽标） */
   pickAvatar() {
     /* 头像上传已经做好了（编辑资料页里用 wx.chooseImage 选 + 预览），
