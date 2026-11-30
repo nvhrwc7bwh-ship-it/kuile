@@ -184,6 +184,21 @@ async function tick() {
 let timer = null;
 function startScheduler() {
   if (timer) return;
+
+  /* ⚠️ 本地调试模式：关掉定时任务
+   *   原因：本地电脑和线上服务器连的是【同一个数据库】。
+   *   两边同时跑这个任务会同时改同一批数据 ——
+   *   比如同一局被结算两次、押金被扣两次、信用分扣两次。
+   *
+   *   开关在 .env 里：SKIP_SCHEDULER=true
+   *   线上那份 .env 没这一行（默认 false）→ 线上行为完全不变。
+   *
+   *   本地只当「API 服务器」用 —— 状态的自动推进交给线上负责。 */
+  if (config.skipScheduler) {
+    logger.warn('定时任务已关闭（SKIP_SCHEDULER=true）—— 本地调试模式，状态推进由线上负责');
+    return;
+  }
+
   /* 每 60 秒跑一次 */
   timer = setInterval(tick, 60 * 1000);
   /* 服务刚启动时先跑一次 */
