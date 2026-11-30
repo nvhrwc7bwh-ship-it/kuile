@@ -77,3 +77,22 @@
   margin-top: 12rpx;
   line-height: 1.7;
 }
+
+/* --------------------------------------------------------------------------
+ * 页面最外层左右留白（36rpx，全站统一）
+ *   「信用分 / Ta 的 Flag」等 .section 直接挂在 .page 下，标题会贴着屏幕左右边缘 —— 这里给顶层 .section 补上留白。
+ *   ⚠️ 用 .page > .section 限定：只影响顶层的，
+ *      已经被 .pad 包住的内容不受影响（否则会缩成 72rpx）。
+ * --------------------------------------------------------------------- */
+.page > .section {
+  padding-left: 36rpx;
+  padding-right: 36rpx;
+}
+
+/* 资料卡：demo 里 .page 左右 18px + .me-card 自身 padding 18px，两层都在
+   —— 这里只补【卡片外边距】36rpx，卡片内的 padding 保持 tokens 原样
+      （.me-stats 用了 -36rpx 负边距做通栏，清掉 padding 会让它溢出卡片）。 */
+.page > .me-card {
+  margin-left: 36rpx;
+  margin-right: 36rpx;
+}

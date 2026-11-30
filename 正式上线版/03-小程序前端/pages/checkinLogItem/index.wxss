@@ -29,3 +29,22 @@
   flex: 0 0 124rpx;
   height: 124rpx;
 }
+
+/* --------------------------------------------------------------------------
+ * 页面最外层左右留白（36rpx，全站统一）
+ *   本页的「这一局的打卡照片 / Ta 的生活照」.section 直接挂在 .page 下，
+ *   标题会贴着屏幕左右边缘 —— 这里给顶层 .section 补上留白。
+ *   ⚠️ 用 .page > .section 限定：只影响顶层的；
+ *      「Ta 的生活照」这个 .section 内部的 .pad 自己也有 36rpx，
+ *      所以要把它往回拉 36rpx，否则会缩成 72rpx。
+ * --------------------------------------------------------------------- */
+.page > .section {
+  padding-left: 36rpx;
+  padding-right: 36rpx;
+}
+
+/* 抵消：.section 给了 36rpx，里面的 .pad 自己也有 36rpx */
+.page > .section > .pad {
+  margin-left: -36rpx;
+  margin-right: -36rpx;
+}
