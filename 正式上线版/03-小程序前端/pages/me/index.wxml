@@ -274,6 +274,17 @@
           </view>
           <k-icon name="chevR" color="#B3A79A" size="26" />
         </view>
+        <!-- 退出当前账号（新增）—— 跳到独立页面，退出逻辑不在本页 -->
+        <view class="row tap" bindtap="goLogout">
+          <view class="row-icon">
+            <k-icon name="logout" color="#FF6B00" size="28" />
+          </view>
+          <view class="row-main">
+            <text class="row-title">退出当前账号</text>
+            <text class="row-sub">退出后需要重新登录</text>
+          </view>
+          <k-icon name="chevR" color="#B3A79A" size="26" />
+        </view>
       </view>
     </view>
   </block>

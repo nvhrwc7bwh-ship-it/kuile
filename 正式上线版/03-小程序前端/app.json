@@ -33,7 +33,8 @@
     "pages/agreement/index",
     "pages/privacy/index",
     "pages/safeStop/index",
-    "pages/depositAgreement/index"
+    "pages/depositAgreement/index",
+    "pages/logout/index"
   ],
   "window": {
     "navigationStyle": "custom",

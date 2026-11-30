@@ -1,0 +1,36 @@
+/* ---------------------------------------------------------------------------
+ * 退出账号页
+ * ---------------------------------------------------------------------------
+ *   样式类都带 logout- 前缀，跟全局 app.wxss 里的类不重名 ——
+ *   不会影响任何其他页面。
+ * ------------------------------------------------------------------------- */
+
+.logout-page {
+  min-height: 100vh;
+}
+
+.logout-card {
+  margin-top: 32rpx;
+  text-align: center;
+}
+
+.logout-icon {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 24rpx;
+}
+
+.logout-title {
+  display: block;
+  font-size: 34rpx;
+  font-weight: 700;
+  color: #1C1613;
+}
+
+.logout-ops {
+  margin-top: 40rpx;
+}
+
+.logout-btn {
+  margin-bottom: 20rpx;
+}

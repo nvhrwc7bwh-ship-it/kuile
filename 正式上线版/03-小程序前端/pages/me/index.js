@@ -181,4 +181,9 @@ Page({
   goAppeal() {
     wx.navigateTo({ url: '/pages/appeal/index' });
   },
+
+  /** 退出当前账号 → 跳到独立页面（退出逻辑都在那个页面里，本页只负责跳转） */
+  goLogout() {
+    wx.navigateTo({ url: '/pages/logout/index' });
+  },
 });

@@ -324,6 +324,18 @@ function uploadAvatar(filePath) {
   });
 }
 
+/**
+ * 退出登录
+ * ---------------------------------------------------------------------------
+ *   通知服务器删掉这条会话（token）——
+ *   服务器删掉后，这个 token 就再也不能用了。
+ *   失败不阻断流程（调用方会照样清本地）。
+ * @returns {Promise}
+ */
+function logout() {
+  return request('/api/auth/logout', 'POST', {}, false);
+}
+
 module.exports = {
   get,
   post,
@@ -332,6 +344,7 @@ module.exports = {
   login,
   uploadPhoto,
   uploadAvatar,
+  logout,
   /* 测试账号（内测用） */
   testLogin,
   testAccounts,
