@@ -164,6 +164,20 @@ test('档位分级：0 人=T0，1-2=T1，3-4=T2，5+=T3', () => {
   assert.strictEqual(R.tierByAttendance(10), 'T3');
 });
 
+test('见证席上限 = 10（统一，不区分周期）', () => {
+  assert.strictEqual(R.WITNESS_MAX, 10);
+});
+
+test('档位覆盖到上限：0~10 人每一档都能取到', () => {
+  /* 上限提到 10 之后，5~10 人都是 T3 —— 确认没有档位断层 */
+  assert.strictEqual(R.tierByAttendance(5), 'T3');
+  assert.strictEqual(R.tierByAttendance(6), 'T3');
+  assert.strictEqual(R.tierByAttendance(7), 'T3');
+  assert.strictEqual(R.tierByAttendance(8), 'T3');
+  assert.strictEqual(R.tierByAttendance(9), 'T3');
+  assert.strictEqual(R.tierByAttendance(R.WITNESS_MAX), 'T3');
+});
+
 test('档位系数：T0=0.6 T1=0.8 T2/T3=1.0', () => {
   assert.strictEqual(R.TIER_FACTOR.T0, 0.6);
   assert.strictEqual(R.TIER_FACTOR.T1, 0.8);

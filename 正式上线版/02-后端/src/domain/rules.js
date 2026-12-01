@@ -156,6 +156,21 @@ function nodeIndexOf(periodDays, dayIndex) {
  * 二、强度档位 T0–T3（参数表第 2 章）
  * ========================================================================= */
 
+/**
+ * 见证席人数上限
+ * ---------------------------------------------------------------------------
+ * 【口径】
+ *   统一 10 人，不区分周期（用户口径 2026-11-24 Part 五①）。
+ *   —— 之前后端是 5 位（硬编码在 witness.js 的 /invite 里），
+ *      而前端招募详情页已经是 10 —— 两边本来就不一致。
+ *   —— 现在统一到 10，后端和前端用同一个值。
+ *
+ * 【⚠️ 这个值同时影响信用分】
+ *   档位 → 系数 → 结算时的信用分加成/扣减，
+ *   所以它不只是「能不能多邀几个人」，还影响激励强度。
+ */
+const WITNESS_MAX = 10;
+
 /** 见证席人数 → 档位 */
 function tierByAttendance(attendedCount) {
   if (attendedCount <= 0) return 'T0';
@@ -445,6 +460,7 @@ module.exports = {
   TIER_NAMES,
   tierNameOf,
   effectiveTier,
+  WITNESS_MAX,
 
   CREDIT,
   CREDIT_EVENTS,

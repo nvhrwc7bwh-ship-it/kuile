@@ -107,7 +107,7 @@
           <view style="width: {{slotPercent}}%"></view>
         </view>
 
-        <text class="field-hint field-hint-block">已接受 {{accepted}} 位{{pending ? ' · 待接受 ' + pending + ' 位' : ''}} · 已占 {{slots}}/4</text>
+        <text class="field-hint field-hint-block">已接受 {{accepted}} 位{{pending ? ' · 待接受 ' + pending + ' 位' : ''}} · 已占 {{slots}}/{{witnessMax}}</text>
 
         <button class="btn btn-ghost btn-block btn-sm" bindtap="toggleRecruit">
           <k-icon name="megaphone" color="#FF6B00" size="28" />

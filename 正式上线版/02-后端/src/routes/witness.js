@@ -19,6 +19,7 @@ const db = require('../db');
 const { requireAuth } = require('../middleware/auth');
 const { ok, BizError, ERR, newId, addDays } = require('../utils');
 const R = require('../domain/rules');
+const flagService = require('../services/flagService');
 
 const router = express.Router();
 
@@ -405,8 +406,8 @@ router.post('/invite', requireAuth, async (req, res, next) => {
         [flagId]
       )).c
     );
-    if (accepted + userIds.length > 5) {
-      throw new BizError(ERR.PARAM, '见证席最多 5 位');
+    if (accepted + userIds.length > R.WITNESS_MAX) {
+      throw new BizError(ERR.PARAM, `见证席最多 ${R.WITNESS_MAX} 位`);
     }
 
     const ttl = new Date(Date.now() + 48 * 3600 * 1000);
@@ -460,7 +461,22 @@ router.post('/respond', requireAuth, async (req, res, next) => {
       `UPDATE flag_witness SET status = ?, respond_at = NOW() WHERE id = ?`,
       [accept ? 'accepted' : 'declined', row.id]
     );
-    res.json(ok(null, accept ? '已接受' : '已拒绝'));
+
+    /* ⚠️【档位要随见证人数实时更新】
+     *   一个人接受邀请 → 这一局的已接受见证人数 +1 → 档位可能升级
+     *   （0人=T0、1-2人=T1、3-4人=T2、5人以上=T3）。
+     *   不刷新的话，用户要等到结束筹备期才看得到档位变化。
+     *   —— refreshTierByWitness 只在筹备期生效，名单冻结后自动不做事。 */
+    let tier = null;
+    if (accept) {
+      const t = await flagService.refreshTierByWitness(flagId);
+      tier = t.tier;
+    }
+
+    res.json(ok(
+      accept ? { tier: tier } : null,
+      accept ? '已接受' : '已拒绝'
+    ));
   } catch (e) {
     next(e);
   }
@@ -634,6 +650,25 @@ router.post('/pool/invite', requireAuth, async (req, res, next) => {
       [flagId, userId]
     );
     if (exist) throw new BizError(ERR.CONFLICT, '这个人已经在名单里了');
+
+    /* ⚠️【见证席人数上限】
+     *   跟 /invite 同一个规则（当时那条是「已接受 + 本次邀请数 > 上限」）。
+     *   这里是逐个邀请，所以数的是「已接受 + 已邀请」——
+     *   因为 invited 状态的人也在占坑（他 48 小时内不回应就作废，
+     *   但在作废之前坑位是留着的，跟 demo 的「坑位被僵尸邀请占满」一致）。
+     *   —— 之前这条接口完全没有上限检查，
+     *      靠它可以把见证席刷到任意多，是规则的一个漏洞。 */
+    const taken = Number(
+      (await db.queryOne(
+        `SELECT COUNT(*) AS c FROM flag_witness
+          WHERE flag_id = ? AND status IN ('invited','accepted')`,
+        [flagId]
+      )).c
+    );
+    if (taken >= R.WITNESS_MAX) {
+      throw new BizError(ERR.PARAM, `见证席最多 ${R.WITNESS_MAX} 位`);
+    }
+
     await db.execute(
       `INSERT INTO flag_witness (id, flag_id, user_id, status, invited_by, expire_at)
        VALUES (?, ?, ?, 'invited', ?, ?)`,
@@ -656,7 +691,12 @@ router.post('/pool/invite', requireAuth, async (req, res, next) => {
 
 router.post('/recruit', requireAuth, async (req, res, next) => {
   try {
-    const { flagId, slots = 3, deadlineHours = 24 } = req.body || {};
+    /* ⚠️【坑位数默认值 = 见证席上限】
+     *   之前默认是 3（硬编码），而见证席上限是 10 ——
+     *   于是发布者明明还能再邀 7 个人，点「接受」却被顶「坑位已满」。
+     *   现在默认跟 WITNESS_MAX 走，不传就是满额。
+     *   显式传了更小的值仍然尊重（前端可以选择要少几个坑）。 */
+    const { flagId, slots = R.WITNESS_MAX, deadlineHours = 24 } = req.body || {};
     const f = await db.queryOne('SELECT * FROM flag WHERE id = ?', [flagId]);
     if (!f) throw new BizError(ERR.NOT_FOUND, 'Flag 不存在');
     if (f.user_id !== req.userId) throw new BizError(ERR.FORBIDDEN, '这不是你的 Flag');
@@ -672,7 +712,7 @@ router.post('/recruit', requireAuth, async (req, res, next) => {
     await db.execute(
       `INSERT INTO recruit (id, flag_id, publisher_id, slots, deadline_at, status)
        VALUES (?, ?, ?, ?, ?, 'open')`,
-      [id, flagId, req.userId, Math.min(Number(slots) || 3, 5), deadline]
+      [id, flagId, req.userId, Math.min(Number(slots) || R.WITNESS_MAX, R.WITNESS_MAX), deadline]
     );
     res.json(ok({ id }, '招募已发布'));
   } catch (e) {
@@ -855,7 +895,11 @@ router.post('/recruit/accept', requireAuth, async (req, res, next) => {
       `UPDATE recruit_applicant SET status = 'accepted' WHERE recruit_id = ? AND user_id = ?`,
       [recruitId, userId]
     );
-    res.json(ok(null, '已加入见证席'));
+
+    /* ⚠️【档位要随见证人数实时更新】—— 同 /respond */
+    const t = await flagService.refreshTierByWitness(r.flag_id);
+
+    res.json(ok({ tier: t.tier }, '已加入见证席'));
   } catch (e) {
     next(e);
   }

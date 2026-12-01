@@ -16,6 +16,60 @@ const R = require('../domain/rules');
 const { newId, BizError, ERR, todayStr, addDays } = require('../utils');
 const aiReview = require('./aiReview');
 
+/**
+ * 按「当前已接受的见证席人数」刷新这一局的档位
+ * ---------------------------------------------------------------------------
+ * 【为什么需要这个函数】
+ *   档位（T0/T1/T2/T3）本来只在两个时机算：
+ *     · 结束筹备期（syncLifecycles）
+ *     · 结算时（settleFlag，按各节点实际判定人数）
+ *   这意味着【筹备期中间】不管邀了多少人，flag.tier 一直显示旧值 ——
+ *   用户在首页看到「当前档位 T0」，但其实已经有 3 个人接受了，
+ *   档位早该是 T2 了。体验上就是「档位没有随人数变化」。
+ *
+ * 【它做什么】
+ *   数一下 flag_witness 里 status='accepted' 的人数，
+ *   用 rules.tierByAttendance 算出档位，
+ *   跟 flag.tier 不一样才 UPDATE（一样就不写，减少无谓的写库）。
+ *
+ * 【⚠️ 只在筹备期生效】
+ *   结束筹备期之后见证席名单已冻结（未回应的 → removed），
+ *   这时人数不会再变，档位改由结算时的 effectiveTier 决定
+ *   （只降不升，取各节点最低档）。
+ *   —— 所以这个函数只更新 status='prep' 的局。
+ *
+ * 【⚠️ 不影响结算】
+ *   结算走的是 settleFlag 里那段 tierHistory 计算，
+ *   本函数只改 flag.tier 这一个展示字段，不碰 tier_history。
+ *
+ * @param {string} flagId
+ * @param {object} tx 事务对象（可选；传了就用事务里的 tx）
+ * @returns {Promise<{tier:string, attended:number, changed:boolean}>}
+ */
+async function refreshTierByWitness(flagId, tx) {
+  const runner = tx || db;
+
+  const f = await runner.queryOne('SELECT id, status, tier FROM flag WHERE id = ?', [flagId]);
+  if (!f) return { tier: '', attended: 0, changed: false };
+  /* 已冻结名单的局不参与 —— 档位交给结算算 */
+  if (f.status !== 'prep') {
+    return { tier: f.tier, attended: 0, changed: false };
+  }
+
+  const accepted = await runner.queryOne(
+    `SELECT COUNT(*) AS c FROM flag_witness WHERE flag_id = ? AND status = 'accepted'`,
+    [flagId]
+  );
+  const attended = Number(accepted.c) || 0;
+  const tier = R.tierByAttendance(attended);
+
+  if (tier === f.tier) return { tier: tier, attended: attended, changed: false };
+
+  await runner.execute('UPDATE flag SET tier = ? WHERE id = ?', [tier, flagId]);
+  logger.info('见证席人数变化，档位已更新', { flagId: flagId, attended: attended, tier: tier });
+  return { tier: tier, attended: attended, changed: true };
+}
+
 /* ===========================================================================
  * 一、创建
  * ========================================================================= */
@@ -965,4 +1019,5 @@ module.exports = {
   runAiReview,
   applyVerdict,
   ensureCheckin,
+  refreshTierByWitness,
 };

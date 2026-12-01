@@ -234,8 +234,10 @@ async function main() {
   let recruitId = '';
 
   await test('发布召集令 → 拿到 id', async function () {
+    /* ⚠️ 不传 slots —— 让它走默认逻辑（= 见证席上限 10），
+     *   下面有一条测试专门盯这个默认值。 */
     const res = await call(witness, 'POST', '/api/witness/recruit',
-      { flagId: FLAG_ID, slots: 3, deadlineHours: 24 }, OWNER);
+      { flagId: FLAG_ID, deadlineHours: 24 }, OWNER);
     assert.strictEqual(res.code, 0, '发布召集令失败：' + res.message);
     assert.ok(res.data && res.data.id, '没拿到召集令 id');
     recruitId = res.data.id;
@@ -247,6 +249,14 @@ async function main() {
       await call(witness, 'POST', '/api/witness/recruit', { flagId: FLAG_ID }, OTHER);
     } catch (e) { threw = true; }
     assert.ok(threw, '别人的 Flag 不该能发召集令');
+  });
+
+  await test('不传 slots 时，坑位数默认 = 见证席上限（10）', async function () {
+    /* 回归：之前默认是 3（硬编码），而见证席上限是 10 ——
+     *   于是发布者明明还能再邀 7 个人，点「接受」却被顶「坑位已满」。 */
+    const r2 = await memDb.queryOne('SELECT slots FROM recruit WHERE id = ?', [recruitId]);
+    assert.strictEqual(Number(r2.slots), 10,
+      '默认坑位数应该是 10，实际是 ' + r2.slots);
   });
 
   /* ============================================================
@@ -378,6 +388,27 @@ async function main() {
     recruitId2 = pub.data.id;
     await call(witness, 'POST', '/api/witness/recruit/apply',
       { recruitId: recruitId2 }, ACTOR2);
+  });
+
+  await test('显式传 slots 时尊重传入值（但不超过上限）', async function () {
+    const FLAG3 = 'flg_rec_03';
+    await memDb.execute(
+      `INSERT INTO flag
+         (id, user_id, title, reason, start_weight, target_weight, cur_weight,
+          period_days, start_date, end_date, status, tier, tier_history,
+          deposit_amount, deposit_paid, deposit_rate, deposit_status,
+          checked_days, streak, breaks, break_limit, watch_count, like_count)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [FLAG3, OWNER, '测试局3', '测试用', 70, 68, 70,
+        30, '2026-01-01', '2026-01-30', 'prep', 'T2', '[]',
+        500, 0, 0.35, 'paid', 0, 0, 0, 2, 0, 0]
+    );
+    const pub = await call(witness, 'POST', '/api/witness/recruit',
+      { flagId: FLAG3, slots: 999 }, OWNER);
+    const r2 = await memDb.queryOne('SELECT slots FROM recruit WHERE id = ?', [pub.data.id]);
+    assert.strictEqual(Number(r2.slots), 10,
+      '传 999 应该被夹到上限 10，实际是 ' + r2.slots);
+    await memDb.execute('DELETE FROM recruit WHERE id = ?', [pub.data.id]);
   });
 
   await test('拒绝报名 → 成功，status 变 declined', async function () {

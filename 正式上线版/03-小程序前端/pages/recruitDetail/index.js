@@ -21,9 +21,10 @@
  *   GET  /api/flags/:id                  这一局本身（标题 / 体重 / 押金）
  */
 const api = require('../../utils/api');
+const store = require('../../utils/store');
 
-/* 见证席上限（用户口径：统一 10 人） */
-const WITNESS_MAX = 10;
+/* 见证席上限（用户口径：统一 10 人，跟后端 R.WITNESS_MAX 一致） */
+const WITNESS_MAX = store.WITNESS_MAX;
 
 Page({
   data: {

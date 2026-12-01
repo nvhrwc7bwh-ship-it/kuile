@@ -74,6 +74,11 @@ router.get('/config', requireAuth, async (req, res, next) => {
         witnessApplyMaxFlags: 3,
         recruitWindowHours: 24,
         inviteTtlHours: 48,
+        /* ⚠️【见证席总人数上限】—— 前端各处显示的「坑位总数」都用它。
+         *   之前前端是各写各的硬编码（首页 5 / 立据页 4 / 招募页 10），
+         *   跟后端（5）也对不上 —— 现在统一从这里取，一处定义全局生效。
+         *   —— 拿不到时前端兜底成 10（跟后端默认值一致）。 */
+        witnessMax: R.WITNESS_MAX,
         tierFactor: R.TIER_FACTOR,
         creditRange: { min: R.CREDIT.min, max: R.CREDIT.max, initial: R.CREDIT.initial },
       },
@@ -304,6 +309,9 @@ router.get('/my', requireAuth, async (req, res, next) => {
         endDate: f.end_date,
         status: f.status,
         tier: f.tier,
+        /* 档位展示名 —— 首页「当前档位」那一格显示的是它。
+         * ⚠️ 纯展示字段，不影响任何计算（系数在后端 rules.js 里）。 */
+        tierName: R.tierNameOf(f.tier),
         deposit: Number(f.deposit_amount),
         depositStatus: f.deposit_status,
         checkedDays: f.checked_days,

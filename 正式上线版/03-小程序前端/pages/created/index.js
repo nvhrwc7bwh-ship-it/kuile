@@ -22,9 +22,10 @@
  *   剩下的是前端每秒重算 —— 这是纯展示逻辑，不涉及任何状态变更。
  */
 const api = require('../../utils/api');
+const store = require('../../utils/store');
 
-/* 见证席坑位上限（demo 的 WITNESS_MAX） */
-const WITNESS_MAX = 4;
+/* 见证席坑位上限（跟后端 R.WITNESS_MAX 一致，见 utils/store.js） */
+const WITNESS_MAX = store.WITNESS_MAX;
 
 /* 档位 → 展示名 */
 const TIER_NAME = { T0: '独自打卡', T1: '轻见证', T2: '标准见证', T3: '强见证' };
@@ -48,6 +49,7 @@ Page({
     pending: 0,
     slots: 0,
     slotPercent: 0,
+    witnessMax: WITNESS_MAX,   /* 坑位总数（wxml 里显示「已占 N/10」）*/
 
     /* ---- 召集令 ---- */
     recruitOn: false,

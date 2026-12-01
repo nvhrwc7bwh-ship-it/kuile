@@ -34,6 +34,9 @@
 const api = require('../../utils/api');
 const store = require('../../utils/store');
 
+/* 见证席坑位上限（跟后端 R.WITNESS_MAX 一致，见 utils/store.js） */
+const SLOT_MAX = store.WITNESS_MAX;
+
 /* 筹备期倒计时的定时器句柄 */
 let prepTimer = null;
 
@@ -95,6 +98,25 @@ function durationTextOf(deadlineAt) {
   if (hours >= 24) return Math.floor(hours / 24) + ' 天';
   if (hours >= 1) return hours + ' 小时';
   return Math.max(1, Math.floor(left / 60000)) + ' 分钟';
+}
+
+/* ---------------------------------------------------------------------------
+ * 档位代码 → 展示名（T0 独自打卡 / T1 轻见证 / T2 标准见证 / T3 强见证）
+ * ---------------------------------------------------------------------------
+ * 【为什么前端要有一份】
+ *   后端 rules.js 的 tierNameOf 是同一套映射。
+ *   这里接受邀请后能拿到后端返回的新档位代码，
+ *   但展示名要自己翻 —— 跟后端同口径。
+ * ------------------------------------------------------------------------- */
+const TIER_NAME_MAP = {
+  T0: '独自打卡',
+  T1: '轻见证',
+  T2: '标准见证',
+  T3: '强见证',
+};
+
+function tierNameOf(tier) {
+  return TIER_NAME_MAP[tier] || TIER_NAME_MAP.T0;
 }
 
 /* ---------------------------------------------------------------------------
@@ -209,7 +231,7 @@ Page({
     appCount: 0,        // 收到的申请数
     pendingCount: 0,    // 待接受数
     slotUsed: 0,        // 已占坑位
-    slotMax: 5,         // 坑位总数
+    slotMax: SLOT_MAX,  // 坑位总数（统一常量，= 10）
     slotPercent: 0,     // 坑位占用百分比
     /* 产品说明弹层 */
     showAbout: false,
@@ -322,8 +344,7 @@ Page({
        * ⚠️ demo 里这四个数字来自前端全局 STATE（见证人列表 / 招募申请表），
        *    小程序这边接口只给了 witnessCount（已接受数），
        *    所以「收到申请 / 待接受」暂时取 0 —— 等后端补了接口再接。
-       *    坑位总数按 demo 的 WITNESS_MAX = 5。 */
-      const SLOT_MAX = 5;
+       *    坑位总数用统一的 SLOT_MAX（= utils/store.js 的 WITNESS_MAX = 10）。 */
       const accepted = Number(main && main.witnessCount) || 0;
       const slotUsed = Math.min(accepted, SLOT_MAX);
       const slotPercent = SLOT_MAX > 0 ? Math.round(slotUsed / SLOT_MAX * 100) : 0;
@@ -603,6 +624,19 @@ Page({
       if (res && res.code === 0) {
         wx.showToast({ title: '已加入见证席', icon: 'success' });
         that.loadRecruit();
+        /* ⚠️【档位 / 坑位要跟着变】
+         *   接受一个人 → 已接受见证席 +1 → 档位可能升级（T1→T2→T3），
+         *   坑位进度条也要重画。
+         *   后端 accept 接口会返回新的 tier，这里直接用；
+         *   拿不到就整体重拉一次 loadData（保证数字准）。 */
+        const tier = res.data && res.data.tier;
+        if (tier && that.data.mainFlag) {
+          that.setData({
+            'mainFlag.tier': tier,
+            'mainFlag.tierName': tierNameOf(tier),
+          });
+        }
+        that.loadData();
       }
     }).catch(function () {});
   },
