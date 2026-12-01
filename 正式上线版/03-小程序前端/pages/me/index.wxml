@@ -41,7 +41,12 @@
       <view class="me-top">
         <!-- 头像：点一下进「更换头像」入口（demo: .me-ava-cam 小相机徽标） -->
         <view class="me-ava" bindtap="pickAvatar">
-          <view class="avatar avatar-xl avatar-ring">{{user.initial}}</view>
+          <!-- 头像（新增）：服务器上有头像就显示图，没有就显示原来的首字 -->
+          <image wx:if="{{user.avatar}}"
+                 class="avatar avatar-xl avatar-ring me-ava-img"
+                 src="{{user.avatar}}"
+                 mode="aspectFill" />
+          <view wx:else class="avatar avatar-xl avatar-ring">{{user.initial}}</view>
           <view class="me-ava-cam">
             <k-icon name="pencil" color="#FFFFFF" size="18" />
           </view>
@@ -221,7 +226,6 @@
       <view class="section-head">
         <text class="section-title">法律与安全</text>
       </view>
-      <text class="field-hint">断卡、判负、结算会通知你；每日打卡不提醒。所有通知都在「通知」里。</text>
       <view class="list sparse">
         <view class="row tap" bindtap="goAgreement">
           <view class="row-icon">

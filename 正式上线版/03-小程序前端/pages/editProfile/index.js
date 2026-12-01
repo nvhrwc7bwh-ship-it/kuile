@@ -46,6 +46,14 @@ Page({
     joinedAt: '',
     genders: GENDERS,
     provinces: PROVINCES,
+    /* ---------------- 头像（新增）---------------- */
+    /* 服务器上已保存的头像地址（user.avatar_url）
+     * —— 真上传：选图 → 传 COS → 存进 user 表，换设备/换人看都看得到。 */
+    avatarUrl: '',
+    /* 头像大图预览弹层是否显示 */
+    showAvatarPicker: false,
+    /* 头像上传中 —— 防止重复点 */
+    uploadingAvatar: false,
   },
 
   onLoad() {
@@ -68,6 +76,8 @@ Page({
         province: p.province || '',
         bio: p.bio || '',
         joinedAt: p.joinedAt || '—',
+        /* 头像（新增）—— 服务器上存的头像地址 */
+        avatarUrl: p.avatar || '',
       });
     }).catch(function () {
       that.setData({ loading: false });
@@ -90,6 +100,131 @@ Page({
 
   onProvinceChange(e) {
     this.setData({ province: e.detail.value });
+  },
+
+  /* ---------------- 头像（新增）---------------- */
+
+  /**
+   * 打开头像预览弹层
+   * ---------------------------------------------------------------------------
+   *   弹层里能看到大图，选完还能在弹层里重新选。
+   */
+  openAvatarPicker() {
+    this.setData({ showAvatarPicker: true });
+  },
+
+  /**
+   * 关闭头像预览弹层
+   */
+  closeAvatarPicker() {
+    this.setData({ showAvatarPicker: false });
+  },
+
+  /**
+   * 弹层内容区的空事件（阻止冒泡）
+   * ---------------------------------------------------------------------------
+   *   弹层遮罩上绑了 closeAvatarPicker（点外面关闭），
+   *   但内容区不能跟着一起关 —— 所以内容区 catchtap 这个空方法，
+   *   把点击「吃掉」，不让它冒泡到遮罩。
+   */
+  noopTap() {
+    /* 什么都不做 —— 存在的意义就是阻止冒泡 */
+  },
+
+  /**
+   * 选一张图当头像 → 上传到 COS → 存进 user 表
+   * ---------------------------------------------------------------------------
+   *   【为什么用 wx.chooseMedia 而不是 wx.chooseImage】
+   *     wx.chooseImage 已被官方标记为「即将废弃」，
+   *     wx.chooseMedia 是它的继任者（项目里打卡页、异议页都在用）。
+   *
+   *   【流程】
+   *     ① 选图 → 拿到本地临时路径
+   *     ② POST /api/upload/avatar 传到 COS，拿回 URL
+   *     ③ PUT /api/auth/profile 把 URL 写进 user.avatar_url
+   *     —— 立刻存，不等「保存」按钮，理由是：
+   *        头像是一个独立动作，用户选完就期望已经生效了；
+   *        如果只存在页面里，用户直接返回就白选了。
+   *
+   *   【后端零改动】
+   *     · POST /api/upload/avatar  → src/routes/upload.js 已存在
+   *     · PUT  /api/auth/profile   → 已接受 avatarUrl 字段
+   *     · 读回                  → profileService.buildProfileCard 已返回 avatar
+   */
+  chooseAvatar() {
+    if (this.data.uploadingAvatar) return;
+
+    const that = this;
+    wx.chooseMedia({
+      count: 1,
+      mediaType: ['image'],
+      sourceType: ['album', 'camera'],
+      sizeType: ['compressed'],
+      success: function (r) {
+        const files = r.tempFiles || [];
+        if (!files.length) return;
+        const path = files[0].tempFilePath;
+        if (!path) return;
+
+        that.setData({ uploadingAvatar: true, showAvatarPicker: false });
+
+        /* ② 上传到 COS */
+        api.uploadAvatar(path)
+          .then(function (res) {
+            const url = res && res.url;
+            if (!url) throw new Error('没拿到图片地址');
+
+            /* ③ 立刻存进 user 表 */
+            return api.put('/api/auth/profile', { avatarUrl: url }).then(function (r2) {
+              if (!r2 || r2.code !== 0) {
+                throw new Error((r2 && r2.msg) || '保存头像失败');
+              }
+              that.setData({ avatarUrl: url });
+              wx.showToast({ title: '头像已更新', icon: 'success' });
+            });
+          })
+          .catch(function (err) {
+            wx.showToast({
+              title: (err && err.message) || '头像上传失败',
+              icon: 'none',
+              duration: 2400,
+            });
+          })
+          .then(function () {
+            that.setData({ uploadingAvatar: false });
+          });
+      },
+      fail: function () {
+        /* 用户取消了选择 —— 不做任何事 */
+      },
+    });
+  },
+
+  /**
+   * 清除头像（恢复成昵称首字）
+   * ---------------------------------------------------------------------------
+   *   传空串给后端 → user.avatar_url 置空 → 资料卡回落到首字占位。
+   *   ⚠️ COS 上的旧文件不删（用户自己说的：COS 我自己删）。
+   */
+  clearAvatar() {
+    if (this.data.uploadingAvatar) return;
+
+    const that = this;
+    this.setData({ uploadingAvatar: true });
+
+    api.put('/api/auth/profile', { avatarUrl: '' })
+      .then(function (res) {
+        if (res && res.code === 0) {
+          that.setData({ avatarUrl: '' });
+          wx.showToast({ title: '头像已清除', icon: 'none' });
+        }
+      })
+      .catch(function () {
+        /* 失败就什么都不做 —— 保持原样 */
+      })
+      .then(function () {
+        that.setData({ uploadingAvatar: false });
+      });
   },
 
   /* ---------------- 保存 ---------------- */

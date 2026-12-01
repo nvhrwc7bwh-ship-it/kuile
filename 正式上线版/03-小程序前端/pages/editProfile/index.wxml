@@ -31,6 +31,29 @@
   <view class="pad">
     <view class="card edit-profile-card">
 
+      <!-- ⓪ 头像（新增）—— 真上传：选图传 COS，存进 user 表 -->
+      <view class="field edit-avatar-field">
+        <text class="field-label">头像</text>
+        <view class="edit-avatar-row">
+          <view class="edit-avatar-box" bindtap="openAvatarPicker">
+            <image wx:if="{{avatarUrl}}"
+                   class="edit-avatar-img"
+                   src="{{avatarUrl}}"
+                   mode="aspectFill" />
+            <text wx:else class="edit-avatar-ph">选头像</text>
+          </view>
+          <view class="edit-avatar-ops">
+            <button class="btn btn-ghost btn-sm edit-avatar-btn"
+                    bindtap="chooseAvatar" hover-class="btn-hover"
+                    disabled="{{uploadingAvatar}}">选择图片</button>
+            <button wx:if="{{avatarUrl}}"
+                    class="btn btn-ghost btn-sm edit-avatar-btn edit-avatar-btn-plain"
+                    bindtap="clearAvatar" hover-class="btn-hover"
+                    disabled="{{uploadingAvatar}}">清除</button>
+          </view>
+        </view>
+      </view>
+
       <!-- ① ID号：不给改 -->
       <view class="field">
         <text class="field-label">ID号</text>
@@ -70,6 +93,24 @@
       <view class="field">
         <text class="field-label">加入时间</text>
         <input class="input" value="{{joinedAt}}" disabled />
+      </view>
+    </view>
+  </view>
+
+  <!-- 头像预览弹层（新增）—— 点大图看清楚选的是什么 -->
+  <view class="edit-avatar-mask" wx:if="{{showAvatarPicker}}" bindtap="closeAvatarPicker">
+    <view class="edit-avatar-dialog" catchtap="noopTap">
+      <image wx:if="{{avatarUrl}}"
+             class="edit-avatar-big"
+             src="{{avatarUrl}}"
+             mode="aspectFit" />
+      <text wx:else class="edit-avatar-big-empty">还没有选头像</text>
+      <view class="edit-avatar-dialog-ops">
+        <button class="btn btn-ghost btn-sm edit-avatar-dialog-btn"
+                bindtap="closeAvatarPicker" hover-class="btn-hover">关闭</button>
+        <button class="btn btn-sm edit-avatar-dialog-btn"
+                bindtap="chooseAvatar" hover-class="btn-hover"
+                disabled="{{uploadingAvatar}}">重新选择</button>
       </view>
     </view>
   </view>

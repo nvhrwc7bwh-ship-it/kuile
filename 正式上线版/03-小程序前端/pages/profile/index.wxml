@@ -32,7 +32,12 @@
     <view class="card me-card">
       <view class="me-top">
         <view class="me-ava">
-          <view class="avatar avatar-xl avatar-ring">{{user.initial}}</view>
+          <!-- 头像（新增）：服务器上有头像就显示图，没有就显示原来的首字 -->
+          <image wx:if="{{user.avatar}}"
+                 class="avatar avatar-xl avatar-ring me-ava-img"
+                 src="{{user.avatar}}"
+                 mode="aspectFill" />
+          <view wx:else class="avatar avatar-xl avatar-ring">{{user.initial}}</view>
         </view>
         <view class="me-info">
           <text class="me-name">{{user.name}}</text>
