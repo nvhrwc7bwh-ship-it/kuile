@@ -1076,6 +1076,51 @@ swiper-item {
  *   但折叠区里多包了一层 .fold-inner（demo 里也有），
  *   负 margin 会被这层吃掉，所以这里要重新还回去。
  * --------------------------------------------------------------------- */
+/* --------------------------------------------------------------------------
+ * 折叠区 · 展开态（.fold-open）
+ * --------------------------------------------------------------------------
+ * 【⚠️ 这是一个真 bug 的修复 —— 2026-12-02】
+ *
+ *   症状：项目详情最下方的「打卡日历」点不动、展开不了。
+ *          （同样的问题还有「我的」页的「更多功能」、
+ *            「打卡」页的「打卡说明」—— 都是 .fold 折叠区。）
+ *
+ * 【根因】
+ *   demo 用的是 `.fold.open`（在同一个元素上加 open 类），
+ *   小程序这边 tokens.wxss 里 .fold-body 的规则是：
+ *       .fold-body            { max-height:0; overflow:hidden; opacity:0; }
+ *       .fold.open .fold-body { max-height:2400rpx; opacity:1; }
+ *
+ *   而小程序的 wxml 里写的是 `class="fold {{calOpen ? 'fold-open' : ''}}"`
+ *   —— 用的是 .fold-open，【不是 .open】！
+ *
+ *   于是展开时只有下面这条命中：
+ *       .fold-open .fold-body { opacity:1; }
+ *   max-height 还是 0，而 .fold-body 上有 overflow:hidden
+ *   → 内容被完整裁掉 → 看起来「点了没反应」。
+ *
+ * 【为什么之前没发现】
+ *   demo 的 .fold-body 用 grid-template-rows:0fr/1fr 做展开动画，
+ *   转成小程序时改成了 max-height 过渡（见 build-wxss.js），
+ *   但展开条件（.open）没跟着改 —— demo 里是 JS 加 open 类，
+ *   小程序这边各页面习惯写成 fold-open。
+ *
+ * 【修法】
+ *   这里补上 .fold-open 的展开规则，跟 .fold.open 完全一致。
+ *   —— 放在 adapter.wxss（手写层，在 tokens.wxss 之后加载，
+ *      同权重时优先级更高）。
+ *   —— 一处补上，三个折叠区（打卡日历 / 更多功能 / 打卡说明）一起好。
+ *
+ * 【⚠️ max-height:2400rpx 是上限】
+ *   跟 tokens 里 .fold.open .fold-body 的值保持一致（两个类要一样）。
+ *   打卡日历（30 个格子 + 图例 + 照片条）大约 1200~1600rpx，够用。
+ *   如果以后发现展开内容被切了，把这个值调大即可。
+ * --------------------------------------------------------------------- */
+.fold-open .fold-body {
+  max-height: 2400rpx;
+  opacity: 1;
+}
+
 .fold-list {
   margin-left: -32rpx;
   margin-right: -32rpx;

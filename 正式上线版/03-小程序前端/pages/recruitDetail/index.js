@@ -98,7 +98,16 @@ Page({
       };
     });
 
-    const filled = (f.witnesses || []).length + applicants.length;
+    /* ⚠️【「已有见证席」只算【已接受】的人】
+     *   后端 getFlag 返回的 f.witnesses 里含 status='invited'（已发出邀请但对方还没回应）。
+     *   坑位的口径是「已接受人数」（2026-12-01 统一）——
+     *   发出邀请只是意向，没回应就不算一个真的在盯的人。
+     *   —— 之前这里用 f.witnesses.length（把 invited 也算进去了），
+     *      显示的「已有见证席 N/10」会比实际高，页面会误报「已招满」。 */
+    const acceptedCount = (f.witnesses || []).filter(function (w) {
+      return w.status === 'accepted';
+    }).length;
+    const filled = acceptedCount + applicants.length;
 
     return {
       open: true,
@@ -121,7 +130,7 @@ Page({
       slots: WITNESS_MAX,
       filled: filled,
       applicantCount: applicants.length,
-      acceptedCount: 0,
+      acceptedCount: acceptedCount,
       applicants: applicants,
       remainText: remainText(r.deadlineAt),
       joined: false,

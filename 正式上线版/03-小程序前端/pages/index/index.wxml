@@ -122,14 +122,16 @@
       </button>
       <!-- 见证席召集令（demo: homePrep 的 publishRecruit / openRecruitSheet）
            ⚠️ 发布前先弹「再想想 / 确认发布」半屏（用户口径 2026-11-23：不要文案），
-              发布后按钮变成「已发布 · N 人报名」，再点开报名情况半屏。 -->
+              发布后按钮变成「见证席召集令已发布」，再点开报名情况半屏。
+           ⚠️ 2026-12-01 用户口径：按钮上【不显示「N 人报名」】——
+              报名人数在半屏里能看到，按钮上再挂一个数字显得挤。 -->
       <button class="btn btn-ghost block prep-btn" wx:if="{{!recruitOn}}" bindtap="openRecruitConfirm">
         <k-icon name="megaphone" color="#FF6B00" size="30" />
         <text>发布见证席召集令</text>
       </button>
-      <button class="btn btn-ghost block prep-btn" wx:else bindtap="openRecruitSheet">
+      <button class="btn btn-ghost block prep-btn btn-done" wx:else bindtap="openRecruitSheet">
         <k-icon name="megaphone" color="#FF6B00" size="30" />
-        <text>见证席召集令已发布{{appCount ? ' · ' + appCount + ' 人报名' : ''}}</text>
+        <text>见证席召集令已发布</text>
       </button>
       <button class="btn btn-ghost block prep-btn" bindtap="goWitnessPool">
         <k-icon name="users" color="#FF6B00" size="30" />
@@ -279,22 +281,36 @@
 
     <view class="rc-list" wx:if="{{applicants.length > 0}}">
       <view class="rc-row" wx:for="{{applicants}}" wx:key="userId">
-        <view class="row-ava tap" data-id="{{item.userId}}" bindtap="goApplicantProfile">
-          <image wx:if="{{item.avatar}}" class="rc-ava" src="{{item.avatar}}" mode="aspectFill"></image>
-          <view wx:else class="avatar avatar-sm">{{item.initial}}</view>
-        </view>
-        <view class="row-main tap" data-id="{{item.userId}}" bindtap="goApplicantProfile">
-          <text class="row-title">{{item.name}}</text>
-          <text class="row-sub">信用 {{item.creditScore}}</text>
-        </view>
+        <!-- 一行：头像 + 名字 + 状态标签 / 操作按钮 -->
+        <view class="rc-line">
+          <view class="row-ava tap" data-id="{{item.userId}}" bindtap="goApplicantProfile">
+            <image wx:if="{{item.avatar}}" class="rc-ava" src="{{item.avatar}}" mode="aspectFill"></image>
+            <view wx:else class="avatar avatar-sm">{{item.initial}}</view>
+          </view>
+          <view class="row-main tap" data-id="{{item.userId}}" bindtap="goApplicantProfile">
+            <text class="row-title">{{item.name}}</text>
+            <text class="row-sub">信用 {{item.creditScore}}</text>
+          </view>
 
-        <!-- 已处理 → 标签 -->
-        <text class="tag tag-green" wx:if="{{item.status === 'accepted'}}">已接受</text>
-        <text class="tag tag-gray" wx:elif="{{item.status === 'declined'}}">已拒绝</text>
-        <!-- 待处理 → 两个等大的按钮 -->
-        <view class="rc-acts" wx:else>
-          <button class="btn btn-ghost btn-sm" data-id="{{item.userId}}" bindtap="declineApplicant">拒绝</button>
-          <button class="btn btn-primary btn-sm" data-id="{{item.userId}}" bindtap="acceptApplicant">接受</button>
+          <!-- 已处理 → 标签 -->
+          <text class="tag tag-green" wx:if="{{item.status === 'accepted'}}">已接受</text>
+          <text class="tag tag-gray" wx:elif="{{item.status === 'declined'}}">已拒绝</text>
+
+          <!-- 待处理 → 两个按钮（拒绝/接受，不同颜色），靠最右
+               ⚠️ 2026-12-01 用户口径：按钮【不单独起一行】，
+                  就跟在用户名右边、顶到最右边。
+                  名字区用 flex:1 + min-width:0 自己压缩，
+                  按钮用 flex-shrink:0 保证不被挤扁。
+               ⚠️⚠️ 这里用 <view> 而不是 <button>：
+                  小程序的 <button> 自带 UA 默认样式（display:block、
+                  默认 padding、:after 边框），
+                  再叠上全局那套给「大按钮」设计的 .btn / .btn-sm，
+                  尺寸怎么调都会被顶回来。
+                  改用 <view> 后尺寸完全由下面几条 CSS 说了算。 -->
+          <view class="rc-acts" wx:if="{{!item.status || item.status === 'applied'}}">
+            <view class="rc-btn rc-btn-reject" data-id="{{item.userId}}" bindtap="declineApplicant">拒绝</view>
+            <view class="rc-btn rc-btn-accept" data-id="{{item.userId}}" bindtap="acceptApplicant">接受</view>
+          </view>
         </view>
       </view>
     </view>

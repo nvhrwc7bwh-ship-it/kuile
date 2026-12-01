@@ -109,9 +109,11 @@
 
         <text class="field-hint field-hint-block">已接受 {{accepted}} 位{{pending ? ' · 待接受 ' + pending + ' 位' : ''}} · 已占 {{slots}}/{{witnessMax}}</text>
 
-        <button class="btn btn-ghost btn-block btn-sm" bindtap="toggleRecruit">
+        <!-- ⚠️ 2026-12-01 用户口径：按钮上【不显示「N 人报名」】
+             （跟首页同一个口径；报名人数在报名情况半屏里能看到） -->
+        <button class="btn btn-ghost btn-block btn-sm {{recruitOn ? 'btn-done' : ''}}" bindtap="toggleRecruit">
           <k-icon name="megaphone" color="#FF6B00" size="28" />
-          <text>{{recruitOn ? '见证席召集令已发布' + (appCount ? ' · ' + appCount + ' 人报名' : '') : '发布见证席召集令'}}</text>
+          <text>{{recruitOn ? '见证席召集令已发布' : '发布见证席召集令'}}</text>
         </button>
 
         <button class="btn btn-ghost btn-block btn-sm" bindtap="goWitnessPool">

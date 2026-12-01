@@ -366,17 +366,40 @@
   overflow-y: auto;
 }
 
-/* 一行报名者 */
+/* 一行报名者
+ * ⚠️ 2026-12-01：按钮回到同一行（跟名字并排），不再单独起一行。 */
 .rc-row {
-  display: flex;
-  align-items: center;
-  gap: 20rpx;
   padding: 22rpx 0;
   border-bottom: 2rpx solid #F5EFE9;
 }
 
 .rc-row:last-child {
   border-bottom: none;
+}
+
+/* 一行：头像 + 名字 + 标签 / 按钮 */
+.rc-line {
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
+}
+
+/* 名字区
+ * ⚠️ 按钮回到同一行后，名字必须自己让位 ——
+ *   flex:1 + min-width:0 让它可以压缩，
+ *   名字过长时省略号截断，绝不把按钮顶出屏幕。 */
+.rc-line .row-main {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.rc-line .row-title,
+.rc-line .row-sub {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 /* 头像（跟 .row-ava 同尺寸）*/
@@ -386,15 +409,80 @@
   border-radius: 50%;
 }
 
-/* 右边的两个按钮：等大（demo 用户口径：两个按钮大小一致）*/
+/* 右边的两个按钮
+ * ⚠️ 2026-12-01 用户口径：
+ *   · 不单独起一行，就跟在用户名右边
+ *   · 顶到最右边（margin-left:auto 把它们推过去）
+ *   · 拒绝 / 接受 两个不同颜色 */
 .rc-acts {
   display: flex;
-  gap: 16rpx;
+  align-items: center;
+  gap: 14rpx;
+  /* 推到最右 */
+  margin-left: auto;
+  /* ⚠️ 关键：不许被名字挤扁
+   *   名字区是 flex:1 + min-width:0（自己压缩、过长就省略），
+   *   按钮这边 flex-shrink:0 —— 谁都不挤谁。 */
   flex: 0 0 auto;
 }
 
-.rc-acts .btn {
-  min-width: 108rpx;
+/* 按钮尺寸
+ * ⚠️⚠️【2026-12-01 重写：这里不用 <button>，用 <view>】
+ *
+ * 【为什么换掉 <button>】
+ *   小程序的 <button> 自带 UA 默认样式（display:block、
+ *   默认 padding、:after 的边框），
+ *   再叠上全局那套【给大按钮设计的】.btn / .btn-sm
+ *   （height:72rpx、padding:0 30rpx、font-size:27rpx），
+ *   尺寸怎么调都会被顶回去 —— 之前调了好几次都不生效就是这个原因。
+ *
+ *   换成 <view> 之后：
+ *     · 不继承任何 UA 样式
+ *     · 不跟 .btn / .btn-sm 抢
+ *     · 尺寸完全由下面这几条说了算
+ *
+ * 【尺寸口径：对齐「已接受 / 已拒绝」标签】
+ *   标签是 padding:6rpx 18rpx + 字号 23rpx，
+ *   按钮用同一套，看着才是一排的，不突兀。
+ *
+ * 【注意】
+ *   不用 .btn 前缀，所以这里的类名跟全局没有任何同名冲突，
+ *   权重也不用操心（页面里只有这一处定义）。 */
+.rc-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  min-width: 0;
+  padding: 6rpx 18rpx;
+  height: auto;
+  font-size: 23rpx;
+  font-weight: 600;
+  line-height: 1.4;
+  border-radius: 16rpx;
+  white-space: nowrap;
+  border: 3rpx solid transparent;
+  transition: .16s cubic-bezier(.32, .72, 0, 1);
+}
+
+/* 按下去的小反馈（原来是 <button> 自带的，现在自己做）*/
+.rc-btn:active {
+  transform: scale(.96);
+}
+
+/* 【拒绝】—— 红色系（暖色底 + 深红字 + 红边）
+ *   跟「接受」一眼能分清，不靠文字去猜 */
+.rc-btn-reject {
+  background: #FFECEC;
+  color: #B03B40;
+  border-color: #F2C9CB;
+}
+
+/* 【接受】—— 品牌橙（主操作，跟「拒绝」明显区分）*/
+.rc-btn-accept {
+  background: #FF6B00;
+  color: #FFFFFF;
+  border-color: #FF6B00;
 }
 
 /* 底部那行提示 */
