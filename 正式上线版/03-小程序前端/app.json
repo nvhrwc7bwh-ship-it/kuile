@@ -48,10 +48,10 @@
     "backgroundColor": "#FFFFFF",
     "borderStyle": "white",
     "list": [
-      { "pagePath": "pages/index/index", "text": "首页" },
-      { "pagePath": "pages/square/index", "text": "广场" },
-      { "pagePath": "pages/notifs/index", "text": "通知" },
-      { "pagePath": "pages/me/index", "text": "我的" }
+      { "pagePath": "pages/index/index", "text": "首页", "iconPath": "images/tab/home.png", "selectedIconPath": "images/tab/home-active.png" },
+      { "pagePath": "pages/square/index", "text": "广场", "iconPath": "images/tab/square.png", "selectedIconPath": "images/tab/square-active.png" },
+      { "pagePath": "pages/notifs/index", "text": "通知", "iconPath": "images/tab/notifs.png", "selectedIconPath": "images/tab/notifs-active.png" },
+      { "pagePath": "pages/me/index", "text": "我的", "iconPath": "images/tab/me.png", "selectedIconPath": "images/tab/me-active.png" }
     ]
   },
   "usingComponents": {
