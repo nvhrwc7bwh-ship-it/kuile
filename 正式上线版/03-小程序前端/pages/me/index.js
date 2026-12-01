@@ -155,10 +155,21 @@ Page({
   },
 
   /**
+   * 退出当前账号 → 跳到独立页面
+   * ---------------------------------------------------------------------------
+   *   退出逻辑（清 token / 清用户资料 / 清测试账号 / 跳登录页）
+   *   全在 pages/logout/index.js 里 —— 那一页做二次确认，本页只负责跳转。
+   *   ⚠️ 本页【不碰】任何登录态 —— 这样「误触列表」不会直接把用户踢下线。
+   */
+  goLogout() {
+    wx.navigateTo({ url: '/pages/logout/index' });
+  },
+
+  /**
    * 管理后台（内部工具）
    * ---------------------------------------------------------------------------
-   * ⚠️ 上线前删掉这个方法 + pages/admin/ 整个目录 + app.json 里那一行。
-   *    删完之后「我的」页所有功能照常运行。
+   *   ⚠️ 上线前删掉这个方法 + pages/admin/ 整个目录 + app.json 里那一行。
+   *      删完之后「我的」页所有功能照常运行，一点影响都没有。
    */
   goAdmin() {
     wx.navigateTo({ url: '/pages/admin/index' });
@@ -166,10 +177,7 @@ Page({
 
   /** 点头像 → 更换头像的入口（demo: .me-ava-cam 小相机徽标） */
   pickAvatar() {
-    /* 头像上传已经做好了（编辑资料页里用 wx.chooseImage 选 + 预览），
-     * 所以这里直接跳到「编辑资料」页去选，不再是假按钮了。
-     * —— 只改这一处跳转，原来的 toast 文案去掉。 */
-    wx.navigateTo({ url: '/pages/editProfile/index' });
+    wx.showToast({ title: '更换头像将在下一版开放', icon: 'none' });
   },
 
   goAgreement() {
@@ -190,10 +198,5 @@ Page({
 
   goAppeal() {
     wx.navigateTo({ url: '/pages/appeal/index' });
-  },
-
-  /** 退出当前账号 → 跳到独立页面（退出逻辑都在那个页面里，本页只负责跳转） */
-  goLogout() {
-    wx.navigateTo({ url: '/pages/logout/index' });
   },
 });

@@ -311,7 +311,15 @@ Page({
     }).then(function (res) {
       if (res && res.code === 0) {
         wx.showToast({ title: '邀请已发出', icon: 'success' });
-        that.loadPool();
+        /* 本地标记「已邀请」——
+         *   后端 GET /api/witness/pool 的 invited 字段目前写死 false，
+         *   不本地标记的话，邀完再点一次会撞后端「这个人已经在名单里了」。
+         *   ⚠️ 纯前端状态，不涉及后端 / 接口 / 数据库。 */
+        const list = that.data.poolList.map(function (p) {
+          if (p.userId !== userId) return p;
+          return Object.assign({}, p, { invited: true });
+        });
+        that.setData({ poolList: list });
       }
     }).catch(function () {});
   },

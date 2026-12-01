@@ -412,6 +412,10 @@ router.post('/invite', requireAuth, async (req, res, next) => {
     const ttl = new Date(Date.now() + 48 * 3600 * 1000);
     const ids = [];
     for (const uid of userIds) {
+      /* ⚠️【自己不能当自己的见证席】
+       *   跟 /recruit/apply 同一条规则（demo: recruitingFlags 排除自己的局）。
+       *   这里直接跳过 —— 发起人本来就在名单里，再插一条是脏数据。 */
+      if (uid === f.user_id) continue;
       const exist = await db.queryOne(
         'SELECT id FROM flag_witness WHERE flag_id = ? AND user_id = ?',
         [flagId, uid]
@@ -473,6 +477,17 @@ router.post('/verdict', requireAuth, async (req, res, next) => {
       throw new BizError(ERR.PARAM, '判定只能是「通过」「判作弊」「存疑」');
     }
 
+    const f = await db.queryOne('SELECT * FROM flag WHERE id = ?', [flagId]);
+    /* ⚠️【不能判定自己的局】
+     *   跟「自己不能报名自己的召集令」同一条规则（demo: recruitingFlags 排除自己的局）。
+     *   —— 这一句要放在【「你是不是见证席」之前】：
+     *      发起人本来就在自己的见证席名单里（历史脏数据），
+     *      如果先查见证席，会先撞上「你不是见证席」，这条守卫就永远走不到。
+     *   —— 绝不能给自己盖章。 */
+    if (f.user_id === req.userId) {
+      throw new BizError(ERR.FORBIDDEN, '不能判定自己的局');
+    }
+
     const fw = await db.queryOne(
       `SELECT * FROM flag_witness WHERE flag_id = ? AND user_id = ?`,
       [flagId, req.userId]
@@ -481,7 +496,6 @@ router.post('/verdict', requireAuth, async (req, res, next) => {
       throw new BizError(ERR.FORBIDDEN, '你不是这个 Flag 的见证席');
     }
 
-    const f = await db.queryOne('SELECT * FROM flag WHERE id = ?', [flagId]);
     const period = R.PERIODS[f.period_days];
     const n = Number(nodeIndex);
     if (!Number.isInteger(n) || n < 1 || n > period.judgeCount) {
@@ -608,6 +622,11 @@ router.post('/pool/invite', requireAuth, async (req, res, next) => {
     if (!f) throw new BizError(ERR.NOT_FOUND, 'Flag 不存在');
     if (f.user_id !== req.userId) throw new BizError(ERR.FORBIDDEN, '这不是你的 Flag');
     if (f.status !== 'prep') throw new BizError(ERR.CONFLICT, '筹备期结束后不能再邀请见证席');
+    /* ⚠️【自己不能当自己的见证席】
+     *   跟 /recruit/apply 同一条规则（demo: recruitingFlags 排除自己的局）。 */
+    if (userId === f.user_id) {
+      throw new BizError(ERR.FORBIDDEN, '不能邀请自己当见证席');
+    }
 
     const ttl = new Date(Date.now() + 48 * 3600 * 1000);
     const exist = await db.queryOne(
@@ -674,20 +693,31 @@ router.get('/recruit/:flagId', requireAuth, async (req, res, next) => {
     const applicants = await db.query(
       `SELECT ra.*, u.nickname, u.avatar_url, u.credit_score
          FROM recruit_applicant ra JOIN user u ON u.id = ra.user_id
-        WHERE ra.recruit_id = ? AND ra.status = 'applied'
+        WHERE ra.recruit_id = ? AND ra.status IN ('applied','accepted','declined')
+          AND ra.user_id <> ?
         ORDER BY ra.created_at ASC`,
-      [r.id]
+      [r.id, r.publisher_id]
     );
     res.json(ok({
       open: true,
       id: r.id,
       slots: r.slots,
       deadlineAt: r.deadline_at,
+      /* ⚠️【自己不能报名自己发布的召集令】
+       *   多带一个「这局是不是我发布的」——
+       *   前端据此把「我想参加」按钮藏掉 / 换成「这是我的召集令」，
+       *   不让用户点了才被后端拒绝。
+       *   （后端 /recruit/apply 也有一道硬守卫，不靠前端。） */
+      isMine: r.publisher_id === req.userId,
       applicants: applicants.map(a => ({
         userId: a.user_id,
         name: a.nickname,
         avatar: a.avatar_url,
         creditScore: a.credit_score,
+        /* ⚠️ 加 status 字段：applied / accepted / declined
+         *   —— 不给的话，被拒绝/已接受的人从接口消失，
+         *      半屏里就看不到「已拒绝」「已接受」标签了。 */
+        status: a.status,
         at: a.created_at,
       })),
     }));
@@ -701,6 +731,15 @@ router.post('/recruit/apply', requireAuth, async (req, res, next) => {
     const { recruitId } = req.body || {};
     const r = await db.queryOne('SELECT * FROM recruit WHERE id = ?', [recruitId]);
     if (!r) throw new BizError(ERR.NOT_FOUND, '这个招募不存在');
+    /* ⚠️【自己不能报名自己发布的召集令】
+     *   demo 的规则（state.js 的 recruitingFlags）：
+     *   「我自己发起的局不在这里（我是发起人，不是来当见证席的）。」
+     *   —— 发起人就是这局的负责人，自己给自己当见证席没有意义，
+     *      也会让「已有见证席 N 人」这个数字失真。
+     *   所以在这里直接拦住。 */
+    if (r.publisher_id === req.userId) {
+      throw new BizError(ERR.FORBIDDEN, '不能报名自己发布的召集令');
+    }
     if (r.status !== 'open') throw new BizError(ERR.CONFLICT, '招募已经结束了');
     if (new Date(r.deadline_at).getTime() < Date.now()) {
       throw new BizError(ERR.CONFLICT, '招募已经截止了');
@@ -711,7 +750,12 @@ router.post('/recruit/apply', requireAuth, async (req, res, next) => {
     );
     if (exist) throw new BizError(ERR.CONFLICT, '你已经报名过了');
     await db.execute(
-      'INSERT INTO recruit_applicant (id, recruit_id, user_id) VALUES (?, ?, ?)',
+      /* ⚠️ status 显式写 'applied'，不依赖数据库的 DEFAULT ——
+       *   建表语句里这列是 ENUM('applied','accepted','declined') DEFAULT 'applied'，
+       *   写出来是为了【不依赖默认值】——
+       *   换库、导数据、测试替身，行为都一模一样。
+       *   值本身跟默认值一致，语义没变。 */
+      'INSERT INTO recruit_applicant (id, recruit_id, user_id, status) VALUES (?, ?, ?, \'applied\')',
       [newId('ra'), recruitId, req.userId]
     );
     res.json(ok(null, '报名成功'));
@@ -726,6 +770,13 @@ router.post('/recruit/accept', requireAuth, async (req, res, next) => {
     const r = await db.queryOne('SELECT * FROM recruit WHERE id = ?', [recruitId]);
     if (!r) throw new BizError(ERR.NOT_FOUND, '这个招募不存在');
     if (r.publisher_id !== req.userId) throw new BizError(ERR.FORBIDDEN, '不是你的招募');
+    /* ⚠️【自己不能当自己的见证席】
+     *   跟 /recruit/apply 同一条规则（demo: recruitingFlags 排除自己的局）。
+     *   这里是最后一道保险 —— 正常流程下报名时就已经拦住了，
+     *   但如果数据库里有历史脏数据，这里再挡一次。 */
+    if (userId === r.publisher_id) {
+      throw new BizError(ERR.FORBIDDEN, '不能接受自己的报名');
+    }
 
     const accepted = Number(
       (await db.queryOne(
@@ -745,6 +796,53 @@ router.post('/recruit/accept', requireAuth, async (req, res, next) => {
       [recruitId, userId]
     );
     res.json(ok(null, '已加入见证席'));
+  } catch (e) {
+    next(e);
+  }
+});
+
+/* ---------------------------------------------------------------------------
+ * 拒绝报名（见证席召集令）
+ * ---------------------------------------------------------------------------
+ * ⚠️【本次唯一新增的后端接口】
+ *   跟旁边的 /recruit/accept 完全同构，只做一件事：
+ *   把这一条报名的状态改成 declined。
+ *
+ * 【为什么不碰 flag_witness】
+ *   拒绝 = 不要这个人当见证席，所以【不占坑位】——
+ *   往 flag_witness 插一条记录是错的（那是「已邀请」或「已接受」）。
+ *
+ * 【为什么不碰 flag 表】
+ *   拒绝报名不影响这一局的任何状态 ——
+ *   押金、档位、状态机、坑位统计全都不受影响。
+ *
+ * 【表结构】
+ *   recruit_applicant.status 的 ENUM 建表时就是
+ *   ENUM('applied','accepted','declined') —— 所以【不需要改表结构】。
+ * ------------------------------------------------------------------------- */
+router.post('/recruit/decline', requireAuth, async (req, res, next) => {
+  try {
+    const { recruitId, userId } = req.body || {};
+    const r = await db.queryOne('SELECT * FROM recruit WHERE id = ?', [recruitId]);
+    if (!r) throw new BizError(ERR.NOT_FOUND, '这个招募不存在');
+    if (r.publisher_id !== req.userId) throw new BizError(ERR.FORBIDDEN, '不是你的招募');
+
+    /* 只能拒绝「还在报名中」的人 —— 已接受/已拒绝的不能重复处理 */
+    const row = await db.queryOne(
+      `SELECT id, status FROM recruit_applicant WHERE recruit_id = ? AND user_id = ?`,
+      [recruitId, userId]
+    );
+    if (!row) throw new BizError(ERR.NOT_FOUND, '这个人没有报名');
+    if (row.status !== 'applied') {
+      throw new BizError(ERR.CONFLICT, '这条报名已经处理过了');
+    }
+
+    /* ⚠️【最小改动】只改这一行状态 */
+    await db.execute(
+      `UPDATE recruit_applicant SET status = 'declined' WHERE recruit_id = ? AND user_id = ?`,
+      [recruitId, userId]
+    );
+    res.json(ok(null, '已拒绝'));
   } catch (e) {
     next(e);
   }

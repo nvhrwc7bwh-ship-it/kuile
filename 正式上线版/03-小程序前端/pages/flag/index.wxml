@@ -43,17 +43,20 @@
     <view class="section-head">
       <text class="section-title">{{flag.isMine ? '我今天的照片' : 'Ta 今天的照片'}}</text>
     </view>
-    <view class="today-row">
+    <view class="today-row" wx:if="{{todayPhotos.length > 0}}">
       <view class="tr-cell" wx:for="{{todayPhotos}}" wx:key="src">
         <image src="{{item.src}}" mode="aspectFill" bindtap="previewPhoto" data-src="{{item.src}}"></image>
         <text class="tr-d" wx:if="{{item.kind === 'checkin'}}">第 {{item.day}} 天</text>
       </view>
       <view class="tr-cell tr-empty" wx:for="{{todaySlots}}" wx:key="index"></view>
     </view>
+    <view class="note center" wx:else>
+      <text>今天还没有打卡</text>
+    </view>
     <view class="ev-note" wx:if="{{todayNote}}">
       <text>{{todayNote}}</text>
     </view>
-    <view class="ev-note" wx:elif="{{flag.isMine}}">
+    <view class="ev-note" wx:elif="{{flag.isMine && todayPhotos.length > 0}}">
       <text>今天还没有留言。</text>
     </view>
   </view>

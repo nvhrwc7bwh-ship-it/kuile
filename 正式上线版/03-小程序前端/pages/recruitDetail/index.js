@@ -75,7 +75,17 @@ Page({
 
   /** 把招募数据拼成这一页要的样子 */
   build(f, r) {
-    const applicants = (r.applicants || []).map(function (a) {
+    /* ⚠️【过滤掉已接受 / 已拒绝的人】
+     *   GET /api/witness/recruit/:flagId 现在会多返回 status 字段
+     *   （applied / accepted / declined），因为发起人的报名情况半屏
+     *   需要看到「已接受」「已拒绝」标签。
+     *   —— 但【这一页】是「别人看我的招募」，它的口径是
+     *      「还在报名中的人」+「坑位占用」，
+     *      如果不过滤，已接受的人会被重复算进「已报名」和「坑位占用」。
+     *   —— 所以这里按 status 过滤掉，【这一页的行为跟改动前完全一致，零变化】。 */
+    const applicants = (r.applicants || []).filter(function (a) {
+      return (a.status || 'applied') === 'applied';
+    }).map(function (a) {
       return {
         userId: a.userId,
         name: a.name,
@@ -114,6 +124,15 @@ Page({
       applicants: applicants,
       remainText: remainText(r.deadlineAt),
       joined: false,
+      /* ⚠️【自己不能报名自己发布的召集令】
+       *   后端 GET /api/witness/recruit/:flagId 现在会多返回 isMine ——
+       *   「这局是不是我发布的」。
+       *   —— 发起人自己也可能点进「招募详情」页（从广场点自己发的局），
+       *      但他不能报名自己的召集令
+       *      （demo 的规则：state.js 的 recruitingFlags 排除自己的局）。
+       *   —— 所以「我想参加」那个按钮换成一句说明，
+       *      位置不变、样式跟着 sticky-cta。 */
+      isMine: !!r.isMine,
       statusText: statusText(f.status),
       statusCls: statusPillCls(f.status),
     };

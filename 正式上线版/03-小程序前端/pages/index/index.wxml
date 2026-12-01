@@ -116,9 +116,20 @@
     <view class="prep-actions">
       <text class="prep-actions-title">这 24 小时，任务只有一个：找人</text>
       <text class="prep-actions-sub">0 位见证席也能跑（档位 T0 独自打卡）—— 但见证人越多，信用分系数越高。</text>
-      <button class="btn block prep-btn" bindtap="goFlag">
+      <button class="btn block prep-btn" bindtap="goVoucher">
         <k-icon name="doc" color="#FFFFFF" size="30" />
         <text>查看我的立据</text>
+      </button>
+      <!-- 见证席召集令（demo: homePrep 的 publishRecruit / openRecruitSheet）
+           ⚠️ 发布前先弹「再想想 / 确认发布」半屏（用户口径 2026-11-23：不要文案），
+              发布后按钮变成「已发布 · N 人报名」，再点开报名情况半屏。 -->
+      <button class="btn btn-ghost block prep-btn" wx:if="{{!recruitOn}}" bindtap="openRecruitConfirm">
+        <k-icon name="megaphone" color="#FF6B00" size="30" />
+        <text>发布见证席召集令</text>
+      </button>
+      <button class="btn btn-ghost block prep-btn" wx:else bindtap="openRecruitSheet">
+        <k-icon name="megaphone" color="#FF6B00" size="30" />
+        <text>见证席召集令已发布{{appCount ? ' · ' + appCount + ' 人报名' : ''}}</text>
       </button>
       <button class="btn btn-ghost block prep-btn" bindtap="goWitnessPool">
         <k-icon name="users" color="#FF6B00" size="30" />
@@ -172,8 +183,129 @@
     </view>
   </block>
 
+  <!-- ============================================================
+       见证席待办（demo: 「N 个判定等你点」）
+       ============================================================
+       【位置】放在【三个分支外面】，但用 mainFlag 兜住 ——
+         demo 里这张卡只在【筹备期】和【进行中】出现，
+         空态（没有任何进行中的 Flag）不出现。
+         小程序这边 mainFlag 为空 ⇔ demo 的 homeEmpty，
+         所以条件写成 mainFlag && taskCount > 0 就跟 demo 完全等价。
+
+       【数据】taskCount / taskRemainText 都来自已有的
+         GET /api/witness/tasks（首页本来就在调它），后端零改动。
+       ============================================================ -->
+  <view class="section" wx:if="{{mainFlag && taskCount > 0}}">
+    <view class="card task-card">
+      <view class="task-ico">
+        <k-icon name="gavel" color="#A97108" size="34" />
+      </view>
+      <view class="task-main">
+        <text class="task-t">{{taskCount}} 个判定等你点</text>
+        <text class="task-s">{{taskRemainText}}</text>
+      </view>
+      <button class="btn btn-sm task-btn" bindtap="goWitnessPanel">去处理</button>
+    </view>
+  </view>
+
+  <!-- ============================================================
+       我见证的 Flag（demo: homeWitnessSection）
+       ============================================================
+       【为什么放在三个分支【外面】】
+         demo 里这个区块在【三种状态（空态 / 筹备期 / 进行中）】下都出现，
+         而且都在最下面 —— 见证关系跟打卡无关。
+         放外面 = 写一份，三种状态自动都有，跟 demo 的位置也一致。
+       ============================================================ -->
+  <view class="section wsec">
+    <view class="wsec-head">
+      <text class="wsec-title">我见证的 Flag</text>
+      <text class="tiny muted">{{witnessCount}} 个</text>
+    </view>
+    <view class="card wsec-card">
+      <!-- 空态：还没在见证任何 Flag -->
+      <view class="wsec-empty" wx:if="{{witnessEmpty}}">
+        <text class="wsec-empty-t">还没在见证任何 Flag</text>
+        <button class="btn btn-ghost btn-sm wsec-empty-btn" bindtap="goWitnessPanel">去见证席面板</button>
+      </view>
+
+      <!-- 有在见证的局 -->
+      <view class="wrow" wx:for="{{witnessList}}" wx:key="id"
+            data-id="{{item.id}}" bindtap="goWitnessFlag">
+        <view class="row-ava">
+          <image wx:if="{{item.ownerAvatar}}" class="wrow-ava" src="{{item.ownerAvatar}}" mode="aspectFill"></image>
+          <view wx:else class="avatar avatar-sm">{{item.ownerInitial}}</view>
+        </view>
+        <view class="row-main">
+          <text class="row-title wrow-title">{{item.ownerName}} · {{item.title}}</text>
+          <text class="row-sub {{item.subPending ? 'wrow-sub-pending' : ''}}">{{item.progText}} · {{item.sub}}</text>
+        </view>
+        <text class="status-pill {{item.pillCls}}">{{item.statusText}}</text>
+      </view>
+    </view>
+  </view>
+
   <!-- 加载中 -->
   <view class="loading" wx:if="{{loading}}">加载中…</view>
+
+  <!-- ============================================================
+       见证席召集令 · 半屏一：发布前的确认
+       ============================================================
+       【⚠️ 用户口径（2026-11-23）：确认框里【不展示任何文案】——
+          「点击『发布见证席召集令』，弹出『再想想』和确认发布『就行了，
+           不需要文案。』」
+       —— 所以这里只有两个按钮，没有一行说明文字。
+       ============================================================ -->
+  <k-sheet visible="{{showRecruitConfirm}}" bind:close="closeRecruitConfirm">
+    <view class="rc-confirm">
+      <button class="btn btn-ghost block" bindtap="closeRecruitConfirm">再想想</button>
+      <button class="btn btn-primary block" bindtap="confirmRecruit">确认发布</button>
+    </view>
+  </k-sheet>
+
+  <!-- ============================================================
+       见证席召集令 · 半屏二：报名情况
+       ============================================================
+       【demo: openRecruitSheet】
+         · 顶部一行汇总：报名窗口还剩多久 · 已报名 N 人 · 已接受 M 位
+         · 每行：头像 + 名字 + 信用分 + 【拒绝】【接受】两个等大按钮
+         · 处理过的行换成「已接受」/「已拒绝」标签（按钮消失，不能再点）
+         · 点头像/名字 → 进他的用户主页
+         · 没人报名 → 「还没有人报名」
+       ============================================================ -->
+  <k-sheet visible="{{showRecruitSheet}}" title="见证席召集令 · 报名情况" bind:close="closeRecruitSheet">
+    <view class="rc-sum">
+      <text>报名窗口{{recruitRemainText || '已结束'}} · 已报名 <text class="rc-sum-b">{{appCount}}</text> 人 · 已接受 <text class="rc-sum-b">{{acceptedCount}}</text> 位</text>
+    </view>
+
+    <view class="rc-list" wx:if="{{applicants.length > 0}}">
+      <view class="rc-row" wx:for="{{applicants}}" wx:key="userId">
+        <view class="row-ava tap" data-id="{{item.userId}}" bindtap="goApplicantProfile">
+          <image wx:if="{{item.avatar}}" class="rc-ava" src="{{item.avatar}}" mode="aspectFill"></image>
+          <view wx:else class="avatar avatar-sm">{{item.initial}}</view>
+        </view>
+        <view class="row-main tap" data-id="{{item.userId}}" bindtap="goApplicantProfile">
+          <text class="row-title">{{item.name}}</text>
+          <text class="row-sub">信用 {{item.creditScore}}</text>
+        </view>
+
+        <!-- 已处理 → 标签 -->
+        <text class="tag tag-green" wx:if="{{item.status === 'accepted'}}">已接受</text>
+        <text class="tag tag-gray" wx:elif="{{item.status === 'declined'}}">已拒绝</text>
+        <!-- 待处理 → 两个等大的按钮 -->
+        <view class="rc-acts" wx:else>
+          <button class="btn btn-ghost btn-sm" data-id="{{item.userId}}" bindtap="declineApplicant">拒绝</button>
+          <button class="btn btn-primary btn-sm" data-id="{{item.userId}}" bindtap="acceptApplicant">接受</button>
+        </view>
+      </view>
+    </view>
+
+    <!-- 没人报名 -->
+    <view class="note sky" wx:else>
+      <text>还没有人报名。召集令已发出去，{{recruitRemainText ? '报名窗口还剩 ' + recruitRemainText : '报名窗口已结束'}} —— 有人报名会推给你。</text>
+    </view>
+
+    <text class="rc-tip">点头像（或名字）<text class="rc-tip-b">进他的主页</text> —— 信用分、成立率、见证次数都在里面，看完再决定接不接受。</text>
+  </k-sheet>
 
   <!-- 产品说明弹层 -->
   <k-dialog visible="{{showAbout}}"

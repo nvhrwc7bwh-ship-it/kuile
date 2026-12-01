@@ -102,7 +102,11 @@ Page({
       that.setData({
         loading: false,
         flag: f,
-        voucherNo: that.makeVoucherNo(f.id),
+        /* ⚠️ makeVoucherNo 是【模块级函数】，不是页面方法 ——
+         *   写成 that.makeVoucherNo(...) 会抛
+         *   "that.makeVoucherNo is not a function"，整页加载失败。
+         *   这里直接调用模块级函数。 */
+        voucherNo: makeVoucherNo(f.id),
         voucherTime: formatStamp(f.createdAt),
         depositText: zero ? '首次免费 · 押金 0 元' : '押金 ' + deposit + ' 元已交',
         depositLine: zero ? '0 元（首次免费）' : deposit + ' 元（已支付）',
@@ -154,8 +158,14 @@ Page({
 
   /* ---------------- 交互 ---------------- */
 
+  /**
+   * 「分享出去」→ 真的跳到分享页
+   * ⚠️ 分享页（pages/share）用的是已有的 GET /api/flags/:id/voucher 接口，
+   *    后端不用动。
+   */
   share() {
-    wx.showToast({ title: '长按上方立据图可保存分享', icon: 'none' });
+    if (!this.data.flagId) return;
+    wx.navigateTo({ url: '/pages/share/index?id=' + this.data.flagId });
   },
 
   /** 召集令：点一下就地发布，再点看报名情况 */

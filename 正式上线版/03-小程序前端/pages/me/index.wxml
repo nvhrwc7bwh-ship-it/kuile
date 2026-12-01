@@ -41,12 +41,7 @@
       <view class="me-top">
         <!-- 头像：点一下进「更换头像」入口（demo: .me-ava-cam 小相机徽标） -->
         <view class="me-ava" bindtap="pickAvatar">
-          <!-- 头像（新增）：服务器上有头像就显示图，没有就显示原来的首字 -->
-          <image wx:if="{{user.avatar}}"
-                 class="avatar avatar-xl avatar-ring me-ava-img"
-                 src="{{user.avatar}}"
-                 mode="aspectFill" />
-          <view wx:else class="avatar avatar-xl avatar-ring">{{user.initial}}</view>
+          <view class="avatar avatar-xl avatar-ring">{{user.initial}}</view>
           <view class="me-ava-cam">
             <k-icon name="pencil" color="#FFFFFF" size="18" />
           </view>
@@ -278,7 +273,10 @@
           </view>
           <k-icon name="chevR" color="#B3A79A" size="26" />
         </view>
-        <!-- 退出当前账号（新增）—— 跳到独立页面，退出逻辑不在本页 -->
+        <!-- ⚠️ 退出当前账号（独立页面）
+             —— 退出是不可逆操作，误触代价大，
+                所以单独做一个页面 + 二次确认，不在列表里直接清身份。
+             —— 这一行之前丢了，导致用户在「我的」页找不到退出入口。 -->
         <view class="row tap" bindtap="goLogout">
           <view class="row-icon">
             <k-icon name="logout" color="#FF6B00" size="28" />

@@ -144,6 +144,10 @@ async function main() {
     ['GET', '/api/witness/recruit/flg_test'],
     ['POST', '/api/witness/recruit/apply'],
     ['POST', '/api/witness/recruit/accept'],
+    /* ⚠️ 拒绝报名（本次新增的唯一后端接口）
+     *   —— 加进来是为了让「接口存在性」这道体检把新接口也纳入，
+     *      以后谁不小心把路由删了，smoke 会立刻报「路由缺失」。 */
+    ['POST', '/api/witness/recruit/decline'],
     ['POST', '/api/pay/create'],
     ['GET', '/api/pay/order/ord_test'],
   ];

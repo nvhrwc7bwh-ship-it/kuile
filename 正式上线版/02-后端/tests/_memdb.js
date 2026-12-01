@@ -440,12 +440,43 @@ function makeMemDb() {
   function parseWhere(wherePart, params, skip) {
     const cols = [];
     const vals = [];
-    const re = /`?(\w+)`?\s*(=|>=|<=|>|<|!=|<>)\s*\?/gi;
+    const re = /`?([\w.]+)`?\s*(=|>=|<=|>|<|!=|<>)\s*\?/gi;
     let m;
     while ((m = re.exec(wherePart)) !== null) {
-      cols.push({ col: m[1], op: m[2] });
+      /* ⚠️ 表别名要剥掉 ——
+       *   `ra.user_id <> ?` 里的列名是「ra.user_id」，
+       *   但行里的列名是「user_id」。
+       *   真 MySQL 里 `ra.user_id` 和 `user_id` 指的是同一列，
+       *   内存替身也得一样，否则这条条件永远不成立。 */
+      cols.push({ col: m[1].split('.').pop(), op: m[2] });
       vals.push(params.shift());
     }
+
+    /* ---- IN (...) ----
+     * ⚠️ 为什么这里要单独处理 ——
+     *   真 MySQL 的 `col IN (?, ?, ?)` 是最常见的写法之一，
+     *   但上面那条正则只认「运算符后面跟一个 ?」，
+     *   于是 IN 列表被整体忽略 —— WHERE 条件看起来没生效，
+     *   查出来的行比应该的多（或者少）。
+     *   见证席召集令的报名名单查询就用了
+     *   `ra.status IN ('applied','accepted','declined')`。
+     *
+     *   这里补上：列名 + IN + 括号里的值列表（字面量或 ?）。 */
+    const inRe = /`?([\w.]+)`?\s+IN\s*\(([^)]*)\)/gi;
+    let im;
+    while ((im = inRe.exec(wherePart)) !== null) {
+      const col = im[1].split('.').pop();
+      const list = splitTop(im[2], ',')
+        .map(function (x) { return x.trim(); })
+        .filter(Boolean)
+        .map(function (x) {
+          if (x === '?') return params.shift();
+          /* 去掉引号 —— 'applied' → applied */
+          return x.replace(/^'(.*)'$/, '$1').replace(/^"(.*)"$/, '$1');
+        });
+      cols.push({ col: col, op: 'IN', list: list });
+    }
+
     return { cols, vals };
   }
 
@@ -454,6 +485,14 @@ function makeMemDb() {
       const c = where.cols[i];
       const v = where.vals[i];
       const rv = row[c.col];
+
+      /* IN：值在列表里才匹配 */
+      if (c.op === 'IN') {
+        const hit = c.list.some(function (x) { return String(x) === String(rv); });
+        if (!hit) return false;
+        continue;
+      }
+
       if (c.op === '=' && String(rv) !== String(v)) return false;
       if (c.op === '!=' && String(rv) === String(v)) return false;
       /* 日期/数值比较：把两边都转成可比较的数值 */

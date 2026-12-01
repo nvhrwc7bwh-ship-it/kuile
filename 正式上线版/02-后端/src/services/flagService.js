@@ -267,6 +267,14 @@ async function getFlag(flagId, viewerId) {
     targetWeight: Number(f.target_weight),
     days: f.period_days,
     totalDays: f.period_days,
+    /* ⚠️【只读字段，不改任何逻辑】
+     *   筹备期截止时刻 —— 「我的立据」页要它来算倒计时。
+     *   跟 GET /api/flags/my 里给的 prepEndAt 是同一个值、同一种格式
+     *   （毫秒时间戳），只是详情接口以前没给。
+     *   ⚠️ 不影响押金 / 状态机 / 数据库 / 鉴权 —— 纯展示用。 */
+    prepEndAt: f.prep_end_at ? new Date(f.prep_end_at).getTime() : 0,
+    /* 立据时间（发起的时刻）—— 立据凭证上要显示「立据时间」。 */
+    createdAt: f.created_at,
     startDate: f.start_date,
     endDate: f.end_date,
     status: f.status,

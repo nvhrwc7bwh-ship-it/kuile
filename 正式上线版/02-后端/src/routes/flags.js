@@ -137,8 +137,16 @@ router.get('/', optionalAuth, async (req, res, next) => {
       /* 「招募中」= 正在公开招见证席的局 */
       where.push(`f.id IN (
         SELECT r.flag_id FROM recruit r
-         WHERE r.status = 'open' AND r.deadline_at > NOW()
+        WHERE r.status = 'open' AND r.deadline_at > NOW()
       )`);
+      /* ⚠️【自己不能报名自己发布的召集令】
+       *   demo 的规则（state.js 的 recruitingFlags）：
+       *   「我自己发起的局不在这里（我是发起人，不是来当见证席的）。」
+       *   —— 发起人的局不在广场「招募中」里出现。 */
+      if (req.userId) {
+        where.push('f.user_id <> ?');
+        params.push(req.userId);
+      }
     }
 
     const whereSql = where.length ? 'WHERE ' + where.join(' AND ') : '';
