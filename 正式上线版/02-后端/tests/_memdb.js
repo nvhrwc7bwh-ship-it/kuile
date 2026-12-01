@@ -440,7 +440,22 @@ function makeMemDb() {
   function parseWhere(wherePart, params, skip) {
     const cols = [];
     const vals = [];
-    const re = /`?([\w.]+)`?\s*(=|>=|<=|>|<|!=|<>)\s*\?/gi;
+    /* ⚠️【字面量也要认】—— 2026-12-01 修的既有缺陷
+     *   原来这条正则只匹配「运算符后面跟一个 ?」，
+     *   于是 `WHERE status = 'accepted'` 这种【写死值的条件】
+     *   被整个忽略 —— 条件不生效，查询返回的��比应该的多。
+     *   （真 MySQL 里字面量条件是正常工作的。）
+     *
+     *   现在两种都认：
+     *     · `col = ?`        → 值从 params 里取
+     *     · `col = 'accepted'` → 值从字面量里取
+     *
+     *   ⚠️ 为什么之前没被发现：
+     *     业务代码里 WHERE 大多用 ? 占位符（安全、参数化），
+     *     偶尔用字面量（status='accepted' 这种）就悄悄失灵。
+     *     —— 见证席的档位测试就是被这个绊住的。
+     */
+    const re = /`?([\w.]+)`?\s*(=|>=|<=|>|<|!=|<>)\s*(\?|'[^']*'|"[^"]*"|\d+)/gi;
     let m;
     while ((m = re.exec(wherePart)) !== null) {
       /* ⚠️ 表别名要剥掉 ——
@@ -449,7 +464,15 @@ function makeMemDb() {
        *   真 MySQL 里 `ra.user_id` 和 `user_id` 指的是同一列，
        *   内存替身也得一样，否则这条条件永远不成立。 */
       cols.push({ col: m[1].split('.').pop(), op: m[2] });
-      vals.push(params.shift());
+      /* 值：? → 从 params 取；字面量 → 去掉引号直接用 */
+      const raw = m[3];
+      if (raw === '?') {
+        vals.push(params.shift());
+      } else if (raw.charAt(0) === "'" || raw.charAt(0) === '"') {
+        vals.push(raw.slice(1, -1));
+      } else {
+        vals.push(Number(raw));
+      }
     }
 
     /* ---- IN (...) ----

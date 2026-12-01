@@ -400,15 +400,22 @@ router.post('/invite', requireAuth, async (req, res, next) => {
     if (f.user_id !== req.userId) throw new BizError(ERR.FORBIDDEN, '这不是你的 Flag');
     if (f.status !== 'prep') throw new BizError(ERR.CONFLICT, '筹备期结束后不能再邀请见证席');
 
-    const accepted = Number(
-      (await db.queryOne(
-        `SELECT COUNT(*) AS c FROM flag_witness WHERE flag_id = ? AND status = 'accepted'`,
-        [flagId]
-      )).c
-    );
-    if (accepted + userIds.length > R.WITNESS_MAX) {
-      throw new BizError(ERR.PARAM, `见证席最多 ${R.WITNESS_MAX} 位`);
-    }
+    /* ⚠️【为什么这里【不】检查见证席上限】
+     *   坑位是「这一局有几个真的在盯的人」，所以上限按【已接受人数】算。
+     *   发出邀请只是【意向】—— 对方 48 小时没回应就作废。
+     *
+     *   如果在这里就卡上限（原来卡的是「已接受 + 本次邀请数」），
+     *   就会出现这种死锁：
+     *     我已接受 6 人 + 发了 4 个邀请 = 10 → 满了
+     *     → 我不能再发邀请 → 那 4 个人里就算有人想接受也进不来
+     *     → 而他们不回应就作废、坑位又不会自动释放给我
+     *   —— 发起人被自己发出的僵尸邀请锁死。
+     *     （2026-12-01 实测：一局 6 accepted + 4 invited，第 7 个真实见证席进不来。）
+     *
+     *   ✅ 上限守在【接受】那一刻（/respond 和 /recruit/accept）——
+     *      谁接受谁算数，超了就不让接受。
+     *
+     *   —— 这里唯一要拦的是「给自己发邀请」和「重复邀请」，下面已经处理了。 */
 
     const ttl = new Date(Date.now() + 48 * 3600 * 1000);
     const ids = [];
@@ -455,6 +462,35 @@ router.post('/respond', requireAuth, async (req, res, next) => {
     if (row.status !== 'invited') throw new BizError(ERR.CONFLICT, '这条邀请已经处理过了');
     if (row.expire_at && new Date(row.expire_at).getTime() < Date.now()) {
       throw new BizError(ERR.CONFLICT, '这条邀请已经过期了');
+    }
+
+    /* ⚠️【坑位上限 —— 在【接受】这一刻守，不是在【发出邀请】那一刻】
+     *   坑位的意义是「这一局有几个真的在盯的人」，
+     *   所以上限要按【已接受的人数】算。
+     *
+     *   为什么不在发出邀请时守：
+     *     发出邀请只是【意向】。对方 48 小时内没回应就自动作废。
+     *     如果「已发出未回应」也占坑，
+     *     那「我一口气邀了 10 个人，其中 8 个没理我」
+     *     就等于「坑位满了，谁也进不来」—— 发起人被僵尸邀请锁死。
+     *     —— 2026-12-01 实测就撞上了：一局 6 人已接受 + 4 个未回应邀请，
+     *        结果第 7 个真实见证席进不来。
+     *
+     *   ⚠️ 反过来：真正的守门人必须是这里。
+     *     因为「发出邀请」不受人数限制（想邀多少邀多少，
+     *     谁接受谁算数），只有【接受】才消耗坑位。
+     *     —— 之前这里完全没有检查，是规则的一个洞。 */
+    if (accept) {
+      const acceptedNow = Number(
+        (await db.queryOne(
+          `SELECT COUNT(*) AS c FROM flag_witness
+            WHERE flag_id = ? AND status = 'accepted'`,
+          [flagId]
+        )).c
+      );
+      if (acceptedNow >= R.WITNESS_MAX) {
+        throw new BizError(ERR.CONFLICT, `见证席最多 ${R.WITNESS_MAX} 位`);
+      }
     }
 
     await db.execute(
@@ -651,23 +687,13 @@ router.post('/pool/invite', requireAuth, async (req, res, next) => {
     );
     if (exist) throw new BizError(ERR.CONFLICT, '这个人已经在名单里了');
 
-    /* ⚠️【见证席人数上限】
-     *   跟 /invite 同一个规则（当时那条是「已接受 + 本次邀请数 > 上限」）。
-     *   这里是逐个邀请，所以数的是「已接受 + 已邀请」——
-     *   因为 invited 状态的人也在占坑（他 48 小时内不回应就作废，
-     *   但在作废之前坑位是留着的，跟 demo 的「坑位被僵尸邀请占满」一致）。
-     *   —— 之前这条接口完全没有上限检查，
-     *      靠它可以把见证席刷到任意多，是规则的一个漏洞。 */
-    const taken = Number(
-      (await db.queryOne(
-        `SELECT COUNT(*) AS c FROM flag_witness
-          WHERE flag_id = ? AND status IN ('invited','accepted')`,
-        [flagId]
-      )).c
-    );
-    if (taken >= R.WITNESS_MAX) {
-      throw new BizError(ERR.PARAM, `见证席最多 ${R.WITNESS_MAX} 位`);
-    }
+    /* ⚠️【为什么这里【不】检查见证席上限】
+     *   跟 /invite 同一条理由：
+     *   坑位按【已接受人数】算，发出邀请只是【意向】，不占坑。
+     *   —— 上限守在【接受】那一刻（/respond、/recruit/accept）。
+     *
+     *   ⚠️ 2026-12-01 中间版本这里算的是「已接受 + 已邀请」，
+     *      跟 /invite 口径不一致，且会把发起人锁死 —— 已移除。 */
 
     await db.execute(
       `INSERT INTO flag_witness (id, flag_id, user_id, status, invited_by, expire_at)
@@ -741,7 +767,11 @@ router.get('/recruit/:flagId', requireAuth, async (req, res, next) => {
     res.json(ok({
       open: true,
       id: r.id,
-      slots: r.slots,
+      /* ⚠️【坑位总数 = 见证席上限】
+       *   不再用 recruit.slots（发布时的快照，可能是历史值 3）。
+       *   前端这一行显示「已有见证席 N / 总数」，
+       *   总数必须跟后端的实际判断口径一致 —— 否则用户看到的和实际不符。 */
+      slots: R.WITNESS_MAX,
       deadlineAt: r.deadline_at,
       /* ⚠️【自己不能报名自己发布的召集令】
        *   多带一个「这局是不是我发布的」——
@@ -843,13 +873,32 @@ router.post('/recruit/accept', requireAuth, async (req, res, next) => {
       throw new BizError(ERR.FORBIDDEN, '不能接受自己的报名');
     }
 
+    /* ⚠️【坑位上限】
+     *   按【已接受人数】跟【见证席上限】比 ——
+     *   不再用 recruit.slots 了。
+     *
+     *   为什么不用 r.slots：
+     *     slots 是「这个召集令发出来时想要几个坑」，是发布时的快照。
+     *     它有三个问题：
+     *       ① 旧召集令的 slots 是历史值（改上限之前是 3），
+     *          用户在一个老召集令上继续接受报名就还是被顶「坑位已满」
+     *          —— 2026-12-01 实测就撞上了这个。
+     *       ② 发布者可以自己传一个很小的 slots（比如 1），
+     *          把自己的召集令变成「只能进 1 个人」。
+     *       ③ 它跟 /respond、/invite 的口径不统一，规则散在好几处。
+     *   —— 现在统一：坑位上限 = R.WITNESS_MAX（10），只有一处定义。
+     *
+     *   ⚠️ recruit.slots 这一列还留着（表结构不动），
+     *     但它现在只是「发布时的意向值」，不再参与判断。 */
     const accepted = Number(
       (await db.queryOne(
         `SELECT COUNT(*) AS c FROM flag_witness WHERE flag_id = ? AND status = 'accepted'`,
         [r.flag_id]
       )).c
     );
-    if (accepted >= r.slots) throw new BizError(ERR.CONFLICT, '坑位已满');
+    if (accepted >= R.WITNESS_MAX) {
+      throw new BizError(ERR.CONFLICT, `见证席最多 ${R.WITNESS_MAX} 位`);
+    }
 
     /* ⚠️【这个人可能已经是见证席了 —— 必须先查，再插】
      *   flag_witness 上有唯一键 uk_flag_user (flag_id, user_id)，

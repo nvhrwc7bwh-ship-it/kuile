@@ -246,7 +246,13 @@ router.get('/', optionalAuth, async (req, res, next) => {
             failed: '亏了',
             cancelled: '已取消',
           })[f.status] || f.status,
-          tier: f.tier,
+          /* ⚠️【筹备期按当前已接受人数实时算档位】
+           *   跟 /flags/my、/flags/:id 同一个口径 ——
+           *   名单在变的时候，flag.tier 那列可能是旧的。
+           *   （SQL 里已经查了 witness_count，这里直接用。） */
+          tier: f.status === 'prep'
+            ? R.tierByAttendance(Number(f.witness_count) || 0)
+            : (f.tier || 'T0'),
           deposit: Number(f.deposit_paid || f.deposit_amount),
           depositPaid: Number(f.deposit_paid || f.deposit_amount),
           isZeroDeposit: !(Number(f.deposit_paid || f.deposit_amount) > 0),
@@ -308,10 +314,22 @@ router.get('/my', requireAuth, async (req, res, next) => {
         startDate: f.start_date,
         endDate: f.end_date,
         status: f.status,
-        tier: f.tier,
+        /* ⚠️【档位：筹备期按当前已接受人数实时算】
+         *   witness_count 就是「已接受的见证席人数」，
+         *   筹备期里名单还在变，flag.tier 那列可能是旧的。
+         *   —— 读时算，永远跟实际人数一致。
+         *   其它状态（名单已冻结）用 flag.tier 存的，
+         *   那是结算口径（只降不升）。 */
+        tier: f.status === 'prep'
+          ? R.tierByAttendance(Number(f.witness_count) || 0)
+          : (f.tier || 'T0'),
         /* 档位展示名 —— 首页「当前档位」那一格显示的是它。
          * ⚠️ 纯展示字段，不影响任何计算（系数在后端 rules.js 里）。 */
-        tierName: R.tierNameOf(f.tier),
+        tierName: R.tierNameOf(
+          f.status === 'prep'
+            ? R.tierByAttendance(Number(f.witness_count) || 0)
+            : (f.tier || 'T0')
+        ),
         deposit: Number(f.deposit_amount),
         depositStatus: f.deposit_status,
         checkedDays: f.checked_days,

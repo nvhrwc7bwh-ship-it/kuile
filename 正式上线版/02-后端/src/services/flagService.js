@@ -17,57 +17,77 @@ const { newId, BizError, ERR, todayStr, addDays } = require('../utils');
 const aiReview = require('./aiReview');
 
 /**
- * 按「当前已接受的见证席人数」刷新这一局的档位
+ * 算出这一局「当前」的档位（读时计算，不写库）
  * ---------------------------------------------------------------------------
- * 【为什么需要这个函数】
- *   档位（T0/T1/T2/T3）本来只在两个时机算：
- *     · 结束筹备期（syncLifecycles）
- *     · 结算时（settleFlag，按各节点实际判定人数）
- *   这意味着【筹备期中间】不管邀了多少人，flag.tier 一直显示旧值 ——
- *   用户在首页看到「当前档位 T0」，但其实已经有 3 个人接受了，
- *   档位早该是 T2 了。体验上就是「档位没有随人数变化」。
+ * 【为什么改成读时计算】
+ *   之前 flag.tier 是【存起来的字段】，只在「接受邀请/接受报名」那一刻写一次。
+ *   这有两个漏：
+ *     ① 漏触发 —— 接受这个动作有多个入口（/respond、/recruit/accept），
+ *        漏一个就不同步；而且老数据（改动之前就接受的人）永远补不回来。
+ *     ② 漏回退 —— 有人退出（removed）、邀请过期，人数少了，档位也不会降。
+ *   —— 2026-12-01 实测就撞上了：一局已经有 6 个人接受了，
+ *      flag.tier 却还是 T0（独自打卡）。
  *
- * 【它做什么】
- *   数一下 flag_witness 里 status='accepted' 的人数，
- *   用 rules.tierByAttendance 算出档位，
- *   跟 flag.tier 不一样才 UPDATE（一样就不写，减少无谓的写库）。
+ *   读时计算就没有这个问题：不管数据怎么变，
+ *   「当前有多少已接受的见证席」→ 档位，永远一致。
  *
- * 【⚠️ 只在筹备期生效】
- *   结束筹备期之后见证席名单已冻结（未回应的 → removed），
- *   这时人数不会再变，档位改由结算时的 effectiveTier 决定
- *   （只降不升，取各节点最低档）。
- *   —— 所以这个函数只更新 status='prep' 的局。
- *
- * 【⚠️ 不影响结算】
- *   结算走的是 settleFlag 里那段 tierHistory 计算，
- *   本函数只改 flag.tier 这一个展示字段，不碰 tier_history。
+ * 【⚠️ 什么情况下用哪个档位】
+ *   · 筹备期（prep）  → 按【当前已接受人数】实时算（会随人数升降）
+ *   · 其它状态        → 用 flag.tier 存的那个
+ *     （结束筹备期后名单冻结，档位由结算时的 effectiveTier 决定，
+ *       只降不升，是「这一局最终的档位」，不能被实时人数覆盖）
  *
  * @param {string} flagId
- * @param {object} tx 事务对象（可选；传了就用事务里的 tx）
- * @returns {Promise<{tier:string, attended:number, changed:boolean}>}
+ * @param {object} tx   事务对象（可选；传了就用事务里的 tx）
+ * @returns {Promise<{tier:string, attended:number, dynamic:boolean}>}
  */
-async function refreshTierByWitness(flagId, tx) {
+async function currentTierOf(flagId, tx) {
   const runner = tx || db;
 
   const f = await runner.queryOne('SELECT id, status, tier FROM flag WHERE id = ?', [flagId]);
-  if (!f) return { tier: '', attended: 0, changed: false };
-  /* 已冻结名单的局不参与 —— 档位交给结算算 */
+  if (!f) return { tier: 'T0', attended: 0, dynamic: false };
+
+  /* 非筹备期 —— 用存下来的档位（结算口径，只降不升） */
   if (f.status !== 'prep') {
-    return { tier: f.tier, attended: 0, changed: false };
+    return { tier: f.tier || 'T0', attended: 0, dynamic: false };
   }
 
+  /* 筹备期 —— 按当前已接受人数实时算 */
   const accepted = await runner.queryOne(
     `SELECT COUNT(*) AS c FROM flag_witness WHERE flag_id = ? AND status = 'accepted'`,
     [flagId]
   );
   const attended = Number(accepted.c) || 0;
-  const tier = R.tierByAttendance(attended);
+  return { tier: R.tierByAttendance(attended), attended: attended, dynamic: true };
+}
 
-  if (tier === f.tier) return { tier: tier, attended: attended, changed: false };
+/**
+ * 把这一局的档位同步回 flag 表（只写「筹备期」）
+ * ---------------------------------------------------------------------------
+ * 【为什么还需要写库】
+ *   读时计算保证了「接口返回的档位」永远是对的。
+ *   但 flag.tier 这列还会被别的地方直接读（广场列表 SQL、结算逻辑），
+ *   所以筹备期里还是把它同步一下，让数据库里的值也是对的。
+ *   —— 结算时（settleFlag）会用 tier_history 重新算，不依赖这列。
+ *
+ * 【幂等】档位没变就不写库。
+ *
+ * @param {string} flagId
+ * @param {object} tx 事务对象（可选）
+ * @returns {Promise<{tier:string, attended:number, changed:boolean}>}
+ */
+async function refreshTierByWitness(flagId, tx) {
+  const runner = tx || db;
 
-  await runner.execute('UPDATE flag SET tier = ? WHERE id = ?', [tier, flagId]);
-  logger.info('见证席人数变化，档位已更新', { flagId: flagId, attended: attended, tier: tier });
-  return { tier: tier, attended: attended, changed: true };
+  const r = await currentTierOf(flagId, tx);
+  if (!r.dynamic) return { tier: r.tier, attended: r.attended, changed: false };
+
+  const f = await runner.queryOne('SELECT tier FROM flag WHERE id = ?', [flagId]);
+  if (f.tier === r.tier) return { tier: r.tier, attended: r.attended, changed: false };
+
+  await runner.execute('UPDATE flag SET tier = ? WHERE id = ?', [r.tier, flagId]);
+  logger.info('见证席人数变化，档位已更新', { flagId: flagId, attended: r.attended, tier: r.tier });
+  return { tier: r.tier, attended: r.attended, changed: true };
 }
 
 /* ===========================================================================
@@ -294,8 +314,18 @@ async function getFlag(flagId, viewerId) {
    * 已结算的局要用「结局视图」：日历按实际发生的样子渲染、进度走到结算为止、
    * 底部条换成「分享记录卡」。 */
 
-  /* ---- 档位名（demo: TIER_META[tier].name）---- */
-  const tierName = R.tierNameOf(f.tier);
+  /* ---- 档位（demo: TIER_META[tier].name）----
+   * ⚠️【筹备期要按【当前已接受人数】实时算】
+   *   上面 accepted 就是「已接受的见证席人数」（下面还要拿它算 quorum）。
+   *   筹备期里名单还在变，flag.tier 这一列可能是旧的
+   *   （人已经接受了、但那一列没被同步过 —— 2026-12-01 实测过这个 bug）。
+   *   —— 所以筹备期直接按 accepted 实时算档位，读到什么就是什么。
+   *   其它状态（名单已冻结）用 flag.tier 存的，那是结算口径（只降不升）。
+   */
+  const curTier = f.status === 'prep'
+    ? R.tierByAttendance(accepted)
+    : (f.tier || 'T0');
+  const tierName = R.tierNameOf(curTier);
 
   /* ---- 结局文案 ---- */
   let outcomeText = '';
@@ -332,7 +362,7 @@ async function getFlag(flagId, viewerId) {
     startDate: f.start_date,
     endDate: f.end_date,
     status: f.status,
-    tier: f.tier,
+    tier: curTier,
     tierName,
     deposit: Number(f.deposit_amount),
     /* ⚠️ 押金在结算后会被清零 —— 详情页要显示「这局当时押了多少钱」 */
@@ -1020,4 +1050,5 @@ module.exports = {
   applyVerdict,
   ensureCheckin,
   refreshTierByWitness,
+  currentTierOf,
 };
