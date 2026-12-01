@@ -38,6 +38,7 @@
  * ===========================================================================
  */
 const config = require('../config');
+const db = require('../db');
 const logger = require('../logger');
 const { issueToken } = require('./auth');
 const { BizError, ERR } = require('../utils');
@@ -70,13 +71,37 @@ const tokenCache = new Map();
 
 /**
  * 拿到（或签发）某测试用户的 token
+ *
+ * ⚠️【为什么这里要查一次数据库 —— 这是一个踩过的坑】
+ *   缓存里的 token 可能【已经不在 session 表里了】，但缓存不知道：
+ *     · scripts/cleanup-test-users.js 会 DELETE session 行（清理测试数据）
+ *     · 用户在小程序里点「退出账号」也会 DELETE session 行
+ *     · session 行被外键级联删掉（user 被删）
+ *   这时如果直接返回缓存里的旧 token，
+ *   下游 requireAuth 查 session 表查不到 → 抛「登录已失效」→ HTTP 400，
+ *   而且【永远不会自愈】（缓存里的 expiresAt 还没到，重启才清）。
+ *   —— 表现就是「某个测试账号突然登录不了，其他号都正常」。
+ *
+ *   所以这里【必须】确认 session 行还在，不在就重新签发。
+ *   代价：每次请求多一次极轻量的 SELECT（token 是主键，走索引）。
+ *   收益：任何原因导致 session 行消失，都能在下一个请求自动恢复。
+ *
  * @param {string} userId 用户主键
  * @returns {Promise<string>} token
  */
 async function tokenFor(userId) {
   const hit = tokenCache.get(userId);
   if (hit && hit.expiresAt.getTime() > Date.now()) {
-    return hit.token;
+    /* ⚠️ 缓存命中 ≠ token 还有效 —— 必须确认 session 行还在 */
+    const alive = await db.queryOne(
+      'SELECT token FROM session WHERE token = ?',
+      [hit.token]
+    );
+    if (alive) return hit.token;
+
+    /* session 行没了（被清理 / 被登出 / 被级联删）→ 丢掉缓存，重新签 */
+    tokenCache.delete(userId);
+    logger.info('测试账号：缓存的登录态已失效，重新签发', { userId });
   }
 
   const { token, expiresAt } = await issueToken(userId);

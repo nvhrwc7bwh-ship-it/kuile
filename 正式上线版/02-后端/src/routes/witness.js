@@ -749,6 +749,31 @@ router.post('/recruit/apply', requireAuth, async (req, res, next) => {
       [recruitId, req.userId]
     );
     if (exist) throw new BizError(ERR.CONFLICT, '你已经报名过了');
+
+    /* ⚠️【已经是这个局的见证席的人，不该再报名】
+     *   flag_witness 上有唯一键 uk_flag_user (flag_id, user_id) ——
+     *   同一个局里同一个人只能有一行。
+     *   如果这人已经被邀请过（invited）或已经接受（accepted），
+     *   他再报名，发布者一点「接受」就会撞唯一键 →
+     *   抛数据库异常 → HTTP 500「服务器开小差了」，用户完全看不懂。
+     *
+     *   所以在【报名这一层】就挡住：
+     *     · 已经是见证席 → 告诉他「你已经是见证席了」，不给报
+     *     · 被邀请但还没回应（invited）→ 告诉他去回应邀请
+     *   —— 跟 /witness/invite、/witness/pool/invite 的守卫是同一个道理：
+     *      先 SELECT 确认，再决定能不能往下走。
+     */
+    const already = await db.queryOne(
+      'SELECT id, status FROM flag_witness WHERE flag_id = ? AND user_id = ?',
+      [r.flag_id, req.userId]
+    );
+    if (already) {
+      if (already.status === 'accepted') {
+        throw new BizError(ERR.CONFLICT, '你已经是这个局的见证席了');
+      }
+      throw new BizError(ERR.CONFLICT, '你已经收到这个局的见证席邀请，请先回应');
+    }
+
     await db.execute(
       /* ⚠️ status 显式写 'applied'，不依赖数据库的 DEFAULT ——
        *   建表语句里这列是 ENUM('applied','accepted','declined') DEFAULT 'applied'，
@@ -786,11 +811,46 @@ router.post('/recruit/accept', requireAuth, async (req, res, next) => {
     );
     if (accepted >= r.slots) throw new BizError(ERR.CONFLICT, '坑位已满');
 
-    await db.execute(
-      `INSERT INTO flag_witness (id, flag_id, user_id, status, invited_by)
-       VALUES (?, ?, ?, 'accepted', ?)`,
-      [newId('fw'), r.flag_id, userId, req.userId]
+    /* ⚠️【这个人可能已经是见证席了 —— 必须先查，再插】
+     *   flag_witness 上有唯一键 uk_flag_user (flag_id, user_id)，
+     *   同一个局里同一个人【只能有一行】。
+     *
+     *   什么时候会撞上：
+     *     ① 这个人之前已经被【邀请】过（status='invited'），又在广场上报名了召集令
+     *     ② 这个人之前已经【接受过】邀请，又报名了召集令
+     *   两条路都通向同一行 —— 直接 INSERT 会撞唯一键，
+     *   抛的是数据库异常（HTTP 500「服务器开小差了」），
+     *   用户完全看不懂，而且没有任何补救动作。
+     *
+     *   ⚠️ 这里的正确处理不是「再插一行」（插不进去），
+     *   而是【把已有的那一行改成 accepted】——
+     *   报名人本来就是冲着「成为见证席」来的，他已经在名单里，
+     *   只需��状态从 invited 推进到 accepted。
+     *
+     *   跟 /witness/invite、/witness/pool/invite 一样：
+     *   先 SELECT 确认，再决定 INSERT 还是 UPDATE。
+     */
+    const exist = await db.queryOne(
+      'SELECT id, status FROM flag_witness WHERE flag_id = ? AND user_id = ?',
+      [r.flag_id, userId]
     );
+    if (exist) {
+      if (exist.status === 'accepted') {
+        throw new BizError(ERR.CONFLICT, '这个人已经是见证席了');
+      }
+      await db.execute(
+        `UPDATE flag_witness
+            SET status = 'accepted', invited_by = ?, respond_at = NOW()
+          WHERE id = ?`,
+        [req.userId, exist.id]
+      );
+    } else {
+      await db.execute(
+        `INSERT INTO flag_witness (id, flag_id, user_id, status, invited_by)
+         VALUES (?, ?, ?, 'accepted', ?)`,
+        [newId('fw'), r.flag_id, userId, req.userId]
+      );
+    }
     await db.execute(
       `UPDATE recruit_applicant SET status = 'accepted' WHERE recruit_id = ? AND user_id = ?`,
       [recruitId, userId]

@@ -1819,6 +1819,7 @@ image.avatar {
 
 .ev-note {
   margin-top:20rpx;
+  margin-bottom:20rpx;
   padding:26rpx 30rpx;
   border-radius:32rpx;
   background:#FFFFFF;
@@ -4452,6 +4453,7 @@ image.avatar {
   align-items:center;
   gap:12rpx;
   margin-top:18rpx;
+  margin-bottom:18rpx;
   padding:8rpx 28rpx;
   border-radius:200rpx;
   font-size:26rpx;

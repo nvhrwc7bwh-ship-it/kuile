@@ -46,7 +46,7 @@
          只在登录页 —— 广场、首页、我的 页都没有这个入口。
        【为什么要有】
          小程序还没接微信登录，没法用真实微信身份登录。
-         所以预先在数据库建了 10 个测试账号（01号~10号），
+         所以预先在数据库建了 50 个测试账号（01号~50号，昵称 user-01 ~ user-50），
          这里选一个号就能进去，把整套业务流程真实跑一遍。
        【这些号的待遇】
          和真实用户【完全一样】—— 没有免支付、没有特殊拦截，
@@ -70,7 +70,7 @@
             bindchange="onTestAccountChange">
       <view class="test-select">
         <text class="test-select-text {{testSelected ? '' : 'test-ph'}}">
-          {{testSelected ? testSelected.label : '选择测试账号 01号 ~ 10号'}}
+          {{testSelected ? testSelected.label : '选择测试账号 01号 ~ 50号'}}
         </text>
         <k-icon name="chevR" color="#B3A79A" size="24" />
       </view>
