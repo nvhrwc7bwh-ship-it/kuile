@@ -358,24 +358,27 @@ Page({
     });
   },
 
+  /**
+   * 提出异议 → 跳到独立的异议页（demo: PAGES.objection）
+   * ---------------------------------------------------------------------------
+   *   【为什么改成跳页面】
+   *     demo 的「提出异议」是一个【独立页面】，不是弹窗：
+   *       · 今天的照片四格（先看物证，再怀疑）
+   *       · 异议理由（多选，至少一条）
+   *       · 补充说明（选填）
+   *       · 上传物证（选填）
+   *       · 提交异议
+   *     原来这里用 wx.showActionSheet 弹一个菜单 ——
+   *     只能选一个理由、不能写说明、不能传物证，
+   *     跟 demo 的形态对不上。
+   *
+   *   【⚠️ 后端 / 接口 / 数据库一律不动】
+   *     pages/objection/index.js 已经真的调 POST /api/social/objections，
+   *     页面也已经写好、app.json 里也已注册 ——
+   *     这次只是把入口接上。
+   */
   reportFlag() {
-    const that = this;
-    wx.showActionSheet({
-      itemList: ['体重造假', '照片造假', '身份造假', '其他'],
-      success: function (res) {
-        const codes = ['weight_fake', 'photo_fake', 'identity_fake', 'other'];
-        api.post('/api/social/objections', {
-          flagId: that.data.flagId,
-          type: 'report',
-          reasonCode: codes[res.tapIndex],
-          content: '',
-        }).then(function (r) {
-          if (r && r.code === 0) {
-            wx.showToast({ title: '已提交，我们会核实', icon: 'none' });
-          }
-        });
-      },
-    });
+    wx.navigateTo({ url: '/pages/objection/index?id=' + this.data.flagId });
   },
 
   shareFlag() {
