@@ -507,7 +507,7 @@ async function addAsset(p) {
       id,
       p.kind === 'avatar' ? 'avatar' : 'photo',
       String(p.photoUrl || ''),
-      String(p.note || '').slice(0, 60),
+      String(p.note || '').slice(0, 300),
       p.weight === undefined || p.weight === null || p.weight === '' ? null : Number(p.weight),
       String(p.handwrite || '').slice(0, 200),
     ]
@@ -933,6 +933,7 @@ async function fillHistory(flagId, userId, backdateDays, assetIds) {
       day: d,
       verdict: 'ok',
       score: null,
+      verdictText: '补齐',
       reason: '测试账号历史补齐',
     });
 
@@ -955,7 +956,7 @@ async function fillHistory(flagId, userId, backdateDays, assetIds) {
  * 用某个测试账号发布一条打卡记录
  *
  * 【流程 —— 完整走既有业务链路】
- *   ① flagService.submitCheckin —— 参数校验 / 提前打卡拦截 / 随机词口径 /
+ *   ① flagService.submitCheckin —— 参数校验 / 提前打卡拦截 / 打卡词口径 /
  *      补充照片整份替换 / 触发 AI 判定（与小程序打卡完全一致）
  *   ② 轮询 checkin.status，等 AI 判定出结果（最多 AI_TIMEOUT_MS + 30 秒）
  *   ③ 如果结果是「存疑 / 驳回」，把结果如实返回给用户，
@@ -994,7 +995,10 @@ async function doCheckin(p) {
 
   const note = p.note !== undefined && p.note !== '' ? String(p.note) : String(asset.note || '');
 
-  /* ---- ① 走既有打卡逻辑（会触发 AI 判定）---- */
+  /* ---- ① 走既有打卡逻辑（会同步触发 AI 判定）----
+   * ⚠️ 2026-12-02：submitCheckin 改成【同步判定】了 —— 判定通过才返回，
+   *   判定不通过会直接返回 ok=false + issues（照片不落 COS、不落库）。
+   *   所以这里【不用再轮询 status 了】（原来那套会空转 50 秒）。 */
   const r = await flagService.submitCheckin({
     userId: acc.user_id,
     flagId: p.flagId,
@@ -1006,10 +1010,42 @@ async function doCheckin(p) {
     photos: [],
   });
 
-  /* ---- ② 等 AI 判定出结果 ---- */
-  const verdict = await waitVerdict(r.checkinId);
+  /* ---- ② 看同步返回的结果 ----
+   * ⚠️ 2026-12-02：三种失败的口径完全不同，要分开显示：
+   *   AI_TIMEOUT     → 模型慢，再试一次就会放行
+   *   AI_UNAVAILABLE → 服务不可用（401/断网），【再试多少次都不放行】
+   *   其它（issues） → 照片本身不合格，要重拍 */
+  if (!r.ok) {
+    const isTimeout = r.code === 'AI_TIMEOUT';
+    const isUnavailable = r.code === 'AI_UNAVAILABLE';
 
-  if (verdict.status === 'ok') {
+    return {
+      checkinId: r.checkinId || '',
+      day: Number(p.day),
+      status: isTimeout ? 'ai_error' : (isUnavailable ? 'ai_unavailable' : 'rejected'),
+      statusText: isTimeout
+        ? 'AI 判定超时（再试一次即可放行）'
+        : (isUnavailable
+          ? 'AI 服务不可用（不会自动放行，请检查 API Key）'
+          : '照片没通过：' + (r.issues || []).map(function (i) { return i.title; }).join('、')),
+      aiVerdict: '',
+      /* ⚠️ 面板是【排查看的】，所以这里把完整问题清单都给出来。
+       *   小程序端给用户看的才是「只挑一条」。 */
+      aiReason: isUnavailable
+        ? (r.message || '识别服务暂时不可用，晚点再试')
+        : ((r.allIssues && r.allIssues.length)
+          ? ('全部命中：' + r.allIssues.join('、')
+            + '（已给用户看：' + (r.issues || []).map(function (i) { return i.code; }).join('、') + '）')
+          : (r.issues || []).map(function (i) { return i.title + '：' + i.text; }).join('\n')),
+      issues: r.issues || [],
+      allIssues: r.allIssues || [],
+      /* ⚠️ 只有「照片不合格」才需要重拍；
+       *   超时 / 服务不可用都是同一个素材再试一次就行。 */
+      canForce: !!r.checkinId && !isUnavailable,
+    };
+  }
+
+  if (r.checkinId) {
     await db.execute(
       'UPDATE test_asset SET used_count = used_count + 1 WHERE id = ?',
       [asset.id]
@@ -1019,12 +1055,12 @@ async function doCheckin(p) {
   return {
     checkinId: r.checkinId,
     day: Number(p.day),
-    status: verdict.status,
-    statusText: CHECKIN_STATUS_TEXT[verdict.status] || verdict.status,
-    aiVerdict: verdict.ai_verdict || '',
-    aiReason: verdict.ai_reason || '',
-    /* 只要不是「通过」，就允许手动强制通过 */
-    canForce: verdict.status !== 'ok',
+    status: 'ok',
+    statusText: CHECKIN_STATUS_TEXT.ok || '通过（已计入打卡天数）',
+    aiVerdict: 'pass',
+    aiReason: 'AI 判定通过',
+    issues: [],
+    canForce: false,
   };
 }
 
@@ -1033,36 +1069,10 @@ const CHECKIN_STATUS_TEXT = {
   pending: 'AI 判定中（没出结果）',
   ok: '通过（已计入打卡天数）',
   rejected: '被驳回',
+  ai_error: 'AI 判定超时（再试一次即可放行）',
+  ai_unavailable: 'AI 服务不可用（不会自动放行，请检查 API Key）',
 };
 
-/**
- * 等 AI 判定出结果
- *
- * ⚠️ 这是一次【请求内的等待】，不是后台定时任务。
- *    最多等 AI_TIMEOUT_MS + 30 秒，超时就返回当前状态。
- *
- * ⚠️ 为什么不能只等 status 变成 ok / rejected
- *   AI 判定「存疑」时，业务上的 status 是【保持 pending】（转人工复核），
- *   但 ai_verdict / ai_reason 已经写进去了 —— 那就是判定结果出来了。
- *   所以判断「出结果了」的标准是：status 不再是 pending，或者 ai_reason 有内容。
- *
- * @param {string} checkinId
- */
-async function waitVerdict(checkinId) {
-  const maxMs = 60000;
-  const step = 1500;
-  const started = Date.now();
-  let row = await db.queryOne('SELECT * FROM checkin WHERE id = ?', [checkinId]);
-
-  while (row && Date.now() - started < maxMs) {
-    /* 出结果了？ */
-    const settled = row.status !== 'pending' || String(row.ai_reason || '').length > 0;
-    if (settled) break;
-    await new Promise(function (r) { setTimeout(r, step); });
-    row = await db.queryOne('SELECT * FROM checkin WHERE id = ?', [checkinId]);
-  }
-  return row || { status: 'pending', ai_verdict: '', ai_reason: '' };
-}
 
 /**
  * 强制把一次打卡记为「通过」
@@ -1087,6 +1097,7 @@ async function forcePass(p) {
     day: ck.day_index,
     verdict: 'ok',
     score: null,
+    verdictText: '手动通过',
     reason: '测试账号手动强制通过',
   });
 

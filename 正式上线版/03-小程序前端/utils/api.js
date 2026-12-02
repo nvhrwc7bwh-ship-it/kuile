@@ -356,6 +356,71 @@ function uploadAvatar(filePath) {
 }
 
 /**
+ * 提交打卡（打卡照 + 表单字段 一次性直传）
+ * ---------------------------------------------------------------------------
+ * 【⚠️ 2026-12-02：为什么用 wx.uploadFile 而不是 api.post】
+ *   打卡照要【先在服务器内存里判 AI，判定通过才上传 COS】——
+ *   这样不合格的照片永远不会留在 COS 里（原来失败的、糊的照片全都永久公开）。
+ *   所以图片不能先走 /api/upload/photo，必须连同表单字段一次性传上来。
+ *
+ * 【为什么不用 wx.request】
+ *   wx.request 发不了二进制文件。
+ *
+ * 【⚠️ 超时要给足】
+ *   这个请求包含【一次 AI 视觉判定】（最长 20 秒），
+ *   超时太短的话 wx.request 自己先断了，
+ *   用户看到的是「网络连接失败」，而不是「识别有点慢，请再试一次」。
+ *   —— 后端已经改成「第 1 次超时 → 提示重试，第 2 次 → 放行」，
+ *   所以必须让第一次的超时能【正常返回】给前端处理。
+ *
+ * @param {string} flagId
+ * @param {string} filePath 打卡照本地路径
+ * @param {object} formData  { dayIndex, note, photos }
+ * @returns {Promise<object>} 后端返回的 data（含 ok / issues / weight）
+ */
+function uploadCheckin(flagId, filePath, formData) {
+  return new Promise(function (resolve, reject) {
+    const token = store.get('token');
+    wx.uploadFile({
+      url: BASE_URL + withTestParam('/api/flags/' + flagId + '/checkin'),
+      filePath: filePath,
+      name: 'shot',
+      formData: formData,
+      /* ⚠️ header 的 key 必须用【小写】authorization ——
+       *   wx.uploadFile 不像 wx.request 那样会自动忽略大小写。 */
+      header: token ? { authorization: 'Bearer ' + token } : {},
+      timeout: TIMEOUT,
+      success: function (res) {
+        if (res.statusCode === 413) {
+          wx.showToast({ title: '图片太大，请换一张小一点的', icon: 'none' });
+          reject({ code: 413, msg: '图片太大' });
+          return;
+        }
+        try {
+          const body = JSON.parse(res.data);
+          if (body && typeof body.code === 'number' && body.code !== 0) {
+            handleBizError(body.code, body.msg);
+            reject(body);
+            return;
+          }
+          resolve(body);
+        } catch (e) {
+          wx.showToast({ title: '提交失败（' + res.statusCode + '）', icon: 'none' });
+          reject(e);
+        }
+      },
+      fail: function (err) {
+        /* ⚠️ 这里【不弹 toast】——
+         *   请求超时 / 断网都由页面自己的 catch 统一处理，
+         *   它要弹的是「网络异常，晚点再试」这一句。
+         *   两处都弹会互相覆盖，用户只看到最后一句。 */
+        reject(err);
+      },
+    });
+  });
+}
+
+/**
  * 退出登录
  * ---------------------------------------------------------------------------
  *   通知服务器删掉这条会话（token）——
@@ -375,6 +440,7 @@ module.exports = {
   login,
   uploadPhoto,
   uploadAvatar,
+  uploadCheckin,
   logout,
   /* 测试账号（内测用） */
   testLogin,

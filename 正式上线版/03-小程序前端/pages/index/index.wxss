@@ -303,6 +303,195 @@
   gap: 12rpx;
 }
 
+/* ==========================================================================
+ * 今日打卡两态卡（demo: homeRunning 的 checkedToday 两态）
+ * ==========================================================================
+ * demo 里是一张 .card，flex 排布：
+ *   图标盒 44px 圆角 14px  →  文案（flex:1）  →  右侧「去打卡 ›」
+ *   · 未打卡：图标盒底 --brand-tint (#FFF1E4)，图标 --brand (#FF6B00)
+ *   · 已打卡：图标盒底 --mint-tint (#E3F9F0)，图标 #3F7A58，无右侧链接
+ *
+ * 【为什么不用 <button>】
+ *   之前这里是 <button class="btn block btn-lg">「今日打卡」——
+ *   小程序的 <button> 自带 UA 默认样式，跟全局那套「大按钮」样式叠在一起，
+ *   尺寸怎么调都会被顶回去。改用 <view>，尺寸完全由下面这几条说了算。
+ * ======================================================================== */
+.today-card {
+  display: flex;
+  align-items: center;
+  gap: 26rpx;
+  padding: 28rpx 32rpx;
+}
+
+/* 可点的那一态（未打卡）—— 按下去有个小反馈 */
+.today-card.tap:active {
+  transform: scale(0.99);
+}
+
+/* 图标盒：demo 是 44px 方形、圆角 14px */
+.today-ico {
+  width: 88rpx;
+  height: 88rpx;
+  border-radius: 28rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 88rpx;
+}
+
+/* 未打卡 —— 品牌橙底 */
+.today-ico-brand {
+  background: #FFF1E4;
+}
+
+/* 已打卡 —— 浅绿底（跟项目里所有「已完成」的绿色同一套） */
+.today-ico-mint {
+  background: #E3F9F0;
+}
+
+/* 中间那列：标题 + 副标题 */
+.today-main {
+  flex: 1;
+  min-width: 0;
+}
+
+/* 主标题：demo 是 15.5px / font-weight 650 */
+.today-t {
+  display: block;
+  font-size: 31rpx;
+  font-weight: 650;
+  color: #1C1613;
+}
+
+/* 副标题：demo 是 12px / --ink-3 */
+.today-s {
+  display: block;
+  font-size: 24rpx;
+  color: #857A6F;
+  margin-top: 4rpx;
+}
+
+/* 右侧「去打卡 ›」—— 品牌橙、600 字重 */
+.today-arrow {
+  flex: 0 0 auto;
+  color: #FF6B00;
+  font-weight: 600;
+  font-size: 28rpx;
+}
+
+/* --------------------------------------------------------------------------
+ * 见证条（2026-12-02）
+ * --------------------------------------------------------------------------
+ * 【它是什么】
+ *   打卡卡下面独立的一块，显示「今天这个节点被见证了没有」。
+ *   ⚠️ 不是打卡卡的一部分 —— 打卡是用户自己的动作，见证是别人的动作，
+ *      两件事不该揉进同一句文案。
+ *
+ * 【四种样式】
+ *   wb-wait  待见证（橙）—— 结论还没出来，窗口还开着
+ *   wb-none  无人判定（灰）—— 窗口关了，一票都没有
+ *   wb-cheat 判定作弊（红）—— 坏消息，必须醒目
+ *   wb-doubt 存疑（橙）—— 也是要留意的信号
+ * --------------------------------------------------------------------- */
+.witness-bar {
+  display: flex;
+  align-items: center;
+  gap: 24rpx;
+  padding: 24rpx 32rpx;
+  margin-top: 20rpx;
+  border-radius: 28rpx;
+}
+
+/* 图标盒 */
+.wb-ico {
+  width: 64rpx;
+  height: 64rpx;
+  border-radius: 22rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 64rpx;
+}
+
+/* 中间那列 */
+.wb-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.wb-t {
+  display: block;
+  font-size: 29rpx;
+  font-weight: 650;
+}
+
+.wb-s {
+  display: block;
+  font-size: 24rpx;
+  margin-top: 4rpx;
+  opacity: 0.78;
+}
+
+/* ---- 待见证（橙）—— 品牌色系，跟「轮到你判」那套一致 ---- */
+.witness-bar.wb-wait {
+  background: #FFF6EE;
+  border: 2rpx solid #FFD9B8;
+}
+.witness-bar.wb-wait .wb-ico {
+  background: #FFE8D4;
+}
+.witness-bar.wb-wait .wb-t {
+  color: #C85A00;
+}
+.witness-bar.wb-wait .wb-s {
+  color: #A97108;
+}
+
+/* ---- 无人判定（灰）---- */
+.witness-bar.wb-none {
+  background: #F7F3EF;
+  border: 2rpx solid #EBE2D8;
+}
+.witness-bar.wb-none .wb-ico {
+  background: #EDE6DE;
+}
+.witness-bar.wb-none .wb-t {
+  color: #857A6F;
+}
+.witness-bar.wb-none .wb-s {
+  color: #857A6F;
+}
+
+/* ---- 判定作弊（红）—— 坏消息，必须醒目 ---- */
+.witness-bar.wb-cheat {
+  background: #FFF0EF;
+  border: 2rpx solid #FFC9C6;
+}
+.witness-bar.wb-cheat .wb-ico {
+  background: #FFDDDB;
+}
+.witness-bar.wb-cheat .wb-t {
+  color: #C9302D;
+}
+.witness-bar.wb-cheat .wb-s {
+  color: #C9302D;
+}
+
+/* ---- 存疑（橙，跟待见证区分开：边框更实一点）---- */
+.witness-bar.wb-doubt {
+  background: #FFF8EC;
+  border: 2rpx solid #FFDDB0;
+}
+.witness-bar.wb-doubt .wb-ico {
+  background: #FFEBD0;
+}
+.witness-bar.wb-doubt .wb-t {
+  color: #A97108;
+}
+.witness-bar.wb-doubt .wb-s {
+  color: #A97108;
+}
+
 /* ---------- 加载中 ---------- */
 
 .loading {

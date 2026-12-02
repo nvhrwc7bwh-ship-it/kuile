@@ -33,12 +33,34 @@
  */
 const api = require('../../utils/api');
 const store = require('../../utils/store');
+const tabBadge = require('../../utils/tabBadge');
 
 /* 见证席坑位上限（跟后端 R.WITNESS_MAX 一致，见 utils/store.js） */
 const SLOT_MAX = store.WITNESS_MAX;
 
 /* 筹备期倒计时的定时器句柄 */
 let prepTimer = null;
+
+/* ---------------------------------------------------------------------------
+ * 见证条轮询（2026-12-02）
+ * ---------------------------------------------------------------------------
+ * 【为什么需要轮询】
+ *   见证席投票后，首页那块「见证条」要跟着变 ——
+ *   而见证席是【另一个用户】，他投票不会推消息给发起人。
+ *   所以发起人这边只能自己定期重查。
+ *
+ * 【为什么不一直轮询】
+ *   · 普通打卡日没有见证条 → 轮询没意义，纯浪费流量
+ *   · 窗口关了 / 已有结论 → 结论不会再变，不用轮询
+ *   所以只有「待见证」这一档才轮询（witnessBar.poll === true）。
+ *
+ * 【30 秒】
+ *   太短费流量（一次 /api/flags/my 不便宜），太长用户觉得卡。
+ *   30 秒是个折中：见证席投完票，用户最多等半分钟就能看到。
+ * ------------------------------------------------------------------------- */
+const WITNESS_POLL_MS = 30000;
+/* 轮询的定时器句柄 */
+let witnessPollTimer = null;
 
 /* ---------------------------------------------------------------------------
  * 状态徽标（对齐 demo 的 statusPill / 广场页的 STATUS_PILL）
@@ -98,6 +120,91 @@ function durationTextOf(deadlineAt) {
   if (hours >= 24) return Math.floor(hours / 24) + ' 天';
   if (hours >= 1) return hours + ' 小时';
   return Math.max(1, Math.floor(left / 60000)) + ' 分钟';
+}
+
+/* ---------------------------------------------------------------------------
+ * 见证条
+ * ---------------------------------------------------------------------------
+ * 【它是什么】
+ *   打卡卡下面独立的一块，显示「今天这个节点被见证了没有」。
+ *   只在【今天正好是节点日】时出现（普通打卡日没有见证环节）。
+ *
+ * 【四档状态】
+ *   wait  待见证（橙）—— 有人投了票但结论还没出来，窗口还开着
+ *   none  无人判定（灰）—— 窗口关了，一票都没有
+ *   cheat 判定作弊（红）—— 有人判作弊
+ *   doubt 存疑（橙）—— 有人判存疑
+ *   pass  → 返回 null（整条消失 —— 好结果不用一直挂着）
+ *
+ * 【⚠️ 为什么「通过」要消失、作弊/存疑要留着】
+ *   见证条的价值是「告诉我还没被确认的事」。
+ *   判通过了 = 确认完了 = 没必要再提醒；
+ *   判作弊/存疑 = 这是【坏消息】，必须让用户看见，不能自动消失。
+ *
+ * 【⚠️ poll 字段】
+ *   只有 wait 档需要轮询（结论还可能变）。
+ *   窗口关了、或者已经有结论了 → 结论不会再变，不用轮询。
+ *
+ * @param {object|null} w  后端 GET /api/flags/my 的 todayWitness
+ * @returns {object|null}
+ */
+function buildWitnessBar(w) {
+  if (!w) return null;
+
+  const nodeName = w.nodeName || '本节点';
+  const judged = Number(w.judged) || 0;
+  const shouldJudge = Number(w.shouldJudge) || 0;
+  const deadlineAt = Number(w.deadlineAt) || 0;
+  const closed = deadlineAt > 0 && deadlineAt <= Date.now();
+
+  /* ---- 判定通过 → 消失 ---- */
+  if (w.outcome === 'pass') return null;
+
+  /* ---- 判定作弊 ---- */
+  if (w.outcome === 'cheat') {
+    return {
+      cls: 'wb-cheat',
+      icon: 'alert',
+      title: nodeName + '被判定作弊',
+      sub: judged + ' 位见证席判作弊' + (shouldJudge ? '（共 ' + shouldJudge + ' 位）' : ''),
+      poll: false,
+    };
+  }
+
+  /* ---- 存疑 ---- */
+  if (w.outcome === 'doubt') {
+    return {
+      cls: 'wb-doubt',
+      icon: 'helpCircle',
+      title: nodeName + '有见证席存疑',
+      sub: judged + ' 位见证席判存疑' + (shouldJudge ? '（共 ' + shouldJudge + ' 位）' : ''),
+      poll: false,
+    };
+  }
+
+  /* ---- 窗口关了，一票都没有 ---- */
+  if (closed) {
+    return {
+      cls: 'wb-none',
+      icon: 'gavel',
+      title: nodeName + '无人判定',
+      sub: '判定窗口已关闭，没有见证席表态',
+      poll: false,
+    };
+  }
+
+  /* ---- 待见证（窗口还开着）---- */
+  const remain = deadlineAt ? remainTextOf(deadlineAt) : '';
+  const count = judged > 0
+    ? judged + '/' + shouldJudge + ' 位见证席已判定'
+    : '还没有见证席表态';
+  return {
+    cls: 'wb-wait',
+    icon: 'gavel',
+    title: nodeName + '待见证',
+    sub: count + (remain ? ' · ' + remain : ''),
+    poll: true,
+  };
 }
 
 /* ---------------------------------------------------------------------------
@@ -249,6 +356,12 @@ Page({
     taskCount: 0,
     taskRemainText: '',
 
+    /* ---- 见证条（2026-12-02）----
+     * ⚠️ 打卡卡下面独立的一块，只在【今天正好是节点日】时出现。
+     *   witnessBar = null → 不显示（普通打卡日 / 判定通过）
+     *   witnessBar.poll = true → 结论还可能变，要轮询 */
+    witnessBar: null,
+
     /* ---- 见证席召集令（demo: homePrep 的「发布见证席召集令」）----
      * ⚠️【硬边界】后端只加了 POST /api/witness/recruit/decline 一个接口。
      *    数据来源全部是现成接口：
@@ -276,14 +389,24 @@ Page({
 
   onShow() {
     this.loadData();
+    /* ⚠️ 通知 tabBar 角标 —— 切到首页时把角标补画上。
+     *   （wx.setTabBarBadge 只能在 tabBar 页面调用） */
+    tabBadge.syncFromCache();
+    /* ⚠️ 见证条轮询 —— 回到首页时重新判断要不要轮询。
+     *   停掉的定时器不会自动复活，得在这儿重新起。
+     *   （loadData 拿到新数据后会自己调 syncWitnessPoll） */
+    this.syncWitnessPoll();
   },
 
   onUnload() {
     this.clearPrepTimer();
+    this.stopWitnessPoll();
   },
 
   onHide() {
     this.clearPrepTimer();
+    /* ⚠️ 页面隐藏就停轮询 —— 用户不在这个页面了，没必要替他查。 */
+    this.stopWitnessPoll();
   },
 
   onPullDownRefresh() {
@@ -340,6 +463,22 @@ Page({
       const days = Number(main && main.days) || 0;
       const checked = Number(main && main.checkedDays) || 0;
 
+      /* ---- 见证条（2026-12-02 新增）----
+       * 【为什么单独一块】
+       *   打卡是用户自己的动作，见证是别人的动作 —— 两件事不该揉进同一句文案。
+       *   打卡卡还是原来那两态（今天已打卡 / 今天还没打卡），完全不动。
+       *   见证条是独立的第二块，只在【今天正好是节点日】时出现。
+       *
+       * 【四档状态】
+       *   待见证（橙）—— 有人投了票但还没出结论，窗口还开着 → 要轮询
+       *   无人判定（灰）—— 窗口关了，一票都没有 → 不用轮询
+       *   判定作弊（红）—— 有人判作弊 → 不用轮询（结论不会再变）
+       *   存疑（橙）—— 有人判存疑 → 不用轮询
+       *   判定通过 → 【整条消失】（好结果不用一直挂着）
+       *
+       * ⚠️ 只读展示，不碰押金 / 信用分 / 状态机 / 结算。 */
+      const witnessBar = buildWitnessBar(main && main.todayWitness);
+
       /* 筹备期 · 招人状态（对应 demo 的 homePrep 里的四格 + 坑位进度条）
        * ⚠️ demo 里这四个数字来自前端全局 STATE（见证人列表 / 招募申请表），
        *    小程序这边接口只给了 witnessCount（已接受数），
@@ -354,6 +493,14 @@ Page({
         user: user || null,
         breakWarn: breakWarn,
         canCreate: !main,
+        /* ⚠️【今日打卡两态】首页那张卡按这个字段切换「今天还没打卡 / 今天已打卡」。
+         *   数据源：GET /api/flags/my 里新加的两个【只读】字段
+         *     · dayNow    —— 今天是第几天
+         *     · todayDone —— 今天有没有打卡成功（AI 判定通过）
+         *   后端零写入：不碰押金、不碰状态机。 */
+        todayDone: !!(main && main.todayDone),
+        /* ⚠️【见证条】今天这个节点的见证情况（普通打卡日 = null，不显示）*/
+        witnessBar: witnessBar,
         notifUnread: res[1] && res[1].data ? res[1].data.count : 0,
         progress: days > 0 ? Math.round(checked / days * 100) : 0,
         appCount: Number(main && main.applyCount) || 0,
@@ -376,6 +523,10 @@ Page({
         that.clearPrepTimer();
         that.setData({ recruitOn: false, applicants: [], appCount: 0, acceptedCount: 0 });
       }
+
+      /* ⚠️ 见证条轮询：数据到了才知道要不要轮询。
+       *   （普通打卡日 / 判定通过 → 自动停）*/
+      that.syncWitnessPoll();
     }).catch(function () {
       that.setData({ loading: false });
     });
@@ -436,6 +587,70 @@ Page({
       clearInterval(prepTimer);
       prepTimer = null;
     }
+  },
+
+  /* =======================================================================
+   * 见证条轮询（2026-12-02）
+   * ---------------------------------------------------------------------
+   * 【什么时候轮询】
+   *   只有 witnessBar.poll === true（「待见证」那一档）才轮询。
+   *   · 普通打卡日（没有见证条）→ 不轮询
+   *   · 窗口已关 / 已有结论 → 结论不会再变 → 不轮询
+   *
+   * 【为什么不用 loadData 全量刷】
+   *   见证条只依赖 GET /api/flags/my 的 todayWitness 一个字段。
+   *   全量 loadData 会连带重拉通知数、见证任务列表 —— 轮询 30 秒一次太浪费。
+   *   所以单独发一个轻量请求，只更新见证条。
+   * ==================================================================== */
+  syncWitnessPoll() {
+    const bar = this.data.witnessBar;
+    if (bar && bar.poll) {
+      this.startWitnessPoll();
+    } else {
+      this.stopWitnessPoll();
+    }
+  },
+
+  startWitnessPoll() {
+    const that = this;
+    if (witnessPollTimer) return;   /* 已经在跑了 */
+    witnessPollTimer = setInterval(function () {
+      that.refreshWitnessBar();
+    }, WITNESS_POLL_MS);
+  },
+
+  stopWitnessPoll() {
+    if (witnessPollTimer) {
+      clearInterval(witnessPollTimer);
+      witnessPollTimer = null;
+    }
+  },
+
+  /**
+   * 轻量刷新：只重查 /api/flags/my，更新见证条
+   * ---------------------------------------------------------------------
+   * ⚠️ 失败就静默 —— 轮询失败不该弹 toast 打扰用户，
+   *   下一次轮询或者用户下拉刷新时自然会重试。
+   */
+  refreshWitnessBar() {
+    const that = this;
+    return api.get('/api/flags/my').then(function (res) {
+      const list = res && res.data && res.data.list ? res.data.list : [];
+      const running = list.filter(function (f) {
+        return f.status === 'prep' || f.status === 'running';
+      });
+      const main = running.length ? running[0] : null;
+      const bar = buildWitnessBar(main && main.todayWitness);
+
+      that.setData({ witnessBar: bar });
+      /* ⚠️ 关键：状态可能变了 ——
+       *   · 判定通过 → 见证条消失 → 这里自动停轮询
+       *   · 窗口关了 → 停轮询
+       *   （syncWitnessPoll 内部会判断 poll 字段决定起停） */
+      that.syncWitnessPoll();
+    }).catch(function () {
+      /* 静默失败，下一轮再试 */
+    });
   },
 
   /* ---------------- 交互 ---------------- */

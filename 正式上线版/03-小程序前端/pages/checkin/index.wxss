@@ -68,9 +68,10 @@
   background: #0FBE7E;
 }
 
-.result-no {
-  background: #F0413E;
-}
+/* ⚠️【已删】.result-no ——
+   2026-12-02：失败时不再显示红色三角感叹号图标。
+   失败信息由标题 + 正文说明，不需要再叠一个吓人的图标。
+   （如果以后要恢复，class 名用 .result-no，背景色 #F0413E） */
 
 .result-title {
   display: block;

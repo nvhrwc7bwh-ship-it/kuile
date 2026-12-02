@@ -13,7 +13,9 @@
 const db = require('../db');
 const logger = require('../logger');
 const R = require('../domain/rules');
-const { newId, BizError, ERR, todayStr, addDays } = require('../utils');
+const checkinIssues = require('../domain/checkinIssues');
+const cos = require('./cos');
+const { newId, BizError, ERR, todayStr, addDays, normalizeWeight } = require('../utils');
 const aiReview = require('./aiReview');
 
 /**
@@ -116,15 +118,26 @@ async function createFlag(p) {
   const user = await db.queryOne('SELECT * FROM user WHERE id = ?', [userId]);
   if (!user) throw new BizError(ERR.NOT_FOUND, '用户不存在');
 
-  /* ---- 新人保护与押金校验 ---- */
+  /* ---- 新人保护与押金校验 ----
+   * ⚠️ 2026-12-02 口径调整（用户口径）
+   *   第 1 个 Flag（7 / 14 天）不再是「只能 0 元」，
+   *   而是【0 元和其它档位都可以选】——
+   *     · 选 0 元 → 走新人保护（实收 0）
+   *     · 选 100 / 200 / 300 / 500 → 跟老手一样正常押钱
+   *   第 2 个 Flag 起【0 元选项取消】，只允许付费档位。
+   *
+   * ⚠️【关键】新人保护不再是「强制把金额改成 0」——
+   *   以前 free.free 一成立就直接 amount = 0，
+   *   用户在界面上选什么都不影响结果。
+   *   现在金额是用户自己选的，所以要【按实际选的金额校验】。
+   */
   const free = R.depositRequired(user.flags_created, periodDays);
   let amount = Number(depositAmount) || 0;
-  if (free.free) {
-    amount = 0;
-  } else {
-    const v = R.validateDeposit(user.credit_score, periodDays, amount);
-    if (!v.ok) throw new BizError(ERR.PARAM, v.reason);
+  if (amount < 0) {
+    throw new BizError(ERR.PARAM, '押金不能是负数');
   }
+  const v = R.validateDeposit(user.credit_score, periodDays, amount, user.flags_created);
+  if (!v.ok) throw new BizError(ERR.PARAM, v.reason);
 
   /* ---- 日期 ---- */
   const now = new Date();
@@ -150,11 +163,14 @@ async function createFlag(p) {
     ]
   );
 
-  /* 第 1 天 = 生效日，起始称重当天必须打卡 */
+  /* 第 1 天 = 生效日，起始称重当天必须打卡
+   * ⚠️ 2026-12-02：打卡词改成「按日期取词」（366 个词顺序循环）——
+   *   第 1 天要用【生效日那天】的词，不是「今天的词」。
+   *   （生效日 = 发起当天 + 24 小时，通常就是明天） */
   await db.execute(
     `INSERT INTO checkin (id, flag_id, user_id, day_index, check_date, weight, handwrite, random_word, note, status, is_node_day)
      VALUES (?, ?, ?, 1, ?, ?, '', ?, '', 'pending', 1)`,
-    [newId('cki'), flagId, userId, startDate, startWeight, R.randomCheckinWord()]
+    [newId('cki'), flagId, userId, startDate, startWeight, R.checkinWordForDate(startDate)]
   );
 
   /* 累计发起数 +1 —— 新人保护「第 1 个 Flag 免费」靠这个字段判断。
@@ -289,7 +305,7 @@ async function getFlag(flagId, viewerId) {
       date: addDays(f.start_date, day - 1),
       state,
       note,
-      weight: ck && ck.weight !== null ? Number(ck.weight) : null,
+      weight: ck ? normalizeWeight(ck.weight) : null,
       /* 判定汇总：应判多少人 / 实判多少人 / 通过 / 存疑 / 作弊 */
       verdict: {
         shouldJudge: judgeCount,
@@ -347,7 +363,7 @@ async function getFlag(flagId, viewerId) {
       creditScore: f.credit_score,
     },
     startWeight: Number(f.start_weight),
-    curWeight: f.cur_weight === null ? null : Number(f.cur_weight),
+    curWeight: normalizeWeight(f.cur_weight),
     targetWeight: Number(f.target_weight),
     days: f.period_days,
     totalDays: f.period_days,
@@ -375,6 +391,16 @@ async function getFlag(flagId, viewerId) {
     watchCount: f.watch_count,
     likeCount: f.like_count,
     dayNow,
+    /* ⚠️ 2026-12-02：今日打卡词
+     *   打卡页要在页面上显示「今天要写哪个词」。
+     *   ⚠️ 但打卡记录是【懒生成】的 —— 第 1 天之外的记录，
+     *   要等到用户真的去打卡那天才会被创建。
+     *   所以「今天这一天」在用户第一次进打卡页时，
+     *   库里往往【还没有对应的记录】，前端就拿不到词（显示空白）。
+     *   —— 这里直接按「今天这一天」把词算出来给前端，
+     *      保证打卡页一进来就能看到词，不用先提交一次才知道。
+     *   （前端仍然优先用 pending 记录里的词 —— 补卡时那个才是对的。） */
+    todayWord: R.checkinWordForDate(todayStr()),
     settled,
     outcomeText,
     lostAmount: Number(f.lost_amount) || 0,
@@ -405,7 +431,7 @@ async function getFlag(flagId, viewerId) {
     checkins: checkins.map(c => ({
       day: c.day_index,
       date: c.check_date,
-      weight: c.weight === null ? null : Number(c.weight),
+      weight: normalizeWeight(c.weight),
       handwrite: c.handwrite,
       randomWord: c.random_word || '',
       note: c.note || '',
@@ -598,11 +624,13 @@ async function ensureCheckin(f, day) {
     [f.id, day]
   );
   if (existing) {
-    /* ⚠️ 老数据没有随机词（迁移前建的记录）→ 补一个并写回。
+    /* ⚠️ 老数据没有打卡词（迁移前建的记录）→ 补一个并写回。
      *   必须写回而不是每次现算 ——
-     *   否则同一天每次进来看到的词都不一样，用户会拍错。 */
+     *   否则同一天每次进来看到的词都不一样，用户会拍错。
+     * ⚠️ 2026-12-02：补的词按【这一天自己的日期】取，
+     *   不是「今天的词」—— 否则补昨天的卡却写着今天的词。 */
     if (!existing.random_word) {
-      const w = R.randomCheckinWord();
+      const w = R.checkinWordForDate(existing.check_date);
       await db.execute('UPDATE checkin SET random_word = ? WHERE id = ?', [w, existing.id]);
       existing.random_word = w;
     }
@@ -625,11 +653,14 @@ async function ensureCheckin(f, day) {
   const nodeDay = R.isNodeDay(f.period_days, day) ? 1 : 0;
 
   const id = newId('cki');
-  /* ⚠️ 随机词在【记录生成的那一刻】就定下来，并写进库里 ——
+  /* ⚠️ 打卡词在【记录生成的那一刻】就定下来，并写进库里 ——
    *   目的：同一天的词必须【稳定】，
    *   用户中途退出再进来，看到的词不能变（否则会手忙脚乱）。
-   *   同时不同的一天词不一样 → 旧照片不能复用。 */
-  const randomWord = R.randomCheckinWord();
+   *   同时不同的一天词不一样 → 旧照片不能复用。
+   * ⚠️ 2026-12-02：词按【这一天自己的日期】取（不是今天的词）——
+   *   补卡也要写「那一天本来该写的词」，
+   *   这样「词的序号」跟「打卡日期」始终对得上。 */
+  const randomWord = R.checkinWordForDate(checkDate);
   await db.execute(
     `INSERT INTO checkin
        (id, flag_id, user_id, day_index, check_date, weight, handwrite, random_word, note, status, is_makeup, is_node_day)
@@ -647,12 +678,13 @@ async function ensureCheckin(f, day) {
  * ---------------------------------------------------------------------------
  * 【参数】
  *   userId / flagId / dayIndex / weight —— 必填
- *   photoUrl   打卡照（物证，必填）
- *   handwrite  用户手写的词（可选）—— 不填就默认用服务端下发的随机词
- *   note       心情 / 体悟（可选，最多 15 字）
+ *   photoUrl   打卡照（物证，必填）—— 兼容路径：已经有公网地址了
+ *   photoBuffer 打卡照二进制（Buffer）—— 新路径：判定通过后才上传 COS
+ *   handwrite  用户手写的词（可选）—— 不填就默认用服务端下发的打卡词
+ *   note       心情 / 体悟（可选，最多 100 字）
  *   photos     补充照片 URL 数组（可选，最多 3 张，第 1 张为封面）
  */
-async function submitCheckin({ userId, flagId, dayIndex, weight, handwrite, photoUrl, note, photos }) {
+async function submitCheckin({ userId, flagId, dayIndex, weight, handwrite, photoUrl, photoBuffer, photoExt, note, photos }) {
   const f = await db.queryOne('SELECT * FROM flag WHERE id = ?', [flagId]);
   if (!f) throw new BizError(ERR.NOT_FOUND, '这个 Flag 不存在');
   if (f.user_id !== userId) throw new BizError(ERR.FORBIDDEN, '这不是你的 Flag');
@@ -670,9 +702,20 @@ async function submitCheckin({ userId, flagId, dayIndex, weight, handwrite, phot
   if (day > dayNow) {
     throw new BizError(ERR.CONFLICT, '还没到这一天，不能提前打卡');
   }
-  if (!(Number(weight) > 0)) throw new BizError(ERR.PARAM, '请填写体重秤读数');
 
-  /* 心情 / 体悟：最多 15 字，超了直接拒收（需求规格 R2.11） */
+  /* ⚠️ 2026-12-02：打卡页【删掉「体重秤读数」输入框】——
+   *   体重不再由用户手填，改由 AI 从打卡照片里读秤面读数。
+   *   所以这里【不再强制要求 weight】：
+   *     · 客户端带了 weight（旧版本客户端）→ 照旧写入，属于兼容路径
+   *     · 客户端没带 weight（现在的小程序）→ 由 AI 从照片读，读不到时兜底
+   *
+   * ⚠️ 这样做的理由：原来「weight 必填 + 手填」这套做法有个隐含前提 ——
+   *   用户会照着秤填数。删掉输入框后这个前提没了，
+   *   如果这里还拦着，打卡功能直接不可用。 */
+  const hasWeight = Number.isFinite(Number(weight)) && Number(weight) > 0;
+  const weightVal = hasWeight ? Number(weight) : 0;
+
+  /* 心情 / 体悟：最多 100 字，超了直接拒收（2026-12-02 从 15 字放宽） */
   const noteText = String(note || '').trim();
   if (noteText.length > R.CHECKIN_NOTE_MAX) {
     throw new BizError(ERR.PARAM, `心情最多 ${R.CHECKIN_NOTE_MAX} 字`);
@@ -681,24 +724,194 @@ async function submitCheckin({ userId, flagId, dayIndex, weight, handwrite, phot
   /* 补充照片：最多 3 张 */
   const photoList = Array.isArray(photos) ? photos.filter(Boolean).slice(0, R.MAX_EXTRA_PHOTOS) : [];
 
+  /* ⚠️ 2026-12-02：打卡照是【必填】的物证 ——
+   *   没有照片就没有「物证」，打卡没有意义。
+   *   （以前这里是允许空照片的，因为照片只是「补充材料」；
+   *    现在打卡照本身就是判定依据，必须有。） */
+  const hasBuffer = Buffer.isBuffer(photoBuffer) && photoBuffer.length > 0;
+  if (!hasBuffer && !photoUrl) {
+    throw new BizError(ERR.PARAM, '请先拍一张打卡照');
+  }
+
   const ck = await ensureCheckin(f, day);
   if (ck.status === 'ok') throw new BizError(ERR.CONFLICT, '这天已经打过卡了');
   if (ck.status === 'rejected') throw new BizError(ERR.CONFLICT, '这天已经错过补卡窗口');
 
-  /* ⚠️ 手写词以【服务端下发的随机词】为准 ——
+  /* ⚠️ 手写词以【服务端下发的打卡词】为准 ——
    *   用户在页面上看到的是哪个词，库里就得是哪个词。
    *   AI 判定时会拿照片里的手写词跟这个比对，
-   *   所以这里不能信任前端传回来的值 —— 前端传错了就以服务端为准。 */
-  const randomWord = ck.random_word || R.randomCheckinWord();
+   *   所以这里不能信任前端传回来的值 —— 前端传错了就以服务端为准。
+   * ⚠️ 2026-12-02：词改成按日期取，
+   *   兜底时也用【这一天自己的日期】算，不能用今天的词。 */
+  const randomWord = ck.random_word || R.checkinWordForDate(ck.check_date);
   const handwriteText = String(handwrite || '').trim() || randomWord;
   if (handwriteText.length > 200) throw new BizError(ERR.PARAM, '手写词最多 200 字');
 
+  /* ======================================================================
+   * 【核心】同步 AI 判定 —— 先判后传
+   * ---------------------------------------------------------------------
+   * 【为什么是「先判后传」】
+   *   照片先在服务器内存里转成 base64 交给 AI 判定，
+   *   【判定通过了才上传 COS】——
+   *   这样不合格的照片【永远不会留在 COS 里】，
+   *   也不用给方舟喂一个公网可访问的地址。
+   *
+   * 【为什么判定不通过时【什么都不写】】
+   *   不写 photo_url、不写体重、不写留言、不改 status。
+   *   → checkin 保持 status='pending'，跟「这天完全没打卡」是同一个状态
+   *   → 用户可以【无限次】重新提交（不会撞「已经错过补卡窗口」那道闸）
+   *   → 凌晨断卡判定照常工作，重拍多少次都不会多扣一次断卡
+   * ====================================================================== */
+  /* ⚠️【这个计数必须在【判定之前】取】
+   *   因为「这次失败」本身也会往 ai_review 里写一条记录 ——
+   *   判定完再数，会把「这一次」也算进去，次数就永远差一拍。
+   *   判定前数出来的才是【之前失败过几次】。
+   *
+   * ⚠️ 计数用数据库，不靠前端传参 ——
+   *   用户刷新页面、换设备重试都照样生效。 */
+  const priorFailures = await countAiFailures(ck.id);
+
+  const judged = await judgeCheckinPhoto({
+    photoBuffer: hasBuffer ? photoBuffer : null,
+    photoUrl: hasBuffer ? '' : photoUrl,
+    photoExt,
+    targetWord: randomWord,
+    checkinId: ck.id,
+    userWeight: hasWeight ? weightVal : null,
+    handwrite: handwriteText,
+  });
+
+  /* ---- AI 判定失败 ----
+   * ⚠️⚠️ 这里【按失败种类分两种完全不同的口径】（用户口径 2026-12-02）：
+   *
+   *   ① timeout（模型太慢/超时）
+   *      第 1 次 → 提示「识别有点慢，请再点一次提交」（照片不用重拍）
+   *      第 2 次 → 【放行本次打卡】
+   *                （不能因为模型慢就一直拦着用户）
+   *
+   *   ② auth / server / network（服务根本不可用）
+   *      → 【永远不通过】，不管重试多少次
+   *      → 提示「网络异常，识别服务暂时不可用，晚点再试」
+   *      → 这相当于「断网了」，用户要联系客服，
+   *        不是在打卡页重试能解决的
+   *
+   *   ⚠️ ① 的计数器【只数 timeout】（见 countAiFailures）。
+   *      如果把 401 也数进去，它第 2 次就会被放行 ——
+   *      等于 AI 从头到尾没工作过，用户照样能打卡成功。
+   *      这正是 2026-12-02 实际发生的 bug。 */
+  if (!judged.ok) {
+    const kind = judged.errorKind || aiReview.AI_ERROR_KIND.NETWORK;
+    logger.warn('AI 判定失败', { checkinId: ck.id, err: judged.aiError, kind, priorFailures });
+
+    if (kind === aiReview.AI_ERROR_KIND.TIMEOUT) {
+      /* ---- 超时：两次提交口径 ---- */
+      if (priorFailures < 1) {
+        /* 第 1 次 → 让用户重试，什么都不写 */
+        return {
+          ok: false,
+          code: 'AI_TIMEOUT',
+          checkinId: ck.id,
+          randomWord,
+          issues: [],
+          message: '识别有点慢，请再点一次提交',
+        };
+      }
+
+      /* 第 2 次及以后 → 放行（体重用兜底值） */
+      logger.info('AI 连续超时，放行本次打卡', { checkinId: ck.id, priorFailures });
+    } else {
+      /* ---- 服务不可用（401 / 5xx / 网络）：永不通过 ----
+       * ⚠️ 这里【绝不能放行】——
+       *   服务没接通的时候放行，等于「AI 判定形同虚设」，
+       *   用户拍张风景照都能打卡成功。 */
+      logger.error('AI 服务不可用，本次打卡不放行', { checkinId: ck.id, kind });
+      return {
+        ok: false,
+        code: 'AI_UNAVAILABLE',
+        checkinId: ck.id,
+        randomWord,
+        issues: [],
+        message: '网络异常，识别服务暂时不可用，晚点再试',
+      };
+    }
+  }
+
+  /* ---- 照片不合格 → 什么都不写，让用户重拍重提 ----
+   * ⚠️ 这里必须【在上传 COS 之前】返回 ——
+   *   不合格的照片永远不该进 COS（也不该进数据库）。
+   *   数据库里 checkin 保持 status='pending'、photo_url 为空，
+   *   跟「这天完全没打卡」是同一个状态：
+   *     · 用户可以无限次重提（不会撞「已经错过补卡窗口」那道闸）
+   *     · 凌晨断卡判定照常工作，重拍多少次都不多扣一次断卡 */
+  if (judged.issues && judged.issues.length > 0) {
+    logger.info('打卡照片不合格，未落库', {
+      flagId, day,
+      /* ⚠️ 用户只看到一条（最该先改的），这里记完整清单便于排查 */
+      issues: judged.issues.map(function (x) { return x.code; }).join(','),
+      allIssues: (judged.allIssues || []).join(','),
+    });
+    return {
+      ok: false,
+      code: 'PHOTO_REJECTED',
+      checkinId: ck.id,
+      randomWord,
+      /* ⚠️ 这里只放【一条】—— 用户一次只改一件事 */
+      issues: judged.issues,
+      /* ⚠️ 完整清单只给日志/面板排查用，不发给小程序用户 */
+      allIssues: judged.allIssues || [],
+      message: '照片有点问题，请按提示重拍',
+    };
+  }
+
+  /* ---- 判定通过 → 这时才上传 COS ---- */
+  let finalPhotoUrl = photoUrl || '';
+  if (hasBuffer) {
+    try {
+      const up = await cos.uploadCheckinPhoto(photoBuffer, photoExt || 'jpg');
+      finalPhotoUrl = up.url;
+    } catch (e) {
+      /* COS 上传失败 → 打卡不能算成功（照片是物证，必须存下来）*/
+      logger.error('打卡照上传 COS 失败', { checkinId: ck.id, err: e.message });
+      throw new BizError(ERR.SERVER, '照片保存失败，请重试');
+    }
+  }
+
+  /* ---- 体重：AI 读到就用 AI 的，读不到就用兜底值 ----
+   * ⚠️ 0 是危险的假数据（结算时会当成「达标」）——
+   *   所以任何时候都不能把 0 当体重写进去。 */
+  let finalWeight = weightVal;
+  if (judged.scaleReading !== null && judged.scaleReading !== undefined
+      && isFinite(judged.scaleReading) && judged.scaleReading > 0) {
+    finalWeight = Number(judged.scaleReading.toFixed(2));
+  } else if (!hasWeight) {
+    /* AI 没读到体重（降级放行 / AI 没开）→ 沿用上一次已知体重 */
+    const prev = await db.queryOne(
+      'SELECT cur_weight, start_weight FROM flag WHERE id = ?',
+      [flagId]
+    );
+    finalWeight = normalizeWeight(prev && prev.cur_weight)
+      ?? normalizeWeight(prev && prev.start_weight)
+      ?? 0;
+  }
+
+  /* ---- 落库 ----
+   * ⚠️⚠️ 这里【绝对不能写 status】！
+   *   「写 status='ok'」的权限归 applyVerdict 独占（它有幂等保护）——
+   *   如果这里先写了 status='ok'，applyVerdict 里的
+   *   `AND status <> 'ok'` 条件就永远不成立，
+   *   结果是【打卡天数永远不 +1】（正常流程直接坏掉）。
+   *
+   *   这里只写「照片、体重、留言、是否节点日」这些内容字段。 */
   await db.execute(
     `UPDATE checkin
-        SET weight = ?, handwrite = ?, photo_url = ?, note = ?, status = 'pending',
+        SET weight = ?, handwrite = ?, photo_url = ?, note = ?,
             is_node_day = ?, updated_at = NOW()
       WHERE id = ?`,
-    [weight, handwriteText, photoUrl || '', noteText, R.isNodeDay(f.period_days, day) ? 1 : 0, ck.id]
+    [
+      finalWeight, handwriteText, finalPhotoUrl, noteText,
+      R.isNodeDay(f.period_days, day) ? 1 : 0,
+      ck.id,
+    ]
   );
 
   /* 补充照片：整份替换（重拍后重新提交时不会留下旧图） */
@@ -711,87 +924,242 @@ async function submitCheckin({ userId, flagId, dayIndex, weight, handwrite, phot
     );
   }
 
-  await db.execute('UPDATE flag SET cur_weight = ? WHERE id = ?', [weight, flagId]);
+  /* 当前体重跟着更新（首页主卡显示它） */
+  if (finalWeight > 0) {
+    await db.execute('UPDATE flag SET cur_weight = ? WHERE id = ?', [finalWeight, flagId]);
+  }
 
-  logger.info('打卡已提交，等待 AI 判定', { flagId, day, weight, randomWord, extraPhotos: photoList.length });
-
-  /* ---- 触发 AI 判定（异步，不阻塞接口返回）----
-   * 前端提交后立刻返回「已提交」，然后轮询 GET /api/flags/:id/checkins 看结果。
-   * 判定是「初筛」：AI 说通过 → 计入打卡天数；AI 说驳回 → 转人工复核。
-   * ⚠️ 这里是 fire-and-forget：AI 挂了也不能让用户打卡失败。 */
-  runAiReview({
+  /* ---- 计入打卡天数 / 重算连续天数 ----
+   * ⚠️ 复用官方的 applyVerdict —— checked_days / streak 的算法完全一致，
+   *    不在这里重写一遍。
+   * ⚠️ reason 里要说清楚「这次是不是真的判定过」——
+   *    超时放行的那次，ai_verdict 存的是「AI 超时后放行」，
+   *    以后人工查这条记录时能看出来它跟「正常判定通过」不是一回事。 */
+  await applyVerdict({
     checkinId: ck.id,
     flagId,
     day,
-    weight,
-    handwrite: handwriteText,
-    randomWord,
-    photoUrl: photoUrl || '',
-  }).catch((e) => {
-    logger.error('AI 判定调度失败', { checkinId: ck.id, err: e.message });
+    verdict: 'ok',
+    score: null,
+    /* ⚠️ ai_verdict 是给用户看的短文案（打卡记录列表会显示它），
+     *   ai_reason 是给排查看的详细依据 —— 两个字段分开存。 */
+    verdictText: judged.ok ? '判定通过' : 'AI 超时后放行',
+    reason: judged.ok ? 'AI 判定通过' : 'AI 连续超时，第 2 次提交后放行',
   });
 
-  return { checkinId: ck.id, status: 'pending', randomWord };
+  logger.info('打卡成功', {
+    flagId, day, weight: finalWeight, randomWord,
+    extraPhotos: photoList.length, aiOk: judged.ok,
+  });
+
+  return {
+    ok: true,
+    code: '',
+    checkinId: ck.id,
+    randomWord,
+    weight: finalWeight > 0 ? finalWeight : null,
+    issues: [],
+  };
 }
 
+/* ===========================================================================
+ * 四之二、AI 判定（同步）
+ * ========================================================================= */
+
 /**
- * 执行 AI 判定，并把结果写回 checkin + flag 统计字段
+ * 判定一次打卡照片
+ * ---------------------------------------------------------------------------
+ * 【两种图片来源】
+ *   photoBuffer —— 新路径：服务器内存里的二进制 → 转 base64 data URI
+ *   photoUrl    —— 兼容路径：已经有公网地址（开发工具面板 / 历史数据）
  *
- * 【为什么不阻塞 submitCheckin】
- *   AI 调用要几秒到几十秒。放在接口里同步等，用户会以为卡死了；
- *   抛错还会让「打卡」直接失败。所以拆成异步任务，由前端轮询结果。
+ * 【返回】
+ *   {
+ *     ok:              判定是否成功（false = AI 挂了，不是「照片不合格」）
+ *     aiError:         失败原因
+ *     scaleReading:    AI 读到的体重（读不到是 null）
+ *     handwriteText:   AI 读到的手写内容
+ *     issues:          给用户看的问题清单（照片不合格时才非空）
+ *   }
+ * ---------------------------------------------------------------------------
  */
-async function runAiReview({ checkinId, flagId, day, weight, handwrite, randomWord, photoUrl }) {
-  /* 没有照片没法判 —— 直接置为通过，交给人工复核 */
-  if (!photoUrl) {
-    await applyVerdict({ checkinId, flagId, day, verdict: 'pass', score: null, reason: '未上传照片，转人工复核' });
-    return;
+async function judgeCheckinPhoto({ photoBuffer, photoUrl, photoExt, targetWord, checkinId, userWeight, handwrite }) {
+  let photoDataUri = '';
+  if (Buffer.isBuffer(photoBuffer) && photoBuffer.length > 0) {
+    const mime = guessMime(photoExt);
+    photoDataUri = `data:${mime};base64,${photoBuffer.toString('base64')}`;
   }
 
   let r;
   try {
     r = await aiReview.reviewCheckin({
+      photoDataUri,
       photoUrl,
-      userWeight: weight,
+      userWeight,
       userHandwrite: handwrite,
-      randomWord: randomWord || handwrite,
+      randomWord: targetWord,
       checkinId,
     });
   } catch (e) {
-    logger.error('AI 判定异常，转人工复核', { checkinId, err: e.message });
-    /* 模型故障不能直接驳回用户 —— 一律「存疑」转人工 */
-    await applyVerdict({ checkinId, flagId, day, verdict: 'doubt', score: null, reason: 'AI 判定异常，转人工复核' });
-    return;
+    logger.error('AI 判定异常', { checkinId, err: e.message });
+    return {
+      ok: false,
+      aiError: e.message,
+      errorKind: e.kind || aiReview.AI_ERROR_KIND.NETWORK,
+      scaleReading: null,
+      issues: [],
+    };
   }
 
-  /* AI 说「通过」，但读到的秤面读数跟用户填的对不上 → 转人工复核，不直接驳回 */
-  let verdict = r.verdict;
-  if (verdict === 'pass' && r.readingMismatch) {
-    verdict = 'doubt';
+  /* AI 没开 → 直接放行（不判定，让打卡正常走通），不算失败 */
+  if (r.aiEnabled === false) {
+    return { ok: true, aiError: '', errorKind: '', scaleReading: null, issues: [] };
   }
 
-  /* AI 的 verdict 取值：pass / rejected / doubt
-   * 对应 checkin.status：ok / rejected / pending（存疑保持待审，转人工） */
-  const status = verdict === 'pass' ? 'ok' : (verdict === 'rejected' ? 'rejected' : 'pending');
+  /* AI 挂了 → 交给上层决定「重试」还是「永不通过」
+   * ⚠️ errorKind 必须透传 —— 上层靠它区分：
+   *   timeout → 两次提交后放行
+   *   auth/server/network → 永远不通过 */
+  if (!r.ok) {
+    return {
+      ok: false,
+      aiError: r.aiError || 'AI 判定失败',
+      errorKind: r.errorKind || aiReview.AI_ERROR_KIND.NETWORK,
+      scaleReading: null,
+      issues: [],
+    };
+  }
 
-  await applyVerdict({
-    checkinId, flagId, day,
-    verdict: status,
-    score: r.score,
-    reason: r.reason,
-  });
+  /* ---- 照片不合格 → 翻译成给用户看的固定文案 ---- */
+  const issues = checkinIssues.describeIssues(r, targetWord);
+  const blocking = checkinIssues.blockingIssues(issues);
+
+  if (blocking.length > 0) {
+    /* ⚠️【只给用户看最该说的那一条】——
+     *   AI 判定不合格时经常同时命中好几个（照片一糊，
+     *   字看不清 + 秤读不到 会一起冒出来）。
+     *   全倒给用户的话：一屏放不下、用户不知道先改哪个、
+     *   改了第一个还是失败（根因是「糊」）→ 挫败感很强。
+     *
+     *   所以这里【只取优先级最高的那一条】给用户，
+     *   其余的留在日志里（排查看得见，用户不用看）。
+     *   用户改好重新提交，如果那条还不行，下一次就会轮到它。 */
+    const primary = checkinIssues.pickPrimaryIssue(blocking);
+    logger.info('打卡照片不合格', {
+      checkinId,
+      issues: blocking.map(x => x.code).join(','),
+      shown: primary ? primary.code : '',
+    });
+    return {
+      ok: true,               /* 判定本身成功了，只是照片不合格 */
+      aiError: '',
+      scaleReading: r.scaleReading,
+      /* ⚠️ 这里只放【一条】—— 前端直接把它渲染成标题 + 正文 */
+      issues: primary ? [primary] : [],
+      /* ⚠️ 完整问题清单只给日志/排查用，不发给用户 */
+      allIssues: blocking.map(x => x.code),
+    };
+  }
+
+  /* 通过（可能带非阻塞提示，比如 SUSPICIOUS 开关关着时的提示）*/
+  return {
+    ok: true,
+    aiError: '',
+    scaleReading: r.scaleReading,
+    issues: [],
+    warnings: issues,
+  };
 }
 
 /**
- * 把判定结果写回 checkin，并同步 flag 的打卡统计
+ * 数一数这个打卡记录已经【超时】过几次
+ * ---------------------------------------------------------------------------
+ *   口径：ai_review 表里 biz_id = checkinId 且 verdict = 'error_timeout' 的条数。
+ *
+ *   ⚠️⚠️ 【只数超时，不数服务不可用】
+ *     'error_timeout'  = 模型太慢 → 可以「两次提交后放行」
+ *     'error_service'  = 401 / 5xx / 网络不通 → 【永远不通过】
+ *
+ *   如果把 401 也数进来，它第 2 次就会被当成「超时放行」——
+ *   等于 AI 从头到尾没工作过，用户照样能打卡成功。
+ *   （2026-12-02 实际发生的 bug 就是这个。）
+ *
+ *   ⚠️ 用数据库计数而不是前端传参 ——
+ *     用户刷新页面、换设备重试都照样生效。
  */
-async function applyVerdict({ checkinId, flagId, day, verdict, score, reason }) {
-  await db.execute(
-    `UPDATE checkin
-        SET status = ?, ai_verdict = ?, ai_score = ?, ai_reason = ?, updated_at = NOW()
-      WHERE id = ?`,
-    [verdict, reason || '', score, reason || '', checkinId]
-  );
+async function countAiFailures(checkinId) {
+  try {
+    const row = await db.queryOne(
+      `SELECT COUNT(*) AS c FROM ai_review
+        WHERE biz_type = 'checkin' AND biz_id = ? AND verdict = 'error_timeout'`,
+      [checkinId]
+    );
+    return row ? Number(row.c) || 0 : 0;
+  } catch (e) {
+    logger.error('AI 失败次数统计出错', { checkinId, err: e.message });
+    return 0;
+  }
+}
+
+/**
+ * 按扩展名猜图片 MIME（决定 base64 data URI 的前缀）
+ * ⚠️ 方舟要求 mime_type 必须跟实际格式一致，猜错会直接报错。
+ */
+function guessMime(ext) {
+  const e = String(ext || '').toLowerCase().replace(/[^a-z]/g, '');
+  if (e === 'png') return 'image/png';
+  if (e === 'webp') return 'image/webp';
+  return 'image/jpeg';
+}
+
+
+/**
+ * 把判定结果写回 checkin，并同步 flag 的打卡统计
+ * ---------------------------------------------------------------------------
+ * ⚠️ 2026-12-02：【幂等化】—— 同一天被并发判定通过时，checked_days 只 +1
+ *
+ * 【为什么需要】
+ *   原来这里是无条件 `checked_days + 1`。
+ *   如果同一天的两个请求都判定通过（比如用户开了两个小程序、
+ *   或者慢网时狂点提交），打卡天数会被【+2】——
+ *   进度条会超过实际天数，结算时的「打卡够天数」判定也跟着错。
+ *
+ *   ⚠️ 这是 v1 就有的老问题（v1 写的是 status='pending'，
+ *      两个并发请求都能通过 `ck.status === 'ok'` 那道检查）。
+ *
+ * 【怎么修】
+ *   把「写 status='ok'」的权限收归本函数独占：
+ *   UPDATE 加上 `AND status <> 'ok'` 条件，
+ *   affectedRows === 0 说明「别人已经写过这一条了」→ 直接跳过计数。
+ *
+ * 【不影响正常流程】
+ *   单次提交时 status 一定不是 'ok'（submitCheckin 已经拦过了），
+ *   UPDATE 一定命中，行为跟原来完全一样。
+ */
+async function applyVerdict({ checkinId, flagId, day, verdict, score, reason, verdictText }) {
+  /* ⚠️ 只有「判定为通过」才需要做幂等保护 ——
+     其它状态（pending / rejected）的重复写入没有副作用。 */
+  if (verdict === 'ok') {
+    const res = await db.execute(
+      `UPDATE checkin
+          SET status = 'ok', ai_verdict = ?, ai_score = ?, ai_reason = ?, updated_at = NOW()
+        WHERE id = ? AND status <> 'ok'`,
+      [verdictText || reason || '', score, reason || '', checkinId]
+    );
+
+    /* affectedRows === 0 → 这一条已经被别的请求判定通过了 → 不能再计数 */
+    if (res && Number(res.affectedRows) === 0) {
+      logger.info('打卡已由其它请求判定通过，跳过重复计数', { checkinId, flagId, day });
+      return;
+    }
+  } else {
+    await db.execute(
+      `UPDATE checkin
+          SET status = ?, ai_verdict = ?, ai_score = ?, ai_reason = ?, updated_at = NOW()
+        WHERE id = ?`,
+      [verdict, reason || '', score, reason || '', checkinId]
+    );
+  }
 
   if (verdict !== 'ok') {
     logger.info('打卡判定未通过', { checkinId, flagId, day, verdict });
@@ -868,9 +1236,17 @@ async function settleFlag(flagId, opt = {}) {
         ORDER BY day_index DESC LIMIT 1`,
       [flagId]
     );
-    const finalWeight = finalCk
-      ? Number(finalCk.weight)
-      : (f.cur_weight === null ? null : Number(f.cur_weight));
+    /* ⚠️ 2026-12-02：体重改由 AI 从打卡照片里读，
+     *   AI 没读到秤面读数时这一列是 0 —— 0 不是「真的 0 公斤」，
+     *   所以每一处读体重都必须过 normalizeWeight（0 → null）。
+     *
+     *   取最终体重的顺序（跟原逻辑一致，只是加了归一化 + 多一级回退）：
+     *     ① 最近一次【打卡通过】的节点日体重
+     *     ② ①读不到（0 / null）→ 回退到 flag.cur_weight（最近一次 AI 读到的体重）
+     *     ③ 还是没有 → null → rules.judgeOutcome 判「缺少最终体重数据，判负」
+     */
+    const finalWeight = (finalCk ? normalizeWeight(finalCk.weight) : null)
+      ?? normalizeWeight(f.cur_weight);
 
     const outcome = R.judgeOutcome({
       periodDays: f.period_days,
@@ -1046,7 +1422,6 @@ module.exports = {
   settleFlag,
   cancelFlag,
   syncLifecycles,
-  runAiReview,
   applyVerdict,
   ensureCheckin,
   refreshTierByWitness,

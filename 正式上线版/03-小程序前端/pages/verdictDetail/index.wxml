@@ -13,7 +13,7 @@
 
   【⚠️ 关键口径（2026-11-23 用户口径）】
     判定详情页必须跟着【当前待判节点】走 ——
-    物证、体重、随机词都要对应「我正要判的那一步」，不能是写死的一套数。
+    物证、体重、打卡词都要对应「我正要判的那一步」，不能是写死的一套数。
     —— 这里所有数字都从后端 GET /api/witness/panel/:flagId 的 nodes 里取。
 -->
 <view class="page">
@@ -81,7 +81,7 @@
         </view>
         <view class="chk">
           <k-icon name="checkCircle" color="#0B7C4B" size="28" />
-          <text>手写随机词匹配「{{wordText}}」</text>
+          <text>手写打卡词匹配「{{wordText}}」</text>
         </view>
       </view>
       <view class="field-hint vd-hint">

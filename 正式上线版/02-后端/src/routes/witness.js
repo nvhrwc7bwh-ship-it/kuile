@@ -17,7 +17,7 @@
 const express = require('express');
 const db = require('../db');
 const { requireAuth } = require('../middleware/auth');
-const { ok, BizError, ERR, newId, addDays } = require('../utils');
+const { ok, BizError, ERR, newId, addDays, normalizeWeight } = require('../utils');
 const R = require('../domain/rules');
 const flagService = require('../services/flagService');
 
@@ -197,7 +197,7 @@ async function buildWitnessGroup(flagId, viewerId) {
           mine: true,
         }] : []),
       /* 该节点的物证 */
-      weight: ck && ck.weight !== null ? Number(ck.weight) : null,
+      weight: ck ? normalizeWeight(ck.weight) : null,
       randomWord: ck ? ck.random_word || '' : '',
       photoUrl: ck ? ck.photo_url || '' : '',
       /* AI 筛查结果（demo: AI 筛查结果那三条）*/
@@ -274,7 +274,7 @@ async function buildWitnessGroup(flagId, viewerId) {
     deposit: Number(f.deposit_amount),
     startWeight: Number(f.start_weight),
     targetWeight: Number(f.target_weight),
-    curWeight: f.cur_weight === null ? null : Number(f.cur_weight),
+    curWeight: normalizeWeight(f.cur_weight),
     checkedDays: f.checked_days,
     progress: f.period_days > 0
       ? Math.round((f.checked_days || 0) / f.period_days * 100)

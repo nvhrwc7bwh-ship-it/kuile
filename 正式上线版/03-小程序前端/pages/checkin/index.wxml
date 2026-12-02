@@ -21,10 +21,10 @@
       </view>
     </view>
 
-    <!-- ============ 打卡照（物证）：随机词 + 照片 + 打卡说明 ============ -->
+    <!-- ============ 打卡照（物证）：打卡词 + 照片 + 打卡说明 ============ -->
     <view class="pad">
       <view class="ci-hero">
-        <view class="ci-hero-tag">{{isMakeup ? '补卡随机词' : '今日随机词'}}</view>
+        <view class="ci-hero-tag">{{isMakeup ? '补卡打卡词' : '今日打卡词'}}</view>
         <view class="ci-hero-word">{{randomWord}}</view>
 
         <!-- 打卡照：拍完才能提交 -->
@@ -68,8 +68,8 @@
                     <k-icon name="pencil" color="#FFFFFF" size="32" />
                   </view>
                   <view class="ci-guide-body">
-                    <view class="ci-guide-t">手写随机词</view>
-                    <view class="ci-guide-s">把今天的随机词手写在纸上，一起拍进去</view>
+                    <view class="ci-guide-t">手写打卡词</view>
+                    <view class="ci-guide-s">把今天的打卡词手写在纸上，一起拍进去</view>
                   </view>
                 </view>
               </view>
@@ -79,20 +79,12 @@
       </view>
     </view>
 
-    <!-- ============ 体重秤读数（物证的一部分）============ -->
-    <view class="section">
-      <view class="section-head">
-        <text class="section-title">体重秤读数</text>
-      </view>
-      <view class="card">
-        <view class="field">
-          <view class="field-label">今天称的多少（kg） <text class="req">*</text></view>
-          <input class="input" type="digit" placeholder-class="ph"
-                 placeholder="例：63.5"
-                 value="{{weight}}" bindinput="onWeightInput" />
-        </view>
-      </view>
-    </view>
+    <!-- ⚠️ 2026-12-02：「体重秤读数」输入栏已删除。
+         体重改由 AI 直接从打卡照片里的秤面读数识别（后端回写）。
+         —— demo 的打卡页本来就没有这个输入框，
+            体重是照片的一部分（打卡照必须拍到秤），用户不该手填两遍。
+         【打卡说明】里仍然写着「体重秤 · 拍到秤上的读数」，
+         那是在说【照片里要拍到什么】，不是让用户填数字。 -->
 
     <!-- ============ 心情 / 体悟：可选，最多 15 字 ============ -->
     <view class="section">
@@ -134,14 +126,48 @@
     </view>
 
     <!-- ============ 判定结果 ============ -->
+    <!-- ⚠️ 2026-12-02：判定改成【同步】了 ——
+         提交后当场就有结果，不需要轮询。
+         · result.ok           → 打卡成功
+         · result.issues[]     → 照片哪几个地方不合格（文案全是后端写死的）
+         · result.timeout      → AI 超时，照片保留，直接再点一次提交就行
+         · result.unavailable  → AI 服务不可用（401/断网），照片保留，晚点再试
+                              （⚠️ 这两种【都不清照片】，只有「照片不合格」才清） -->
     <view class="section" wx:if="{{result}}">
       <view class="card result-card">
-        <view class="result-icon {{result.ok ? 'result-ok' : 'result-no'}}">
-          <k-icon name="{{result.ok ? 'check' : 'alert'}}" color="#FFFFFF" size="40" />
+        <!-- ⚠️ 只有成功才显示图标（绿勾）。
+             失败时【不显示红色三角感叹号】——
+             失败信息就在下面的标题和正文里，
+             再加一个感叹号只是重复强调，反而吓人。 -->
+        <view class="result-icon result-ok" wx:if="{{result.ok}}">
+          <k-icon name="check" color="#FFFFFF" size="40" />
         </view>
-        <text class="result-title">{{result.ok ? '打卡通过' : '这张照片没通过'}}</text>
-        <text class="result-reason">{{result.verdict}}</text>
-        <button class="btn btn-ghost btn-sm" bindtap="retake" wx:if="{{!result.ok}}">重拍一张</button>
+        <text class="result-title">{{result.ok ? '打卡成功' : (result.timeout ? '识别有点慢' : (result.unavailable ? '网络异常' : (result.issues[0] ? result.issues[0].title : '这张照片还差一点')))}}</text>
+
+        <!-- 成功：显示 AI 读到的体重 -->
+        <text class="result-reason" wx:if="{{result.ok && result.weightText}}">
+          本次体重 {{result.weightText}}
+        </text>
+
+        <!-- 超时：提示直接再提交，不用重拍 -->
+        <view class="result-reason" wx:if="{{result.timeout}}">
+          照片识别服务暂时没响应，直接再点一次「提交打卡」就行。
+        </view>
+
+        <!-- 服务不可用：晚点再试 -->
+        <view class="result-reason" wx:if="{{result.unavailable}}">
+          识别服务暂时不可用，晚点再试。
+        </view>
+
+        <!-- 不合格：只显示【最该先改的那一条】的正文 ——
+             标题已经显示在上面的 result-title 里了，这里不重复 -->
+        <view class="result-reason" wx:for="{{result.issues}}" wx:key="code">
+          <text>{{item.text}}</text>
+        </view>
+
+        <!-- ⚠️ 只有「照片不合格」才需要重拍 ——
+             超时 / 服务不可用都保留照片，点下面这个按钮会把照片也清掉 -->
+        <button class="btn btn-ghost btn-sm" bindtap="retake" wx:if="{{!result.ok && !result.timeout && !result.unavailable}}">重拍一张</button>
       </view>
     </view>
   </block>
@@ -152,7 +178,7 @@
             bindtap="submit"
             loading="{{submitting}}"
             disabled="{{submitting || !shotReady}}">
-      {{submitting ? '正在判定…' : (shotReady ? (isMakeup ? '补上这张卡' : '提交打卡') : '先拍张照才能打卡')}}
+      {{submitting ? '正在识别照片…' : (shotReady ? (isMakeup ? '补上这张卡' : '提交打卡') : '先拍张照才能打卡')}}
     </button>
   </view>
 </view>

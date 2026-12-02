@@ -537,6 +537,88 @@ test('7 天档 2 个节点，14 天档 3 个节点', () => {
 });
 
 /* ---------------------------------------------------------------------------
+ * 九、每日打卡词（2026-12-02 起：366 个词按顺序循环）
+ * ------------------------------------------------------------------------ */
+group('每日打卡词');
+
+test('词表有 366 个词', () => {
+  assert.strictEqual(R.CHECKIN_WORDS.length, 366);
+});
+
+test('基准日 2026-12-02 = 第 1 个词「日出」', () => {
+  assert.strictEqual(R.WORD_EPOCH, '2026-12-02');
+  assert.strictEqual(R.wordOfDay('2026-12-02'), '日出');
+  assert.strictEqual(R.wordIndexOfDay('2026-12-02'), 1);
+});
+
+test('词按序号顺序推进：第 2 天「喜风」、第 3 天「平川」', () => {
+  assert.strictEqual(R.wordOfDay('2026-12-03'), '喜风');
+  assert.strictEqual(R.wordOfDay('2026-12-04'), '平川');
+  assert.strictEqual(R.wordIndexOfDay('2026-12-04'), 3);
+});
+
+test('第 366 天是最后一个词「向简」', () => {
+  assert.strictEqual(R.wordOfDay('2027-12-02'), '向简');
+  assert.strictEqual(R.wordIndexOfDay('2027-12-02'), 366);
+});
+
+test('第 367 天回到第 1 个词「日出」（第二轮开始）', () => {
+  assert.strictEqual(R.wordOfDay('2027-12-03'), '日出');
+  assert.strictEqual(R.wordIndexOfDay('2027-12-03'), 1);
+});
+
+test('基准日之前的日子也能取到词（不越界）', () => {
+  /* 基准日前一天 = 第 366 个词（往回退一格） */
+  assert.strictEqual(R.wordOfDay('2026-12-01'), '向简');
+  assert.strictEqual(R.wordIndexOfDay('2026-12-01'), 366);
+  /* 再往前退 30 天 = 第 337 个词（366 - 30 + 1，不是越界，是正常往回推） */
+  assert.strictEqual(R.wordIndexOfDay('2026-11-02'), 337);
+  assert.strictEqual(R.wordOfDay('2026-11-02'), R.CHECKIN_WORDS[336]);
+});
+
+test('连续 730 天严格按顺序循环两轮，无跳号无重复位', () => {
+  /* 从基准日往后推 730 天（正好两轮），
+   * 每天的序号必须是 (i % 366) + 1，词也必须严格对应 */
+  for (let i = 0; i < 730; i++) {
+    const d = new Date(Date.UTC(2026, 11, 2) + i * 86400000);
+    const ds = d.toISOString().slice(0, 10);
+    const expectIdx = (i % 366) + 1;
+    assert.strictEqual(R.wordIndexOfDay(ds), expectIdx, `第 ${i + 1} 天（${ds}）序号应为 ${expectIdx}`);
+    assert.strictEqual(R.wordOfDay(ds), R.CHECKIN_WORDS[expectIdx - 1], `第 ${i + 1} 天（${ds}）词不对`);
+  }
+});
+
+test('所有人当天拿到同一个词（词只跟日期有关，跟别的无关）', () => {
+  /* 同一个日期，调用多少次、什么时刻调用，结果都一样 */
+  const a = R.wordOfDay('2026-12-10');
+  const b = R.wordOfDay('2026-12-10');
+  assert.strictEqual(a, b);
+  /* 不同日期才是不同词 */
+  assert.notStrictEqual(R.wordOfDay('2026-12-10'), R.wordOfDay('2026-12-11'));
+});
+
+test('补卡取「那一天自己」的词，不是今天的词', () => {
+  const wordOf = R.checkinWordForDate;
+  assert.strictEqual(wordOf('2026-12-02'), '日出');
+  assert.strictEqual(wordOf('2026-12-03'), '喜风');
+  assert.notStrictEqual(wordOf('2026-12-02'), wordOf('2026-12-03'));
+});
+
+test('词表里没有空词、没有非字符串', () => {
+  for (const w of R.CHECKIN_WORDS) {
+    assert.ok(typeof w === 'string' && w.length > 0, '不能有空词');
+  }
+});
+
+test('心情 / 体悟字数上限是 100 字', () => {
+  assert.strictEqual(R.CHECKIN_NOTE_MAX, 100);
+});
+
+test('补充照片上限仍是 3 张', () => {
+  assert.strictEqual(R.MAX_EXTRA_PHOTOS, 3);
+});
+
+/* ---------------------------------------------------------------------------
  * 汇总
  * ------------------------------------------------------------------------ */
 console.log('\n════════════════════════════════════');

@@ -47,6 +47,31 @@ function diffDays(a, b) {
   return Math.floor((db - da) / 86400000);
 }
 
+/**
+ * 把「体重」这一列归一化成：正数 = 真实体重，null = 没有体重
+ * ---------------------------------------------------------------------------
+ * 【为什么需要】
+ *   checkin.weight 这列是 NOT NULL 的，没法存 null。
+ *   以前体重由用户手填，没填会报错，所以这列永远是正数。
+ *
+ *   ⚠️ 2026-12-02 起体重改由 AI 从打卡照片里读：
+ *   AI 还没判定完 / 没读到秤面读数时，这列只能先放 0。
+ *   —— 而 0 是个【危险的假数据】：
+ *     · 结算时拿它跟目标体重比 → 0 < 68 → 会被误判成「达标」
+ *     · 展示时显示成「0 kg」
+ *   所以凡是「读体重」的地方，都必须过一遍这个函数，
+ *   把 0 当成「没有体重」（null），绝不能当成真的 0 公斤。
+ *
+ * @param {*} v 原始值（可能是 null / undefined / 0 / 字符串 / 数字）
+ * @returns {number|null} 正数体重，或 null（表示没有体重）
+ */
+function normalizeWeight(v) {
+  if (v === null || v === undefined) return null;
+  const n = Number(v);
+  if (!isFinite(n) || n <= 0) return null;
+  return n;
+}
+
 /** 标准 API 返回格式 */
 function ok(data = null, msg = 'ok') {
   return { code: 0, msg, data };
@@ -87,6 +112,7 @@ module.exports = {
   todayStr,
   addDays,
   diffDays,
+  normalizeWeight,
   ok,
   fail,
   BizError,

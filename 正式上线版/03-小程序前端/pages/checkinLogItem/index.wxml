@@ -9,7 +9,7 @@
     ② 两格数据（当日体重 / 较昨日）
     ③ 当天的心情 / 体悟
     ④ 见证席最终结果（只给结论，不给人数 —— 见 demo 用户口径）
-    ⑤ AI 轻量校验（服务端水印 + 手写随机词匹配）
+    ⑤ AI 轻量校验（服务端水印 + 手写打卡词匹配）
     ⑥ 同一局的其它打卡照片（横向翻）
     ⑦ Ta 的生活照
 
@@ -91,7 +91,7 @@
           </view>
           <view class="chk" wx:if="{{randomWord}}">
             <k-icon name="{{wordMatched ? 'checkCircle' : 'close'}}" color="{{wordMatched ? '#0B7C4B' : '#F0413E'}}" size="28" />
-            <text>手写随机词「{{randomWord}}」{{wordMatched ? '匹配' : '未匹配'}}</text>
+            <text>手写打卡词「{{randomWord}}」{{wordMatched ? '匹配' : '未匹配'}}</text>
           </view>
         </view>
         <view class="divider"></view>

@@ -50,40 +50,133 @@ const PERIODS = {
   },
 };
 
-/**
- * 打卡随机词池（需求规格 R2.9 / R2.11）
+/* ===========================================================================
+ * 二、每日打卡词（需求规格 R2.9 / R2.11）
  * ---------------------------------------------------------------------------
- * 【为什么需要随机词】
- *   打卡照（体重秤读数 + 手写随机词）是【物证】。
+ * 【这个机制解决什么问题】
+ *   打卡照（体重秤读数 + 手写词）是【物证】。
  *   如果词是固定的，用户可以把同一张照片天天复用 —— 打卡就失去意义。
- *   所以每天由【服务端】下发一个随机词，用户必须把它手写在纸上拍进去，
+ *   所以每天由【服务端】下发一个词，用户必须把它手写在纸上拍进去，
  *   AI 判定时会核对照片里的手写词跟服务端下发的词是不是同一个。
  *
- * 【词池怎么选】
- *   · 两字词为主（好写、字数少，拍照时一眼能认）
+ * 【⚠️ 2026-12-02：从「随机抽」改成「按顺序循环」】
+ *   原来是从 40 个词里随机抽一个。
+ *   现在改成：366 个词（见 dailyWords.js）按序号顺序播放，
+ *     · 第 N 天 → 第 N 个词
+ *     · 第 367 天 → 回到第 1 个词，开始第二轮
+ *   【所有人当天拿到同一个词】—— 这是这次改动的核心诉求。
+ *
+ * 【词表怎么算出来的】
+ *   基准日（WORD_EPOCH = 2026-12-02）= 第 1 个词，
+ *   之后每过一天往后推一格，推满一圈（366 天）后回到头。
+ *
+ * 【⚠️ 为什么日期用「自然日」而不是「打卡第几天」】
+ *   必须是【自然日】而不是 Flag 的第 N 天 ——
+ *   因为要求是「所有人当天一样」。
+ *   如果按 Flag 的第 N 天算，不同人建 Flag 的时间不同，
+ *   同一天里 A 看到的是第 3 个词、B 看到的是第 7 个词，就不满足要求了。
+ *
+ * 【⚠️ 补卡用哪个词】
+ *   补卡用【那一天本来应该写的词】（按自然日算），
+ *   不是今天这个词 —— 否则补昨天的卡却要写今天的词，
+ *   跟「当天所有人同一个词」的口径对不上，
+ *   也会让「词的序号」和「打卡日期」错位。
+ * ========================================================================= */
+const { DAILY_WORDS, WORD_EPOCH } = require('./dailyWords');
+
+/**
+ * 某一天该用哪个打卡词
+ * ---------------------------------------------------------------------------
+ * @param {string} dateStr  日期字符串（YYYY-MM-DD）
+ * @returns {string} 该日的打卡词
+ *
+ * 【举例】
+ *   wordOfDay('2026-12-02') → '日出'（第 1 个）
+ *   wordOfDay('2026-12-03') → '喜风'（第 2 个）
+ *   wordOfDay('2027-12-03') → '日出'（第 367 天 → 第二轮的第 1 个）
+ */
+function wordOfDay(dateStr) {
+  const s = new Date(WORD_EPOCH + 'T00:00:00Z').getTime();
+  const d = new Date(String(dateStr).slice(0, 10) + 'T00:00:00Z').getTime();
+  /* 距离基准日的天数（可以是负数 = 基准日之前） */
+  const diff = Math.floor((d - s) / 86400000);
+  /* 负数取模：JS 的 % 会给负余数，这里补正，
+   * 保证基准日之前的日子也能落到词表里（而不是 -1 越界）。 */
+  const total = DAILY_WORDS.length;
+  const idx = ((diff % total) + total) % total;
+  return DAILY_WORDS[idx];
+}
+
+/**
+ * 某一天是第几个词（1 ~ 366，第二轮重新从 1 开始）
+ * @param {string} dateStr 日期字符串（YYYY-MM-DD）
+ * @returns {number}
+ */
+function wordIndexOfDay(dateStr) {
+  const s = new Date(WORD_EPOCH + 'T00:00:00Z').getTime();
+  const d = new Date(String(dateStr).slice(0, 10) + 'T00:00:00Z').getTime();
+  const diff = Math.floor((d - s) / 86400000);
+  const total = DAILY_WORDS.length;
+  return ((diff % total) + total) % total + 1;
+}
+
+/**
+ * 取今天的打卡词
+ * @param {Date} [now]
+ * @returns {string}
+ */
+function dailyCheckinWord(now = new Date()) {
+  return wordOfDay(now.toISOString().slice(0, 10));
+}
+
+/**
+ * 取指定日期的打卡词（补卡用）
+ * @param {string} dateStr 日期字符串（YYYY-MM-DD）
+ * @returns {string}
+ */
+function checkinWordForDate(dateStr) {
+  return wordOfDay(dateStr);
+}
+
+/**
+ * 打卡词池（需求规格 R2.9 / R2.11）
+ * ---------------------------------------------------------------------------
+ * ⚠️ 2026-12-02：这个词池已经改成【366 个词按顺序循环】了（见上面的 dailyWords.js）。
+ *   这里保留 CHECKIN_WORDS / randomCheckinWord 这两个名字，
+ *   是为了不改太多调用点 —— 但语义已经从「随机抽」变成「按日期取词」。
+ * ---------------------------------------------------------------------------
+ * 【为什么需要这个机制】
+ *   打卡照（体重秤读数 + 手写词）是【物证】。
+ *   如果词是固定的，用户可以把同一张照片天天复用 —— 打卡就失去意义。
+ *   所以每天由【服务端】下发一个词，用户必须把它手写在纸上拍进去，
+ *   AI 判定时会核对照片里的手写词跟服务端下发的词是不是同一个。
+ *
+ * 【词表怎么选】
+ *   · 以两字词为主（好写、字数少、拍照时一眼能认）
  *   · 不用生僻字 —— 写错字会被 AI 判「读不出来」
  *   · 中性词，不带褒贬 —— 避免「今天的词写着『失败』」这种尴尬
  */
-const CHECKIN_WORDS = [
-  '青柑', '白芷', '远山', '暮色', '清风', '溪流', '木槿', '沉香',
-  '晨露', '霜降', '归途', '长风', '半山', '暖阳', '静水', '浮光',
-  '竹影', '麦田', '潮汐', '云岫', '原野', '灯塔', '石阶', '苔痕',
-  '春分', '雨水', '惊蛰', '寒露', '初雪', '流萤', '山雀', '陶罐',
-  '布衣', '木梳', '陶土', '麦芒', '桑叶', '芦苇', '稻香', '井水',
-];
+const CHECKIN_WORDS = require('./dailyWords').DAILY_WORDS;
 
 /**
- * 取一个随机词
- * @param {function} [rand] 随机源（测试可注入固定值）
+ * 取某一天的打卡词（兼容旧调用点）
+ * @param {string} [dateStr] 日期字符串（YYYY-MM-DD）；不传取今天
  * @returns {string}
  */
-function randomCheckinWord(rand) {
-  const i = Math.floor((rand ? rand() : Math.random()) * CHECKIN_WORDS.length);
-  return CHECKIN_WORDS[Math.min(i, CHECKIN_WORDS.length - 1)];
+function randomCheckinWord(dateStr) {
+  return dateStr ? wordOfDay(dateStr) : dailyCheckinWord();
 }
 
-/** 心情 / 体悟字数上限（需求规格 R2.11） */
-const CHECKIN_NOTE_MAX = 15;
+/**
+ * 心情 / 体悟字数上限
+ * ---------------------------------------------------------------------------
+ * ⚠️ 2026-12-02：从 15 字改成 100 字（产品要求）。
+ *   数据库 checkin.note 也要跟着放宽（VARCHAR(60) → VARCHAR(300)），
+ *   见 migrations/005_note_length.sql。
+ *   ⚠️ 100 个中文字符在 utf8mb4 下最多占 400 字节，
+ *      所以数据库给到 VARCHAR(300) 留足余量（不会截断）。
+ */
+const CHECKIN_NOTE_MAX = 100;
 
 /** 补充照片（生活照）张数上限（需求规格 R2.6） */
 const MAX_EXTRA_PHOTOS = 3;
@@ -272,19 +365,79 @@ function settleCreditDelta(periodDays, tier, success) {
 
 /**
  * 新人保护：第 1 个 Flag 免费（参数表 5.7）
+ * ---------------------------------------------------------------------------
+ * ⚠️ 2026-12-02 口径调整（用户口径）
+ *   第 1 个 Flag（7 / 14 天）不再是「只能 0 元」，
+ *   而是【0 元是默认选项，但同时保留其它档位供用户自选】——
+ *   想免费的人选 0 元，想认真押钱的人可以押 100 / 200 / 300 / 500。
+ *   第 2 个 Flag 起【0 元选项取消】，只保留付费档位。
+ *
+ *   这个函数只回答「这一局【能不能】选 0 元」，
+ *   「实际选了多少」是前端的事，后端在 createFlag 里校验。
  */
 function depositRequired(flagsCreated, periodDays) {
   if (flagsCreated === 0 && (periodDays === 7 || periodDays === 14)) {
-    return { amount: 0, free: true, reason: '新人保护：第 1 个 Flag 免费' };
+    return { amount: 0, free: true, reason: '新人保护：第 1 个 Flag 可选 0 元' };
   }
   const p = PERIODS[periodDays];
   return { amount: p.depositMin, free: false, reason: '' };
 }
 
 /**
- * 押金校验：能不能选这个周期 + 这个金额
+ * 这一局可选的押金档位（含 0 元与否）
+ * ---------------------------------------------------------------------------
+ * 【为什么要有这个函数】
+ *   「0 元要不要出现在档位列表里」是【规则】，
+ *   不该由前端自己判断 flags_created —— 前端拿不到可靠的实时值。
+ *   所以由后端统一算好，前端只负责渲染。
+ *
+ * @param {number} flagsCreated  已发起的 Flag 数
+ * @param {number} periodDays    周期（7/14/30/90）
+ * @param {number} creditScore   信用分（决定押金上限）
+ * @returns {Array<{amount:number, free:boolean, disabled:boolean, disabledReason:string}>}
  */
-function validateDeposit(creditScore, periodDays, amount) {
+function depositOptionsFor(flagsCreated, periodDays, creditScore) {
+  const p = PERIODS[periodDays];
+  const tierName = creditTierOf(creditScore);
+  const rule = CREDIT_TIER_RULES[tierName] || CREDIT_TIER_RULES['普通'];
+
+  /* 押金上限取「周期上限」与「信用上限」中较小的 */
+  const cap = Math.min(p.depositMax, rule.depositMax);
+
+  const list = [];
+
+  /* 新人保护：第 1 个 Flag（7 / 14 天）可以选 0 元 */
+  if (depositRequired(flagsCreated, periodDays).free) {
+    list.push({ amount: 0, free: true, disabled: false, disabledReason: '' });
+  }
+
+  (p.depositOptions || []).forEach(function (a) {
+    list.push({
+      amount: a,
+      free: false,
+      disabled: a > cap,
+      disabledReason: a > cap ? '信用分不够' : '',
+    });
+  });
+
+  return list;
+}
+
+/**
+ * 押金校验：能不能选这个周期 + 这个金额
+ * ---------------------------------------------------------------------------
+ * ⚠️ 2026-12-02：新增「0 元」的合法判定
+ *   押金下限（depositMin）只对【付费档位】生效；
+ *   0 元是【新人保护】的特供选项，仅限第 1 个 Flag 且 7 / 14 天周期。
+ *   所以这里要传 flagsCreated 进来 —— 没有它就分不清
+ *   「这是新人保护送的 0 元」还是「有人想白嫖」。
+ *
+ * @param {number} creditScore
+ * @param {number} periodDays
+ * @param {number} amount        用户选的金额
+ * @param {number} [flagsCreated] 已发起的 Flag 数（不传 = 按老手处理，最严）
+ */
+function validateDeposit(creditScore, periodDays, amount, flagsCreated) {
   const tierName = creditTierOf(creditScore);
   const rule = CREDIT_TIER_RULES[tierName];
   const p = PERIODS[periodDays];
@@ -292,6 +445,16 @@ function validateDeposit(creditScore, periodDays, amount) {
   if (!rule.periods.includes(periodDays)) {
     return { ok: false, reason: `信用分 ${creditScore}（${tierName}）不能立 ${periodDays} 天的 Flag` };
   }
+
+  /* ---- 0 元：只有新人保护（第 1 个 Flag + 7/14 天）才允许 ---- */
+  if (Number(amount) === 0) {
+    const free = depositRequired(Number(flagsCreated) || 0, periodDays);
+    if (free.free) {
+      return { ok: true, tierName, failRate: rule.failRate, depositMax: rule.depositMax };
+    }
+    return { ok: false, reason: `${periodDays} 天的押金不能低于 ${p.depositMin} 元` };
+  }
+
   if (amount < p.depositMin) {
     return { ok: false, reason: `${periodDays} 天的押金不能低于 ${p.depositMin} 元` };
   }
@@ -452,6 +615,12 @@ module.exports = {
 
   CHECKIN_WORDS,
   randomCheckinWord,
+  /* ⚠️ 2026-12-02：每日打卡词（366 个词按顺序循环） */
+  wordOfDay,
+  wordIndexOfDay,
+  dailyCheckinWord,
+  checkinWordForDate,
+  WORD_EPOCH,
   CHECKIN_NOTE_MAX,
   MAX_EXTRA_PHOTOS,
 
@@ -470,6 +639,7 @@ module.exports = {
   settleCreditDelta,
 
   depositRequired,
+  depositOptionsFor,
   validateDeposit,
   settleDeposit,
 

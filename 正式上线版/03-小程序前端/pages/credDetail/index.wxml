@@ -8,7 +8,7 @@
     ① 一张橙色凭证卡（.voucher）
        · 编号
        · 发起人 / 目标 / 见证席 / 监督席 / 押金
-       · 随机词 / 时间戳
+       · 打卡词 / 时间戳
        · 扫码见证（小程序里改成「保存凭证图」）
     ② 一条说明（这张凭证会更新结局）
 
@@ -61,7 +61,7 @@
         <view class="v-line"></view>
 
         <view class="v-kv">
-          <text class="v-k">随机词</text>
+          <text class="v-k">打卡词</text>
           <text class="v-v">{{voucher.randomWord || '—'}}</text>
         </view>
         <view class="v-kv">

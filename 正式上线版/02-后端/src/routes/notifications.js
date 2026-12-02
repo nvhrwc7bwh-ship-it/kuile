@@ -15,7 +15,7 @@
 const express = require('express');
 const db = require('../db');
 const { requireAuth, optionalAuth } = require('../middleware/auth');
-const { ok, BizError, ERR } = require('../utils');
+const { ok, BizError, ERR, normalizeWeight } = require('../utils');
 const R = require('../domain/rules');
 const notificationService = require('../services/notificationService');
 
@@ -129,7 +129,11 @@ router.get('/record-cards/:flagId', optionalAuth, async (req, res, next) => {
     const total = f.period_days;
     const checked = f.checked_days;
     const start = Number(f.start_weight);
-    const end = f.cur_weight === null ? start : Number(f.cur_weight);
+    /* ⚠️ 2026-12-02：体重改由 AI 从照片读，AI 没读出来前 cur_weight 可能是 0。
+     *   0 不是「真的 0 公斤」，不能拿它算减重、也不能拿它判「达到目标」
+     *   （0 <= 目标体重 → 会被误判成「说到做到」）。
+     *   → 读不到体重时一律回退到起始体重。 */
+    const end = normalizeWeight(f.cur_weight) ?? start;
     const drop = Math.max(0, Math.round((start - end) * 10) / 10);
     const success = f.status === 'success';
     /* 名义押金 = 这一局「本来要押多少」；实收 = 真的收了多少钱 */

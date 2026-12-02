@@ -180,8 +180,56 @@
       </view>
     </view>
 
+    <!-- 今日打卡两态卡（demo: homeRunning 的 checkedToday 两态）
+         ⚠️ 2026-11-23 / 2026-11-24 用户口径：
+           · 没打卡 → 橙色相机卡「今天还没打卡」+「第 X / Y 天」+ 右侧「去打卡 ›」（可点）
+           · 打卡了 → 薄荷绿对勾卡「今天已打卡」+「连续 N 天 · 第 X / Y 天」
+             去掉「查看 ›」，整块不可点 —— 打过卡之后没有「马上要做的动作」。
+         数据：mainFlag.dayNow / mainFlag.todayDone（后端 /api/flags/my 的只读字段）。 -->
     <view class="pad">
-      <button class="btn block btn-lg" bindtap="goCheckin">今日打卡</button>
+      <view class="card today-card" wx:if="{{todayDone}}">
+        <view class="today-ico today-ico-mint">
+          <k-icon name="checkCircle" color="#3F7A58" size="44" />
+        </view>
+        <view class="today-main">
+          <text class="today-t">今天已打卡</text>
+          <text class="today-s">连续 {{mainFlag.streak}} 天 · 第 {{mainFlag.dayNow}}/{{mainFlag.days}} 天</text>
+        </view>
+      </view>
+
+      <view class="card today-card tap" wx:else bindtap="goCheckin">
+        <view class="today-ico today-ico-brand">
+          <k-icon name="camera" color="#FF6B00" size="44" />
+        </view>
+        <view class="today-main">
+          <text class="today-t">今天还没打卡</text>
+          <text class="today-s">第 {{mainFlag.dayNow}}/{{mainFlag.days}} 天</text>
+        </view>
+        <text class="today-arrow">去打卡 ›</text>
+      </view>
+
+      <!-- ============ 见证条（2026-12-02）============
+           ⚠️ 打卡卡下面【独立的一块】——
+             打卡是用户自己的动作，见证是别人的动作，
+             两件事不该揉进同一句文案。所以打卡卡还是原来那两态，完全不动。
+
+             显示条件（后端算好）：
+             · todayWitness = null      → 普通打卡日，没有见证环节 → 不显示
+             · outcome = 'pass'         → 判定通过 → 整条消失（好结果不用一直挂着）
+             · outcome = 'cheat'/'doubt'→ 坏消息 → 保留，必须让用户看见
+             · 窗口关了 + 一票都没有      → 「无人判定」，保留（灰）
+             · 其余（待见证）             → 橙色 + 倒计时，要轮询
+
+             poll 字段由前端算，模板不用管。 -->
+      <view class="card witness-bar {{witnessBar.cls}}" wx:if="{{witnessBar}}">
+        <view class="wb-ico">
+          <k-icon name="{{witnessBar.icon}}" color="#C85A00" size="34" />
+        </view>
+        <view class="wb-main">
+          <text class="wb-t">{{witnessBar.title}}</text>
+          <text class="wb-s">{{witnessBar.sub}}</text>
+        </view>
+      </view>
     </view>
   </block>
 

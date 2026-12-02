@@ -15,7 +15,7 @@
 const express = require('express');
 const db = require('../db');
 const { optionalAuth } = require('../middleware/auth');
-const { ok, BizError, ERR } = require('../utils');
+const { ok, BizError, ERR, normalizeWeight } = require('../utils');
 const R = require('../domain/rules');
 const profileService = require('../services/profileService');
 
@@ -83,7 +83,7 @@ router.get('/:id/flags', optionalAuth, async (req, res, next) => {
         /* 发起人 —— 前端要用它渲染每行的小头像（demo: ava(f.user.name, 'sm')） */
         user: { id: f.user_id, name: f.nickname, avatar: f.avatar_url },
         startWeight: Number(f.start_weight),
-        curWeight: f.cur_weight === null ? null : Number(f.cur_weight),
+        curWeight: normalizeWeight(f.cur_weight),
         targetWeight: Number(f.target_weight),
         days: f.period_days,
         status: f.status,

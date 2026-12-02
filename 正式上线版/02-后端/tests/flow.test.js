@@ -49,6 +49,51 @@ require.cache[payPath] = {
   },
 };
 
+/* ---------------------------------------------------------------------------
+ * AI 判定也 mock（不真的调方舟）
+ * ---------------------------------------------------------------------------
+ * ⚠️ 2026-12-02：打卡改成【同步判定】了 —— submitCheckin 会直接等 AI 的结果。
+ *   不 mock 的话，这个脚本会真的去请求方舟（没有 key 就 401），
+ *   然后走进「第 1 次失败 → 提示重试」的分支，测试结果会变得不可预测。
+ *
+ *   mock 的行为：照片合格 → 通过，并把读到的体重原样返回。
+ *   ⚠️ handwriteText 必须回显 randomWord —— 因为手写词的比对是【服务端】做的
+ *      （checkinIssues.sameWord），AI 读出来的字跟目标词对不上就会判「写错词」。
+ */
+const aiPath = require.resolve('../src/services/aiReview');
+require.cache[aiPath] = {
+  id: aiPath,
+  filename: aiPath,
+  loaded: true,
+  exports: {
+    reviewCheckin: async function (p) {
+      return {
+        ok: true,
+        aiError: '',
+        errorKind: '',
+        scaleReadable: true,
+        scaleReading: 69.5,
+        handwritePresent: true,
+        handwriteLegible: true,
+        handwriteText: p.randomWord || '',
+        photoClear: true,
+        photoSuspicious: false,
+        aiEnabled: true,
+      };
+    },
+    /* ⚠️ 2026-12-02：flagService 会读 AI_ERROR_KIND 来区分
+     *   「超时（可两次后放行）」和「服务不可用（永不通过）」。
+     *   mock 必须把它也导出，否则 flagService 读到 undefined 会直接报错。 */
+    AI_ERROR_KIND: {
+      TIMEOUT: 'timeout',
+      AUTH: 'auth',
+      SERVER: 'server',
+      NETWORK: 'network',
+    },
+    PROMPT_VERSION: 'v2',
+  },
+};
+
 const flagService = require('../src/services/flagService');
 const R = require('../src/domain/rules');
 
@@ -85,7 +130,7 @@ async function main() {
 
   /* ---- 1. 创建 Flag ---- */
   console.log('【创建 Flag】');
-  await test('新建 7 天 Flag 成功，押金因新人保护为 0', async () => {
+  await test('新建 7 天 Flag 成功（第一个 Flag：选 100 元就按 100 元记）', async () => {
     const f = await flagService.createFlag({
       userId: 'usr_test',
       title: '测试：7 天减 2 公斤',
@@ -97,10 +142,36 @@ async function main() {
     });
     flagId = f.id;
     assert.ok(flagId, '应该返回 Flag ID');
-    assert.strictEqual(f.deposit, 0, '新人保护押金应为 0');
+    /* ⚠️ 2026-12-02 口径调整：
+     *   第 1 个 Flag 不再「强制 0 元」—— 0 元只是【一个可选项】，
+     *   用户选了 100 就记 100（走正常押金校验）。
+     *   （老口径是 free.free 一成立就直接 amount = 0，
+     *    界面上选什么都不影响结果。） */
+    assert.strictEqual(f.deposit, 100, '第一个 Flag 选了 100 元就应记 100');
     assert.strictEqual(f.status, 'prep', '初始状态应为筹备中');
     assert.strictEqual(f.breakLimit, 0, '7 天档断卡上限应为 0');
     assert.strictEqual(f.checkins.length, 1, '应该预生成第 1 天的打卡记录');
+  });
+
+  await test('第一个 Flag 选 0 元 → 押金记 0（新人保护）', async () => {
+    /* ⚠️ 0 元要【另一个人】来测 —— usr_test 建完第一个 Flag 后
+     *   flags_created 就变成 1 了，不再享受新人保护。 */
+    await memDb.execute(
+      `INSERT INTO user (id, openid, nickname, avatar_url, credit_score, flags_created)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      ['usr_newbie', 'ox_newbie', '新用户', '', 60, 0]
+    );
+    await memDb.execute('INSERT INTO user_stat (user_id) VALUES (?)', ['usr_newbie']);
+    const f = await flagService.createFlag({
+      userId: 'usr_newbie',
+      title: '测试：新人保护 0 元',
+      reason: '自动化测试',
+      startWeight: 70,
+      targetWeight: 68,
+      periodDays: 7,
+      depositAmount: 0,
+    });
+    assert.strictEqual(f.deposit, 0, '第一个 Flag 选 0 元应记 0');
   });
 
   await test('目标体重必须小于起始体重', async () => {
@@ -160,7 +231,9 @@ async function main() {
       userId: 'usr_test', flagId, dayIndex: 1,
       weight: 69.8, handwrite: '坚持', photoUrl: 'https://x/1.jpg',
     });
-    assert.strictEqual(r.status, 'pending');
+    /* ⚠️ 2026-12-02：判定改成同步了 —— 返回时判定已经出结果 */
+    assert.strictEqual(r.ok, true, '打卡应该成功');
+    assert.ok(r.checkinId, '应该返回打卡记录 ID');
   });
 
   await test('第 2 天打卡成功，当前体重同步更新', async () => {
@@ -197,7 +270,7 @@ async function main() {
     await assert.rejects(
       () => flagService.submitCheckin({
         userId: 'usr_test', flagId, dayIndex: 2,
-        weight: 69.0, handwrite: 'x', photoUrl: '',
+        weight: 69.0, handwrite: 'x', photoUrl: 'https://x/dup.jpg',
       }),
       /已经打过卡/
     );
@@ -213,13 +286,27 @@ async function main() {
     await assert.rejects(
       () => flagService.submitCheckin({
         userId: 'usr_other', flagId, dayIndex: 3,
-        weight: 69.0, handwrite: 'x', photoUrl: '',
+        weight: 69.0, handwrite: 'x', photoUrl: 'https://x/other.jpg',
       }),
       /这不是你的 Flag/
     );
   });
 
-  await test('手写词可以不填 —— 服务端会自动补上当日随机词', async () => {
+  await test('没拍照不能提交打卡（打卡照是必填的物证）', async () => {
+    /* ⚠️ 2026-12-02：打卡照改成【必填】——
+     *   以前照片只是「补充材料」，现在它本身就是判定依据。
+     *   ⚠️ 用第 2 天：这一步的校验在「已经打过卡了吗」之前，
+     *   所以即使第 2 天已经打过了，也会先报「没拍照」。 */
+    await assert.rejects(
+      () => flagService.submitCheckin({
+        userId: 'usr_test', flagId, dayIndex: 2,
+        weight: 69.0, handwrite: 'x', photoUrl: '',
+      }),
+      /请先拍一张打卡照/
+    );
+  });
+
+  await test('手写词可以不填 —— 服务端会自动补上当日打卡词', async () => {
     /* 把生效日再往前挪 1 天，模拟「今天是第 3 天」，
      * 这样 dayIndex=3 才不会被「不能提前打卡」抢先拦下。 */
     await memDb.execute(
@@ -233,19 +320,19 @@ async function main() {
     /* 不传 handwrite → 不该报错 */
     const r = await flagService.submitCheckin({
       userId: 'usr_test', flagId, dayIndex: 3,
-      weight: 69.0, handwrite: '', photoUrl: '',
+      weight: 69.0, handwrite: '', photoUrl: 'https://x/nohw.jpg',
     });
-    assert.strictEqual(r.status, 'pending', '不填手写词也应该能提交');
+    assert.strictEqual(r.ok, true, '不填手写词也应该能打卡');
 
-    /* 库里必须落了一个随机词 —— 而且是这一天的那个 */
+    /* 库里必须落了一个打卡词 —— 而且是这一天的那个 */
     const ck = await memDb.queryOne(
       'SELECT * FROM checkin WHERE flag_id = ? AND day_index = ?', [flagId, 3]
     );
     assert.ok(ck.random_word, '打卡记录里应该有 random_word');
-    assert.strictEqual(ck.handwrite, ck.random_word, '手写词应默认等于服务端随机词');
+    assert.strictEqual(ck.handwrite, ck.random_word, '手写词应默认等于服务端打卡词');
   });
 
-  await test('心情 / 体悟超过 15 字直接拒收', async () => {
+  await test('心情 / 体悟超过 100 字直接拒收', async () => {
     /* 把生效日往前挪到「今天是第 4 天」，这样 dayIndex=4 不会被
      * 「不能提前打卡」抢先拦下，才能真正走到心情字数的校验。 */
     await memDb.execute(
@@ -256,23 +343,48 @@ async function main() {
         flagId,
       ]
     );
+    /* ⚠️ 2026-12-02：上限从 15 字放宽到 100 字 */
     await assert.rejects(
       () => flagService.submitCheckin({
         userId: 'usr_test', flagId, dayIndex: 4,
-        weight: 69.0, handwrite: 'x', photoUrl: '', note: '一二三四五六七八九十一二三四五六七八九十',
+        weight: 69.0, handwrite: 'x', photoUrl: 'https://x/101.jpg',
+        note: '一'.repeat(101),
       }),
-      /心情最多 15 字/
+      /心情最多 100 字/
     );
   });
 
-  await test('补充照片最多存 3 张，第 1 张是封面', async () => {
+  await test('心情 / 体悟刚好 100 字可以通过', async () => {
     await flagService.submitCheckin({
       userId: 'usr_test', flagId, dayIndex: 4,
+      weight: 69.0, handwrite: 'x', photoUrl: 'https://x/shot100.jpg',
+      note: '一'.repeat(100),
+    });
+    const ck = await memDb.queryOne(
+      'SELECT note FROM checkin WHERE flag_id = ? AND day_index = ?', [flagId, 4]
+    );
+    assert.strictEqual(ck.note.length, 100, '100 字应完整存下来，不被截断');
+  });
+
+  await test('补充照片最多存 3 张，第 1 张是封面', async () => {
+    /* ⚠️ 2026-12-02：用第 5 天 —— 第 4 天已经被上一条测试打卡过了，
+     *   再打第 4 天会被「这天已经打过卡了」拦下。
+     *   （新口径下打卡一次就成功了，不会留在 pending 里等人重打。） */
+    await memDb.execute(
+      'UPDATE flag SET start_date = ?, end_date = ? WHERE id = ?',
+      [
+        new Date(Date.now() - 4 * 86400000).toISOString().slice(0, 10),
+        new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10),
+        flagId,
+      ]
+    );
+    await flagService.submitCheckin({
+      userId: 'usr_test', flagId, dayIndex: 5,
       weight: 69.0, handwrite: 'x', photoUrl: 'https://x/shot.jpg',
       photos: ['https://x/a.jpg', 'https://x/b.jpg', 'https://x/c.jpg', 'https://x/d.jpg'],
     });
     const ck = await memDb.queryOne(
-      'SELECT * FROM checkin WHERE flag_id = ? AND day_index = ?', [flagId, 4]
+      'SELECT * FROM checkin WHERE flag_id = ? AND day_index = ?', [flagId, 5]
     );
     const ph = await memDb.query(
       'SELECT * FROM checkin_photo WHERE checkin_id = ?', [ck.id]

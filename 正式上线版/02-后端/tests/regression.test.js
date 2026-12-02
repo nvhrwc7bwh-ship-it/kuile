@@ -129,23 +129,108 @@ async function main() {
   /* AI 服务 mock：不真的调模型 */
   const aiPath = require.resolve('../src/services/aiReview');
   let aiCalls = 0;
-  let aiVerdict = 'pass';
-  let aiReadingMismatch = false;
-  /* ⚠️ 必须用「可变代理对象」而不是替换 require.cache ——
-     flagService 在 require 时就解构了模块引用，事后改 cache 不生效。 */
+  /* ⚠️ 2026-12-02：判定改成【同步 + 结构化标签】了 ——
+     · aiMode 决定 mock 返回什么：
+       'pass'      → 照片合格（手写词回显目标词）
+       'no_scale'  → 读不到秤面读数
+       'no_word'   → 照片里没有手写
+       'wrong_word'→ 手写词跟目标词不一样
+       'timeout'   → AI 超时（可以「两次提交后放行」）
+       'auth'      → AI 服务不可用（401，【永远不通过】）
+     · 手写词的比对是【服务端】做的（checkinIssues.sameWord），
+       所以 mock 必须回显 randomWord，否则会被判「写错词」。 */
+  let aiMode = 'pass';
+
+  /* ⚠️ 2026-12-02：AI 失败的两种口径
+     · timeout → 写 verdict='error_timeout'  → countAiFailures 数它 → 第 2 次放行
+     · auth / server / network
+               → 写 verdict='error_service'  → countAiFailures 【不数它】→ 永不通过
+     这个区分是本次修复的核心 —— 之前 401 也被算成 'error'，
+     第 2 次就放行了，等于 AI 从没工作过用户也能打卡成功。 */
+  const FAIL_VERDICT = {
+    timeout: 'error_timeout',
+    auth: 'error_service',
+    server: 'error_service',
+    network: 'error_service',
+  };
+  const FAIL_KIND = {
+    timeout: 'timeout',
+    auth: 'auth',
+    server: 'server',
+    network: 'network',
+  };
+
   const aiMock = {
-    reviewCheckin: async function () {
+    reviewCheckin: async function (p) {
       aiCalls++;
-      return {
-        verdict: aiVerdict,
-        score: 0.9,
-        reason: '测试判定',
-        scaleReading: aiReadingMismatch ? 80 : null,
-        readingMismatch: aiReadingMismatch,
+      if (FAIL_KIND[aiMode]) {
+        /* 模拟方舟超时 / 故障。
+         * ⚠️ 必须像真的 aiReview 一样【写一条 ai_review 记录】——
+         *   flagService.countAiFailures 就是数这个来判定「失败过几次」的。
+         *   verdict 要按失败种类写对：只有 'error_timeout' 才计数。 */
+        try {
+          await memDb.execute(
+            `INSERT INTO ai_review
+               (id, biz_type, biz_id, model, prompt_version, request_id, raw_response, verdict, score, reason, cost_ms)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            ['rev_test_' + aiCalls, 'checkin', p.checkinId || '', 'test-model', 'v2',
+             'req_test', JSON.stringify({ error: '模拟的 AI 调用失败' }), FAIL_VERDICT[aiMode], null,
+             '模拟的 AI 调用失败', 100]
+          );
+        } catch (e) { /* 内存库没这张表就跳过 */ }
+        return {
+          ok: false,
+          aiError: '模拟的 AI 调用失败',
+          errorKind: FAIL_KIND[aiMode],
+          scaleReadable: false,
+          scaleReading: null,
+          handwritePresent: false,
+          handwriteLegible: false,
+          handwriteText: '',
+          photoClear: true,
+          photoSuspicious: false,
+          aiEnabled: true,
+        };
+      }
+      const base = {
+        ok: true,
+        aiError: '',
+        errorKind: '',
+        scaleReadable: true,
+        scaleReading: 68.5,
+        handwritePresent: true,
+        handwriteLegible: true,
+        handwriteText: p.randomWord || '',
+        photoClear: true,
+        photoSuspicious: false,
         aiEnabled: true,
       };
+      if (aiMode === 'no_scale') { base.scaleReadable = false; base.scaleReading = null; }
+      if (aiMode === 'no_word') { base.handwritePresent = false; base.handwriteLegible = false; base.handwriteText = ''; }
+      if (aiMode === 'wrong_word') { base.handwriteText = '不是今天的词'; }
+      /* ⚠️ 2026-12-02：模拟「照片糊」引发的连锁问题 ——
+       *   糊 → 看不清手写 + 读不到秤 + 照片不清晰，
+       *   一次命中 3 条，用来验证「只给用户看最该先改的那一条」。 */
+      if (aiMode === 'blur_all') {
+        base.scaleReadable = false;
+        base.scaleReading = null;
+        base.handwritePresent = true;
+        base.handwriteLegible = false;
+        base.handwriteText = '';
+        base.photoClear = false;
+      }
+      return base;
     },
-    PROMPT_VERSION: 'v1',
+    /* ⚠️ flagService 会读 AI_ERROR_KIND 来区分
+     *   「超时（可两次后放行）」和「服务不可用（永不通过）」。
+     *   mock 必须把它也导出，否则 flagService 读到 undefined 会直接报错。 */
+    AI_ERROR_KIND: {
+      TIMEOUT: 'timeout',
+      AUTH: 'auth',
+      SERVER: 'server',
+      NETWORK: 'network',
+    },
+    PROMPT_VERSION: 'v2',
   };
   require.cache[aiPath] = {
     id: aiPath,
@@ -279,65 +364,295 @@ async function main() {
     assert.strictEqual(Number(flag.streak), 1, '断卡后 streak 应归 1');
   });
 
-  await test('AI 判「存疑」时不计入打卡天数（保持 pending 转人工）', async () => {
-    aiVerdict = 'doubt';
+  await test('照片不合格（读不到秤面读数）时【什么都不落库】，用户可以重拍重提', async () => {
+    aiMode = 'no_scale';
     await setTodayIsDay(5);
     await memDb.execute(
       `INSERT INTO checkin (id, flag_id, user_id, day_index, check_date, weight, handwrite, status, is_node_day)
        VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', 0)`,
       ['cki_reg5', flagId, 'usr_reg', 5, '2026-12-02', 68.8, 'x', 0]
     );
-    await flagService.submitCheckin({
+    const r = await flagService.submitCheckin({
       userId: 'usr_reg', flagId, dayIndex: 5,
       weight: 68.8, handwrite: 'x', photoUrl: 'https://x/5.jpg',
     });
-    await new Promise((r) => setTimeout(r, 50));
 
+    /* ① 返回 ok=false + 问题清单 */
+    assert.strictEqual(r.ok, false, '照片不合格应该返回 ok=false');
+    assert.ok(r.issues && r.issues.length > 0, '应该返回问题清单');
+    const codes = r.issues.map(function (x) { return x.code; });
+    assert.ok(codes.indexOf('NO_SCALE') >= 0, '应该命中 NO_SCALE，实际：' + codes.join(','));
+    /* 文案是我们写死的，不能是 AI 生成的 */
+    assert.ok(r.issues[0].text && r.issues[0].text.length > 0, '问题应该带文案');
+    assert.ok(r.issues[0].title.indexOf('秤') >= 0, '标题应该说明是秤的问题');
+
+    /* ② 数据库里什么都没变 */
+    const ck = await memDb.queryOne(
+      'SELECT * FROM checkin WHERE flag_id = ? AND day_index = ?', [flagId, 5]
+    );
+    assert.strictEqual(ck.status, 'pending', '失败时 status 应保持 pending（跟没打卡一样）');
+    assert.ok(!ck.photo_url, '失败时不应该写 photo_url，实际：' + ck.photo_url);
+    assert.strictEqual(Number(ck.weight), 68.8, '失败时不应该改体重');
+
+    /* ③ 不计入打卡天数 */
     const flag = await flagService.getFlag(flagId, 'usr_reg');
-    assert.strictEqual(Number(flag.checkedDays), 3, '存疑不计入打卡天数');
-    aiVerdict = 'pass';
-  });
+    assert.strictEqual(Number(flag.checkedDays), 3, '失败不计入打卡天数');
 
-  await test('AI 判「驳回」时 checkin 状态变为 rejected', async () => {
-    aiVerdict = 'rejected';
+    /* ④ 可以重拍重提（不撞「已经打过卡」那道闸）*/
+    aiMode = 'pass';
+    const r2 = await flagService.submitCheckin({
+      userId: 'usr_reg', flagId, dayIndex: 5,
+      weight: 68.8, handwrite: 'x', photoUrl: 'https://x/5b.jpg',
+    });
+    assert.strictEqual(r2.ok, true, '重拍之后应该能打卡成功');
+    const flag2 = await flagService.getFlag(flagId, 'usr_reg');
+    assert.strictEqual(Number(flag2.checkedDays), 4, '重拍成功后计入打卡天数');
+  });
+  await test('照片里没有手写打卡词时，提示语里带上今天的词', async () => {
+    aiMode = 'no_word';
     await setTodayIsDay(6);
     await memDb.execute(
       `INSERT INTO checkin (id, flag_id, user_id, day_index, check_date, weight, handwrite, status, is_node_day)
        VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', 0)`,
       ['cki_reg6', flagId, 'usr_reg', 6, '2026-12-03', 68.5, 'x', 0]
     );
-    await flagService.submitCheckin({
+    const r = await flagService.submitCheckin({
       userId: 'usr_reg', flagId, dayIndex: 6,
       weight: 68.5, handwrite: 'x', photoUrl: 'https://x/6.jpg',
     });
-    await new Promise((r) => setTimeout(r, 50));
+    aiMode = 'pass';
+    assert.strictEqual(r.ok, false, '没有手写词应该失败');
+    const codes = r.issues.map(function (x) { return x.code; });
+    assert.ok(codes.indexOf('NO_HANDWRITE') >= 0, '应该命中 NO_HANDWRITE，实际：' + codes.join(','));
 
+    /* 文案里必须出现今天真正的打卡词 —— 用户才知道要写什么 */
     const ck = await memDb.queryOne(
-      'SELECT * FROM checkin WHERE flag_id = ? AND day_index = ?', [flagId, 6]
+      'SELECT random_word FROM checkin WHERE flag_id = ? AND day_index = ?', [flagId, 6]
     );
-    assert.strictEqual(ck.status, 'rejected', '驳回时 status 应为 rejected');
-    aiVerdict = 'pass';
+    const issue = r.issues.filter(function (x) { return x.code === 'NO_HANDWRITE'; })[0];
+    assert.ok(issue.text.indexOf(ck.random_word) >= 0,
+      '文案里应该出现今天的词「' + ck.random_word + '」，实际：' + issue.text);
+    aiMode = 'pass';
   });
 
-  await test('秤面读数与用户填写对不上时转为存疑（不直接驳回用户）', async () => {
-    aiReadingMismatch = true;
+  await test('手写词写错了时，文案里同时出现「写的是什么」和「该写什么」', async () => {
+    aiMode = 'wrong_word';
     await setTodayIsDay(7);
     await memDb.execute(
       `INSERT INTO checkin (id, flag_id, user_id, day_index, check_date, weight, handwrite, status, is_node_day)
        VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', 0)`,
       ['cki_reg7', flagId, 'usr_reg', 7, '2026-12-04', 65.0, 'x', 0]
     );
-    await flagService.submitCheckin({
+    const r = await flagService.submitCheckin({
       userId: 'usr_reg', flagId, dayIndex: 7,
       weight: 65.0, handwrite: 'x', photoUrl: 'https://x/7.jpg',
     });
+    aiMode = 'pass';
+    assert.strictEqual(r.ok, false, '写错词应该失败');
+    const issue = r.issues.filter(function (x) { return x.code === 'WRONG_HANDWRITE'; })[0];
+    assert.ok(issue, '应该命中 WRONG_HANDWRITE，实际：' +
+      r.issues.map(function (x) { return x.code; }).join(','));
+    assert.ok(issue.text.indexOf('不是今天的词') >= 0, '文案里应该出现「写的是什么」');
+    const ck = await memDb.queryOne(
+      'SELECT random_word FROM checkin WHERE flag_id = ? AND day_index = ?', [flagId, 7]
+    );
+    assert.ok(issue.text.indexOf(ck.random_word) >= 0, '文案里应该出现「该写什么」');
+    aiMode = 'pass';
+  });
+
+  /* ---- 2026-12-02：多个问题同时命中时，只给用户看【最该先改的那一条】 ----
+   * ⚠️ 这个测试守护的是「一次只让用户改一件事」这个口径：
+   *   照片一糊，往往会连带命中 BLUR + HANDWRITE_UNREADABLE + NO_SCALE 三条。
+   *   全倒给用户 → 一屏放不下、不知道先改哪个、改了还是失败。 */
+  await test('同时命中多个问题时，只挑最该先改的那一条给用户', async () => {
+    /* 糊 + 没读到秤 + 没看清手写 —— 根因是「糊」 */
+    aiMode = 'blur_all';
+
+    /* ⚠️ 单独建一个局来测 ——
+     *   主线那个局只有 14 天，第 15 天会被「打卡天数不合法」拦下，
+     *   测不到真正想测的逻辑。 */
+    const f3 = await flagService.createFlag({
+      userId: 'usr_reg', title: '回归：多问题只挑一条',
+      startWeight: 70, targetWeight: 68, periodDays: 14, depositAmount: 200,
+    });
+    const id3 = f3.id;
+    await memDb.execute(
+      'UPDATE flag SET prep_end_at = ?, start_date = ?, end_date = ?, status = ? WHERE id = ?',
+      [
+        new Date(Date.now() - 1000).toISOString(),
+        new Date(Date.now() - 86400000).toISOString().slice(0, 10),
+        new Date(Date.now() + 12 * 86400000).toISOString().slice(0, 10),
+        'running',
+        id3,
+      ]
+    );
+
+    const r = await flagService.submitCheckin({
+      userId: 'usr_reg', flagId: id3, dayIndex: 2,
+      weight: 68.0, handwrite: 'x', photoUrl: 'https://x/multi.jpg',
+    });
+    aiMode = 'pass';
+
+    assert.strictEqual(r.ok, false, '照片不合格应该失败');
+    assert.strictEqual(r.issues.length, 1,
+      '给用户的 issues 应该【只有一条】，实际：'
+      + r.issues.map(function (x) { return x.code; }).join(','));
+
+    /* 根因是「糊」→ 应该先说 BLUR */
+    assert.strictEqual(r.issues[0].code, 'BLUR',
+      '应该先说「照片不够清晰」（它是根因，先修它其它问题大概率自动消失），实际：'
+      + r.issues.map(function (x) { return x.code; }).join(','));
+
+    /* ⚠️ 完整清单还在（给日志/面板排查用）*/
+    assert.ok(Array.isArray(r.allIssues), '应该带上完整问题清单');
+    assert.ok(r.allIssues.length >= 3,
+      '完整清单应该包含全部命中项，实际：' + (r.allIssues || []).join(','));
+
+    /* 不落库 */
+    const ck = await memDb.queryOne(
+      'SELECT * FROM checkin WHERE flag_id = ? AND day_index = ?', [id3, 2]
+    );
+    assert.strictEqual(ck.status, 'pending', '失败时 status 应保持 pending');
+  });
+
+  await test('AI 第 1 次超时 → 提示重试；第 2 次仍超时 → 降级放行（不放行就永远打不了卡）', async () => {
+    aiMode = 'timeout';
+    await setTodayIsDay(9);
+    await memDb.execute(
+      `INSERT INTO checkin (id, flag_id, user_id, day_index, check_date, weight, handwrite, status, is_node_day)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', 0)`,
+      ['cki_reg9', flagId, 'usr_reg', 9, '2026-12-05', 68.0, 'x', 0]
+    );
+
+    /* ---- 第 1 次：提示用户再提交一次，什么都不写 ---- */
+    const r1 = await flagService.submitCheckin({
+      userId: 'usr_reg', flagId, dayIndex: 9,
+      weight: 68.0, handwrite: 'x', photoUrl: 'https://x/9.jpg',
+    });
+    assert.strictEqual(r1.ok, false, '第 1 次超时应该返回 ok=false');
+    assert.strictEqual(r1.code, 'AI_TIMEOUT', '应该带 AI_TIMEOUT 标记让前端提示重试');
+    assert.ok(r1.message && r1.message.length > 0, '应该带一句给用户看的话');
+
+    const ck1 = await memDb.queryOne(
+      'SELECT * FROM checkin WHERE flag_id = ? AND day_index = ?', [flagId, 9]
+    );
+    assert.strictEqual(ck1.status, 'pending', '第 1 次超时时不应该改状态');
+    assert.ok(!ck1.photo_url, '第 1 次超时时不应该写 photo_url');
+
+    /* ---- 第 2 次：降级放行（AI 故障不能一直拦着用户）---- */
+    const r2 = await flagService.submitCheckin({
+      userId: 'usr_reg', flagId, dayIndex: 9,
+      weight: 68.0, handwrite: 'x', photoUrl: 'https://x/9b.jpg',
+    });
+    /* ⚠️ 先把 mock 恢复正常 —— 下面的断言如果失败抛异常，
+     *   aiMode 会一直停在 'timeout'，把后面几个测试全带偏。 */
+    aiMode = 'pass';
+
+    assert.strictEqual(r2.ok, true, '第 2 次超时应该降级放行');
+
+    const ck2 = await memDb.queryOne(
+      'SELECT * FROM checkin WHERE flag_id = ? AND day_index = ?', [flagId, 9]
+    );
+    assert.strictEqual(ck2.status, 'ok', '降级放行后 status 应为 ok');
+    assert.ok(ck2.photo_url, '降级放行后照片应该写进库里');
+
+    /* 降级放行也要计入打卡天数
+     * ⚠️ 这里的期望值是 5：
+     *   day1=1、day2=2、day4=3、day5（先失败后重拍成功）=4、
+     *   day6（没手写词，失败）不计入、day7（写错词，失败）不计入、
+     *   day9（降级放行）=5 */
+    const flag = await flagService.getFlag(flagId, 'usr_reg');
+    assert.strictEqual(Number(flag.checkedDays), 5, '降级放行也要计入打卡天数');
+  });
+
+  /* ---- 2026-12-02：AI 服务不可用（401）永不通过 ----
+   * ⚠️ 这个测试守护的是本次修复的核心：
+   *   之前 401 也被写进 verdict='error'，countAiFailures 把它算进去，
+   *   第 2 次提交就【自动放行】—— 等于 AI 从头到尾没工作过，
+   *   用户拍张风景照也能打卡成功。
+   *   现在 401 → verdict='error_service' → 不计数 → 永远不通过。 */
+  await test('AI 服务不可用（401）→ 提示晚点再试，【重试多少次都不放行】', async () => {
+    aiMode = 'auth';
+    await setTodayIsDay(13);
+    await memDb.execute(
+      `INSERT INTO checkin (id, flag_id, user_id, day_index, check_date, weight, handwrite, status, is_node_day)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', 0)`,
+      ['cki_reg13', flagId, 'usr_reg', 13, '2026-12-09', 68.0, 'x', 0]
+    );
+
+    /* ---- 第 1 次 ---- */
+    const r1 = await flagService.submitCheckin({
+      userId: 'usr_reg', flagId, dayIndex: 13,
+      weight: 68.0, handwrite: 'x', photoUrl: 'https://x/13.jpg',
+    });
+    assert.strictEqual(r1.ok, false, '服务不可用时应该返回 ok=false');
+    assert.strictEqual(r1.code, 'AI_UNAVAILABLE',
+      '应该带 AI_UNAVAILABLE 标记（前端据此保留照片 + 提示晚点再试），实际：' + r1.code);
+    assert.ok(r1.message && r1.message.length > 0, '应该带一句给用户看的话');
+
+    const ck1 = await memDb.queryOne(
+      'SELECT * FROM checkin WHERE flag_id = ? AND day_index = ?', [flagId, 13]
+    );
+    assert.strictEqual(ck1.status, 'pending', '服务不可用时不应该改状态');
+    assert.ok(!ck1.photo_url, '服务不可用时不应该写 photo_url');
+
+    /* ---- 第 2 次：⚠️【绝不能放行】---- */
+    const r2 = await flagService.submitCheckin({
+      userId: 'usr_reg', flagId, dayIndex: 13,
+      weight: 68.0, handwrite: 'x', photoUrl: 'https://x/13b.jpg',
+    });
+    assert.strictEqual(r2.ok, false, '第 2 次也不能放行（401 不是超时）');
+    assert.strictEqual(r2.code, 'AI_UNAVAILABLE', '第 2 次还是 AI_UNAVAILABLE');
+
+    /* ---- 第 3 次：还是不放行 ---- */
+    const r3 = await flagService.submitCheckin({
+      userId: 'usr_reg', flagId, dayIndex: 13,
+      weight: 68.0, handwrite: 'x', photoUrl: 'https://x/13c.jpg',
+    });
+    assert.strictEqual(r3.ok, false, '第 3 次也不能放行');
+    assert.strictEqual(r3.code, 'AI_UNAVAILABLE', '第 3 次还是 AI_UNAVAILABLE');
+
+    const ck3 = await memDb.queryOne(
+      'SELECT * FROM checkin WHERE flag_id = ? AND day_index = ?', [flagId, 13]
+    );
+    assert.strictEqual(ck3.status, 'pending', '重试多次后 status 仍然是 pending');
+    assert.ok(!ck3.photo_url, '重试多次后 photo_url 仍然是空');
+
+    /* 不计入打卡天数 */
+    const flag = await flagService.getFlag(flagId, 'usr_reg');
+    assert.strictEqual(Number(flag.checkedDays), 5, '服务不可用不计入打卡天数');
+
+    aiMode = 'pass';
+  });
+
+  /* ---- applyVerdict 幂等：并发提交不能把打卡天数 +2 ---- */
+  await test('同一天并发提交两次 → 打卡天数只 +1（不能 +2）', async () => {
+    aiMode = 'pass';
+    await setTodayIsDay(14);
+    await memDb.execute(
+      `INSERT INTO checkin (id, flag_id, user_id, day_index, check_date, weight, handwrite, status, is_node_day)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', 0)`,
+      ['cki_reg14', flagId, 'usr_reg', 14, '2026-12-10', 68.0, 'x', 0]
+    );
+
+    /* ⚠️ 两个请求【同时】打（同一天）——
+     *   模拟用户开了两个小程序 / 慢网时狂点提交。
+     *   如果 applyVerdict 没有幂等保护，checked_days 会变成 +2。 */
+    await Promise.all([
+      flagService.submitCheckin({
+        userId: 'usr_reg', flagId, dayIndex: 14,
+        weight: 68.0, handwrite: 'x', photoUrl: 'https://x/14a.jpg',
+      }),
+      flagService.submitCheckin({
+        userId: 'usr_reg', flagId, dayIndex: 14,
+        weight: 68.0, handwrite: 'x', photoUrl: 'https://x/14b.jpg',
+      }),
+    ]);
     await new Promise((r) => setTimeout(r, 50));
 
-    const ck = await memDb.queryOne(
-      'SELECT * FROM checkin WHERE flag_id = ? AND day_index = ?', [flagId, 7]
-    );
-    assert.strictEqual(ck.status, 'pending', '读数对不上应转人工（pending），不能直接驳回');
-    aiReadingMismatch = false;
+    const flag = await flagService.getFlag(flagId, 'usr_reg');
+    assert.strictEqual(Number(flag.checkedDays), 6,
+      '并发提交只应该 +1（原来会 +2，导致进度条超过实际天数）');
   });
 
   /* ---- ensureCheckin：按需补生成打卡记录 ---- */
@@ -379,20 +694,22 @@ async function main() {
   });
 
   await test('补生成的「过去的日子」标记 is_makeup（补卡）', async () => {
-    /* 把今天模拟成第 10 天，此时第 9 天已经过去了 → 应该标记为补卡。
-     * ⚠️ 故意不预置第 9 天的记录 —— 必须走 ensureCheckin 真正的懒生成路径，
-     *    is_makeup 是它生成时才打上的。 */
-    await setTodayIsDay(10);
+    /* 把今天模拟成第 12 天，此时第 11 天已经过去了 → 应该标记为补卡。
+     * ⚠️ 故意不预置第 11 天的记录 —— 必须走 ensureCheckin 真正的懒生成路径，
+     *    is_makeup 是它生成时才打上的。
+     * ⚠️ 用第 11 天而不是第 9 天：第 9 天已经被上面的
+     *    「AI 超时降级放行」那条测试打卡过了（status='ok'），
+     *    再打第 9 天会被「这天已经打过卡了」拦下。 */
+    await setTodayIsDay(12);
     await flagService.submitCheckin({
-      userId: 'usr_reg', flagId, dayIndex: 9,
-      weight: 67.8, handwrite: '补卡', photoUrl: 'https://x/9.jpg',
+      userId: 'usr_reg', flagId, dayIndex: 11,
+      weight: 67.8, handwrite: '补卡', photoUrl: 'https://x/11.jpg',
     });
-    await new Promise((r) => setTimeout(r, 50));
 
     const ck = await memDb.queryOne(
-      'SELECT * FROM checkin WHERE flag_id = ? AND day_index = ?', [flagId, 9]
+      'SELECT * FROM checkin WHERE flag_id = ? AND day_index = ?', [flagId, 11]
     );
-    assert.ok(ck, '第 9 天的记录应该被补出来');
+    assert.ok(ck, '第 11 天的记录应该被补出来');
     assert.strictEqual(Number(ck.is_makeup), 1, '已经过去的日子应标记为补卡');
   });
 

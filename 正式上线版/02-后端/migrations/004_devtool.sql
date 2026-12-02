@@ -72,13 +72,13 @@ CREATE TABLE `test_account` (
 --   这样上线前在 COS 控制台按前缀批量删即可，不会误伤真实用户的打卡照片。
 --
 -- 【note 是「配套留言文案」】
---   打卡时写进 checkin.note（心情 / 体悟，限 15 字，见 R.CHECKIN_NOTE_MAX）。
+--   打卡时写进 checkin.note（心情 / 体悟，限 100 字，见 R.CHECKIN_NOTE_MAX）。
 DROP TABLE IF EXISTS `test_asset`;
 CREATE TABLE `test_asset` (
   `id`          VARCHAR(32)   NOT NULL,
   `kind`        VARCHAR(16)   NOT NULL DEFAULT 'photo' COMMENT 'photo 打卡素材 / avatar 头像',
   `photo_url`   VARCHAR(512)  NOT NULL COMMENT 'COS 图片地址（devtool/ 前缀）',
-  `note`        VARCHAR(60)   NOT NULL DEFAULT '' COMMENT '配套留言文案',
+  `note`        VARCHAR(300)  NOT NULL DEFAULT '' COMMENT '配套留言文案',
   `weight`      DECIMAL(6,2)      NULL COMMENT '可选：预设体重读数 kg',
   `handwrite`   VARCHAR(200)  NOT NULL DEFAULT '' COMMENT '可选：手写词',
   `used_count`  INT           NOT NULL DEFAULT 0 COMMENT '被用了几次',

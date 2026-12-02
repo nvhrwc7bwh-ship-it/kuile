@@ -69,8 +69,13 @@ DEVTOOL_TARGET_PORT=3000
 
 ### 3. 打卡走既有业务链路
 
-`flagService.submitCheckin` → 参数校验、提前打卡拦截、随机词口径、
-补充照片整份替换、**AI 判定触发** —— 与小程序打卡完全一致。
+`flagService.submitCheckin` → 参数校验、提前打卡拦截、打卡词口径、
+补充照片整份替换、**同步 AI 判定** —— 与小程序打卡完全一致。
+
+⚠️ 2026-12-02：判定改成同步后，面板这边也跟着改了 ——
+以前是「提交完轮询数据库等结果」，现在直接读 `submitCheckin` 的返回值
+（`ok` / `issues` / `code`）。判定不通过时照片不落 COS、不落库，
+面板会显示具体是哪个问题不合格。
 
 历史补齐（造氛围）走 `flagService.applyVerdict` 官方写回函数，
 `checked_days` / `streak` 的算法与业务完全相同。
