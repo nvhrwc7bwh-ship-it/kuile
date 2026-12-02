@@ -313,6 +313,9 @@
 /* --------------------------------------------------------------------------
  * 八、判定汇总半屏
  *   demo 没有这个组件（小程序要自己长出来）。
+ *
+ * ⚠️ 2026-12-02：形态改成参考图 ——
+ *   标题「见证席判定 · 节点名」/ 两格数字 / 三行明细 / 判定时间 / 口径说明。
  * ------------------------------------------------------------------------- */
 
 .verdict-sum {
@@ -321,16 +324,23 @@
 
 .verdict-sum-t {
   display: block;
-  font-size: 28rpx;
-  font-weight: 650;
+  font-size: 32rpx;
+  font-weight: 700;
   margin-bottom: 20rpx;
+  letter-spacing: -0.5rpx;
 }
 
+/* 两格（应判人数 / 实判人数）—— 白底描边，不是浅灰底 */
 .verdict-grid {
   display: flex;
   flex-wrap: wrap;
   gap: 16rpx;
   margin-bottom: 16rpx;
+}
+
+.verdict-grid-2 .verdict-cell {
+  flex: 1 1 0;
+  min-width: 0;
 }
 
 .verdict-cell {
@@ -339,6 +349,14 @@
   border-radius: 20rpx;
   background: #F3EDE7;
   text-align: center;
+}
+
+/* 两格形态：白底 + 细描边 */
+.verdict-grid-2 .verdict-cell {
+  padding: 26rpx 16rpx;
+  border-radius: 24rpx;
+  background: #FFFFFF;
+  border: 2rpx solid #F0E8E0;
 }
 
 .verdict-v {
@@ -352,11 +370,104 @@
 .verdict-v.mid { color: #A97108; }
 .verdict-v.bad { color: #F0413E; }
 
+/* 实判人数 —— 品牌橙（参考图里这个数字是橙的） */
+.verdict-v.brand { color: #FF6B00; }
+
 .verdict-l {
   display: block;
   font-size: 21rpx;
   color: #857A6F;
   margin-top: 6rpx;
+}
+
+.verdict-grid-2 .verdict-v {
+  font-size: 44rpx;
+}
+
+.verdict-grid-2 .verdict-l {
+  font-size: 24rpx;
+  margin-top: 10rpx;
+}
+
+/* 分隔线（两格 → 三行明细 之间） */
+.verdict-line {
+  height: 2rpx;
+  background: #F0EDE8;
+  margin: 8rpx 0 4rpx;
+}
+
+/* 三行明细：通过 / 存疑 / 作弊 各多少人 */
+.verdict-row {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  padding: 20rpx 0;
+  border-bottom: 2rpx solid #F5F1EC;
+}
+
+.verdict-row:last-of-type {
+  border-bottom: none;
+}
+
+/* 细描边圆圈 + 彩色符号 */
+.verdict-row-ico {
+  width: 40rpx;
+  height: 40rpx;
+  flex: 0 0 40rpx;
+  border-radius: 50%;
+  border: 2rpx solid currentColor;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.verdict-row-ico-ok  { color: #FF6B00; }
+.verdict-row-ico-mid { color: #A97108; }
+.verdict-row-ico-bad { color: #F0413E; }
+
+.verdict-row-t {
+  flex: 1;
+  font-size: 28rpx;
+  font-weight: 650;
+  color: #1C1613;
+}
+
+.verdict-row-n {
+  font-size: 28rpx;
+  font-weight: 700;
+  color: #1C1613;
+}
+
+/* 判定时间 */
+.verdict-time {
+  display: block;
+  font-size: 24rpx;
+  color: #857A6F;
+  margin-top: 18rpx;
+}
+
+/* 口径说明 —— 实名担责 + 名单不公开 */
+.verdict-note {
+  margin-top: 18rpx;
+  padding: 20rpx 22rpx;
+  border-radius: 20rpx;
+  background: #F7F3EF;
+}
+
+.verdict-note-t {
+  display: block;
+  font-size: 25rpx;
+  font-weight: 650;
+  color: #4A423B;
+  line-height: 1.6;
+}
+
+.verdict-note-s {
+  display: block;
+  font-size: 23rpx;
+  color: #857A6F;
+  line-height: 1.6;
+  margin-top: 4rpx;
 }
 
 /* --------------------------------------------------------------------------
@@ -490,6 +601,17 @@
   align-items: center;
   justify-content: center;
   gap: 12rpx;
+  /* ⚠️ 2026-12-02：底部两个按钮各占一半宽，
+     「监督这一局」= 图标 + 5 个字 + 分隔线 + 数字，
+     按 .btn 的 44rpx 左右 padding 算下来内容要 242rpx，
+     而可用宽度只有 241rpx —— 差一点点就被折成两行（「监督这一 / 局」）。
+     所以这里把 padding 收窄一点，并给文字加 nowrap 兜底。 */
+  padding: 0 24rpx;
+}
+
+/* 文字不折行 */
+.fd-sup-t {
+  white-space: nowrap;
 }
 
 .footer-bar .btn {
@@ -533,5 +655,73 @@
  * --------------------------------------------------------------------- */
 .page {
   padding-bottom: 200rpx;
+}
+
+/* --------------------------------------------------------------------------
+ * 十三、见证席判定 —— 节点条右侧的「见证状态」徽标
+ * --------------------------------------------------------------------------
+ * 【⚠️ 2026-12-02 新增】
+ *   原来节点条只有「圆点 + 节点名 + 箭头」，看不出这个节点
+ *   到底见证了没有、几号开始、几号判的。
+ *   现在右边加一个徽标：
+ *     已见证（绿）—— 已经有见证席投过票了，后面跟实际投票时间
+ *     待见证（橙）—— 打卡了但还没人表态，后面跟节点日
+ *     未开始（灰）—— 节点日还没到，后面跟节点日
+ *
+ * 【布局】
+ *   .tl-t 原本是 inline-flex（节点名 + 箭头紧挨着），
+ *   这里让它撑满一行，徽标用 margin-left:auto 顶到最右。
+ *   ⚠️ 只改本页 —— .tl-t 全站只有这一页在用。
+ * --------------------------------------------------------------------- */
+.tl-t {
+  width: 100%;
+  justify-content: flex-start;
+}
+
+/* 节点名不能被徽标挤掉 */
+.tl-t-name {
+  flex: 0 0 auto;
+}
+
+/* 徽标：胶囊形，浅底 + 同色文字 */
+.tl-badge {
+  margin-left: auto;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8rpx;
+  padding: 6rpx 16rpx;
+  border-radius: 999rpx;
+  font-size: 22rpx;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.tl-badge-t {
+  font-weight: 650;
+}
+
+/* 日期部分比状态文字小一号、淡一点 */
+.tl-badge-d {
+  font-weight: 500;
+  opacity: 0.75;
+}
+
+/* 已见证 —— 绿 */
+.tl-badge-done {
+  background: #E3F9F0;
+  color: #0B7C4B;
+}
+
+/* 待见证 —— 橙（品牌色，跟「轮到你」那套一致） */
+.tl-badge-wait {
+  background: #FFF1E4;
+  color: #C85A00;
+}
+
+/* 未开始 —— 灰 */
+.tl-badge-todo {
+  background: #F3EDE7;
+  color: #857A6F;
 }
 

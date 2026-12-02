@@ -207,7 +207,9 @@
   </view>
 
   <!-- ============ 见证席判定（demo: timeline）============
-       只留圆圈（深=已判定 / 浅=未判定）+ 节点名字，点名字弹半屏看判定汇总。 -->
+       只留圆圈（深=已判定 / 浅=未判定）+ 节点名字，点名字弹半屏看判定汇总。
+       ⚠️ 2026-12-02：右侧加了【见证状态徽标】——
+          已见证（绿）/ 待见证（橙）/ 未开始（灰），后面跟日期。 -->
   <view class="section">
     <view class="section-head">
       <text class="section-title">见证席判定</text>
@@ -219,8 +221,13 @@
           <view class="tl-dot"></view>
           <view class="tl-body">
             <view class="tl-t tl-tap" bindtap="openVerdictSummary" data-index="{{index}}">
-              <text>{{item.name}}</text>
+              <text class="tl-t-name">{{item.name}}</text>
               <k-icon name="chevR" color="#B3A79A" size="20" />
+              <!-- 见证状态徽标：已见证（绿）/ 待见证（橙）/ 未开始（灰） -->
+              <view class="tl-badge {{item.witnessBadge.cls}}" wx:if="{{item.witnessBadge}}">
+                <text class="tl-badge-t">{{item.witnessBadge.text}}</text>
+                <text class="tl-badge-d" wx:if="{{item.witnessBadge.hasTime}}">{{item.witnessBadge.time}}</text>
+              </view>
             </view>
             <text class="tl-d" wx:if="{{item.note}}">{{item.note}}</text>
           </view>
@@ -326,7 +333,7 @@
   <view class="footer-bar" wx:else>
     <button class="btn btn-ghost fd-sup {{flag.isSupervising ? 'on' : ''}}" bindtap="toggleWatch">
       <k-icon name="eyeOpen" color="#FF6B00" size="28" />
-      <text>{{flag.isSupervising ? '已监督' : '监督这一局'}}</text>
+      <text class="fd-sup-t">{{flag.isSupervising ? '已监督' : '监督这一局'}}</text>
       <text class="fd-sup-n">{{flag.supervisorCount}}</text>
     </button>
     <button class="btn btn-primary" bindtap="toggleLike">
@@ -350,32 +357,52 @@
   </k-sheet>
 
   <!-- ============ 节点判定汇总半屏 ============ -->
-  <k-sheet visible="{{showVerdict}}" title="判定汇总" bind:close="closeVerdict">
+  <k-sheet visible="{{showVerdict}}" title="{{verdictSheetTitle}}" bind:close="closeVerdict">
     <view class="verdict-sum" wx:if="{{verdictNode}}">
-      <text class="verdict-sum-t">{{verdictNode.name}} · 第 {{verdictNode.day}} 天</text>
-      <view class="verdict-grid">
+      <!-- 两格：应判人数 / 实判人数 -->
+      <view class="verdict-grid verdict-grid-2">
         <view class="verdict-cell">
           <text class="verdict-v">{{verdictNode.verdict.shouldJudge}}</text>
           <text class="verdict-l">应判人数</text>
         </view>
         <view class="verdict-cell">
-          <text class="verdict-v">{{verdictNode.verdict.actualJudge}}</text>
+          <text class="verdict-v brand">{{verdictNode.verdict.actualJudge}}</text>
           <text class="verdict-l">实判人数</text>
         </view>
-        <view class="verdict-cell">
-          <text class="verdict-v ok">{{verdictNode.verdict.pass}}</text>
-          <text class="verdict-l">通过</text>
-        </view>
-        <view class="verdict-cell">
-          <text class="verdict-v mid">{{verdictNode.verdict.doubt}}</text>
-          <text class="verdict-l">存疑</text>
-        </view>
-        <view class="verdict-cell">
-          <text class="verdict-v bad">{{verdictNode.verdict.cheat}}</text>
-          <text class="verdict-l">作弊</text>
-        </view>
       </view>
-      <text class="t-muted t-small" wx:if="{{verdictNode.verdict.lastAt}}">最近判定：{{verdictNode.verdict.lastAt}}</text>
+
+      <view class="verdict-line"></view>
+
+      <!-- 三行明细：各判了多少人 -->
+      <view class="verdict-row">
+        <view class="verdict-row-ico verdict-row-ico-ok">
+          <k-icon name="check" color="#FF6B00" size="24" />
+        </view>
+        <text class="verdict-row-t">通过</text>
+        <text class="verdict-row-n">{{verdictNode.verdict.pass}} 人</text>
+      </view>
+      <view class="verdict-row">
+        <view class="verdict-row-ico verdict-row-ico-mid">
+          <k-icon name="helpCircle" color="#A97108" size="24" />
+        </view>
+        <text class="verdict-row-t">存疑</text>
+        <text class="verdict-row-n">{{verdictNode.verdict.doubt}} 人</text>
+      </view>
+      <view class="verdict-row">
+        <view class="verdict-row-ico verdict-row-ico-bad">
+          <k-icon name="close" color="#F0413E" size="24" />
+        </view>
+        <text class="verdict-row-t">作弊</text>
+        <text class="verdict-row-n">{{verdictNode.verdict.cheat}} 人</text>
+      </view>
+
+      <text class="verdict-time" wx:if="{{verdictNode.verdict.lastAtText}}">判定时间：{{verdictNode.verdict.lastAtText}}</text>
+
+      <!-- ⚠️【口径】判定名单不公开，公开的是这一局的结论 -->
+      <view class="verdict-note">
+        <text class="verdict-note-t">见证席判定实名担责，但判定名单不公开</text>
+        <text class="verdict-note-s">公开的是这一局的结论（多少人判了、判成了什么样）。</text>
+      </view>
     </view>
   </k-sheet>
 

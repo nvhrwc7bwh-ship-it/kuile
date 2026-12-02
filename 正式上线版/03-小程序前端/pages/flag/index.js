@@ -49,6 +49,8 @@ Page({
     showVerdict: false,
     showMsg: false,
     verdictNode: null,
+    /* 半屏标题：「见证席判定 · 节点名」（点开时才算出来） */
+    verdictSheetTitle: '',
     tickerIndex: 0,
   },
 
@@ -155,6 +157,31 @@ Page({
     /* ---- 能不能取消（只有进行中的本人局能取消）---- */
     const canCancel = !!f.isMine && (f.status === 'running' || f.status === 'prep');
 
+    /* ---- 节点条右侧的「见证状态」徽标（2026-12-02）----
+     * 【为什么要有】
+     *   节点条原来只有一个圆点（深=已判定/浅=未判定），
+     *   用户看不出「这个节点到底见证了没有」「几号开始」「几号判的」。
+     *
+     * 【三档状态】
+     *   已见证（绿）—— 已经有见证席投过票了（outcome != none）。
+     *                 后面跟【实际投票时间】。
+     *   待见证（橙）—— 打卡了，但判定窗口里还没人表态。
+     *                 后面跟【节点日】（用户能知道从哪天开始）。
+     *   未开始（灰）—— 节点日还没到。后面跟【节点日】。
+     *
+     * 【⚠️ 为什么「已见证」可以用 outcome != none】
+     *   后端的 outcome 是实时聚合的（有一票就非 none）。
+     *   这跟「延迟公示」不冲突 ——
+     *   延迟公示保护的是【谁投了什么票】，
+     *   而「有没有人判过」这个事实本身不泄露任何人的选择。
+     *   所以这里只说「判过了」，不说「判成什么」。
+     */
+    f.nodes = (f.nodes || []).map(function (n) {
+      return Object.assign({}, n, {
+        witnessBadge: buildWitnessBadge(n),
+      });
+    });
+
     return {
       flag: f,
       progress,
@@ -247,11 +274,22 @@ Page({
     const idx = Number(e.currentTarget.dataset.index);
     const node = (this.data.flag.nodes || [])[idx];
     if (!node) return;
-    this.setData({ showVerdict: true, verdictNode: node });
+    /* ⚠️ 2026-12-02：判定时间要显示成「10 月 18 日」这种中文格式，
+     *   后端给的是原始的 DATETIME 字符串（2026-10-18 14:23:05），
+     *   直接显示会很长、也不好看。这里加工一下。 */
+    const verdict = Object.assign({}, node.verdict || {}, {
+      lastAtText: fmtVerdictTime(node.verdict && node.verdict.lastAt),
+    });
+    this.setData({
+      showVerdict: true,
+      /* ⚠️ 半屏标题 = 「见证席判定 · 节点名」（参考图的形态） */
+      verdictSheetTitle: '见证席判定 · ' + (node.name || ''),
+      verdictNode: Object.assign({}, node, { verdict: verdict }),
+    });
   },
 
   closeVerdict() {
-    this.setData({ showVerdict: false, verdictNode: null });
+    this.setData({ showVerdict: false, verdictNode: null, verdictSheetTitle: '' });
   },
 
   openMsgSheet() {
@@ -401,3 +439,75 @@ Page({
   /** 空函数 —— 用于阻止弹层内点击冒泡 */
   noop() {},
 });
+
+/* ---------------------------------------------------------------------------
+ * 判定时间格式化
+ * ---------------------------------------------------------------------------
+ * 【为什么需要】
+ *   后端给的是数据库里的原始值（形如 "2026-10-18 14:23:05"），
+ *   直接显示又长又丑。参考图的写法是「10 月 18 日」。
+ *
+ * 【⚠️ 2026-12-02：月、日都补零】
+ *   原来写的是「12 月 6 日」—— 个位数不补零的话，
+ *   并排显示时字对不齐（尤其见证席节点条那种一行几个数字的地方）。
+ *   现在统一走 utils/date.js：月、日都补零 →「12 月 06 日」。
+ */
+const dateUtil = require('../../utils/date');
+
+function fmtVerdictTime(raw) {
+  return dateUtil.fmtDate(raw, '');
+}
+
+/* ---------------------------------------------------------------------------
+ * 见证状态徽标
+ * ---------------------------------------------------------------------------
+ * 【三档】
+ *   done  已见证（绿）—— 已经有见证席投过票了。
+ *                 后面跟【实际投票时间】。
+ *   wait  待见证（橙）—— 打卡了，但判定窗口里还没人表态。
+ *                 后面跟【节点日】（用户能知道从哪天开始）。
+ *   todo  未开始（灰）—— 节点日还没到。后面跟【节点日】。
+ *
+ * 【⚠️ 为什么不显示「判成什么」】
+ *   「延迟公示」保护的是【谁投了什么票】。
+ *   「有没有人判过」这个事实本身不泄露任何人的选择 ——
+ *   所以徽标只说「判过了」，不说「判成什么」。
+ *   想看结论得点开那个半屏（那里也有同样的口径）。
+ *
+ * 【state 的含义（后端给的）】
+ *   future   节点日还没到
+ *   now      打卡了，判定还没结论
+ *   done     打卡通过了
+ *   rejected 打卡被判不合格
+ *   skip     这一局没走到这里（已结算的局）
+ */
+function buildWitnessBadge(node) {
+  if (!node) return null;
+
+  const v = node.verdict || {};
+  const nodeDay = fmtVerdictTime(node.date);   /* 节点日：2026-10-30 → 10 月 30 日 */
+  const votedAt = fmtVerdictTime(v.lastAt);     /* 实际投票时间 */
+
+  /* ---- 已见证：有人投过票了 ---- */
+  if (v.outcome && v.outcome !== 'none') {
+    return {
+      cls: 'tl-badge-done',
+      text: '已见证',
+      time: votedAt || nodeDay,
+      hasTime: !!votedAt,
+    };
+  }
+
+  /* ---- 这一局没走到这里 ---- */
+  if (node.state === 'skip') {
+    return { cls: 'tl-badge-todo', text: '未开始', time: nodeDay, hasTime: !!nodeDay };
+  }
+
+  /* ---- 打卡了但还没人判 → 待见证 ---- */
+  if (node.state === 'now' || node.state === 'done') {
+    return { cls: 'tl-badge-wait', text: '待见证', time: nodeDay, hasTime: !!nodeDay };
+  }
+
+  /* ---- 还没到节点日 → 未开始 ---- */
+  return { cls: 'tl-badge-todo', text: '未开始', time: nodeDay, hasTime: !!nodeDay };
+}
