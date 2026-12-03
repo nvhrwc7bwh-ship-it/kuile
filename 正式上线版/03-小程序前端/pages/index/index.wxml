@@ -1,10 +1,10 @@
 <view class="page home">
-  <view class="status-bar"></view>
+  <view class="status-bar" style="height:{{statusBarHeight}}px"></view>
 
   <!-- 顶部导航（demo: navBig('亏了') + 问号按钮） -->
-  <view class="navbar navbar-big">
+  <view class="navbar navbar-big" style="top:{{statusBarHeight}}px">
     <text class="navbar-brand">亏了</text>
-    <view class="navbar-action">
+    <view class="navbar-action" style="margin-right:{{capsuleGap}}px">
       <view class="nav-btn" bindtap="showAbout">
         <text class="nav-btn-q">?</text>
       </view>

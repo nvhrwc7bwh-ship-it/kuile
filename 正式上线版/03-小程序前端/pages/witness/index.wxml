@@ -4,15 +4,15 @@
        demo: PAGES.verdict —— 一个 Flag 一张卡（witnessFlagCard）
        卡片结构：卡头 / 进度条 / 节点条 / 聚焦点（待判那一步） -->
   <block wx:if="{{mode === 'panel' || mode === 'single'}}">
-    <view class="status-bar"></view>
+    <view class="status-bar" style="height:{{statusBarHeight}}px"></view>
 
-    <view class="navbar">
+    <view class="navbar" style="top:{{statusBarHeight}}px">
       <!-- 返回箭头：single（单个局的见证席面板）和 panel（见证席面板 / 申请见证席）
            两种模式都要能回到上一级 —— 之前只有 single 有，
            panel 渲染的是空占位，点不回去，用户被堵在页里出不来。 -->
       <view class="navbar-back" bindtap="onBack">‹</view>
       <text class="navbar-title">见证席面板</text>
-      <view class="navbar-action">
+      <view class="navbar-action" style="margin-right:{{capsuleGap}}px">
         <view class="nav-btn" bindtap="showApply">?</view>
       </view>
     </view>
@@ -121,12 +121,12 @@
   <!-- ============ 模式二：见证席候选池 ============
        demo: PAGES.witnessPool —— 排序维度是可点的分段控件 -->
   <block wx:elif="{{mode === 'pool'}}">
-    <view class="status-bar"></view>
+    <view class="status-bar" style="height:{{statusBarHeight}}px"></view>
 
-    <view class="navbar">
+    <view class="navbar" style="top:{{statusBarHeight}}px">
       <view class="navbar-back" bindtap="onBack">‹</view>
       <text class="navbar-title">见证席候选池</text>
-      <view class="navbar-action"></view>
+      <view class="navbar-action" style="margin-right:{{capsuleGap}}px"></view>
     </view>
 
     <view class="pad">

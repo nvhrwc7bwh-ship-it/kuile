@@ -30,15 +30,15 @@
 -->
 <view class="page rc-page">
 
-  <view class="status-bar"></view>
+  <view class="status-bar" style="height:{{statusBarHeight}}px"></view>
 
   <!-- ============ 导航栏（demo: navRow('记录卡', ?按钮)）============ -->
-  <view class="navbar">
+  <view class="navbar" style="top:{{statusBarHeight}}px">
     <view class="navbar-back" bindtap="onBack">
       <k-icon name="chevL" color="#1C1613" size="34" />
     </view>
     <text class="navbar-title">记录卡</text>
-    <view class="navbar-action">
+    <view class="navbar-action" style="margin-right:{{capsuleGap}}px">
       <view class="nav-btn" bindtap="showRule">
         <text class="nav-btn-q">?</text>
       </view>

@@ -15,15 +15,15 @@
 -->
 <view class="page">
 
-  <view class="status-bar"></view>
+  <view class="status-bar" style="height:{{statusBarHeight}}px"></view>
 
   <!-- ============ 导航栏（demo: navRow(名字)）============ -->
-  <view class="navbar">
+  <view class="navbar" style="top:{{statusBarHeight}}px">
     <view class="navbar-back" bindtap="onBack">
       <k-icon name="chevL" color="#1C1613" size="32" />
     </view>
     <text class="navbar-title">{{user.name || '用户主页'}}</text>
-    <view class="navbar-action"></view>
+    <view class="navbar-action" style="margin-right:{{capsuleGap}}px"></view>
   </view>
 
   <block wx:if="{{user}}">

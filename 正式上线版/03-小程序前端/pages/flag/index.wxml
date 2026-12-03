@@ -1,10 +1,10 @@
 <view class="page" wx:if="{{flag}}">
-  <view class="status-bar"></view>
+  <view class="status-bar" style="height:{{statusBarHeight}}px"></view>
 
   <!-- ============ 导航栏（demo: navRow「目标详情」）============
        本人：右侧「···」菜单
        围观者：返回键右边是身份条（头像 + 名字），最右边是「押金 ¥X · T档」 -->
-  <view class="navbar">
+  <view class="navbar" style="top:{{statusBarHeight}}px">
     <view class="navbar-back" bindtap="onBack">‹</view>
     <block wx:if="{{flag.isMine}}">
       <text class="navbar-title">目标详情</text>

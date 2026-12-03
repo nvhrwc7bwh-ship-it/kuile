@@ -19,10 +19,10 @@
        结案      → 四步全 done
 -->
 <view class="page">
-  <view class="status-bar"></view>
+  <view class="status-bar" style="height:{{statusBarHeight}}px"></view>
 
   <!-- 导航（demo: navRow('客服 / 申诉')） -->
-  <view class="navbar">
+  <view class="navbar" style="top:{{statusBarHeight}}px">
     <view class="navbar-back" bindtap="onBack">‹</view>
     <text class="navbar-title">客服 / 申诉</text>
     <view class="navbar-back"></view>

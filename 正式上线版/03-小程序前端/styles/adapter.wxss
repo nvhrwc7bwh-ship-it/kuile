@@ -63,7 +63,16 @@ swiper-item {
   padding: 0 36rpx;
 }
 
-/* 状态栏占位（自定义导航栏时用） */
+/* 状态栏占位（自定义导航栏时用）
+ * ---------------------------------------------------------------------------
+ * ⚠️【为什么这里不能只靠 env(safe-area-inset-top)】
+ *   env() 在【微信开发者工具】里经常返回 0 ——
+ *   页面就顶到刘海下面，标题被状态栏压住（真机却是好的，很难查）。
+ *   所以【真实高度由 JS 注入】：
+ *     app.js 统一拦截 Page()，给每个页面注入 statusBarHeight（px）
+ *     各页面写：<view class="status-bar" style="height:{{statusBarHeight}}px">
+ *   —— 行内 style 会覆盖这里的 height。
+ *   这里的 env() 只作为「行内 style 还没生效时」的兜底。 */
 .status-bar {
   height: env(safe-area-inset-top);
   min-height: 20rpx;
@@ -81,7 +90,13 @@ swiper-item {
   padding: 0 36rpx;
   background: #FAF7F4;
   position: sticky;
-  top: 0;
+  /* ⚠️【不能是 top:0】
+   *   top:0 会让导航栏粘在【屏幕最顶端】——
+   *   那正是状态栏和微信胶囊按钮所在的地方，
+   *   一滚动，右上角的问号就被胶囊盖住一半。
+   *   自定义导航栏要粘在【状态栏下面】。
+   *   —— 真实高度由 app.js 注入（行内 style top 覆盖这里）。 */
+  top: env(safe-area-inset-top);
   z-index: 10;
 }
 
@@ -112,6 +127,13 @@ swiper-item {
   display: flex;
   align-items: center;
   justify-content: flex-end;
+  /* ⚠️【避让微信右上角的胶囊按钮】
+   *   胶囊（「··· / ◉」）盖在页面上层，大约在「屏幕右起 7px ~ 94px」。
+   *   我们的右侧按钮（问号 / 筛选）如果不躲，会被盖住一半。
+   *   —— 真实避让距离由 app.js 注入 capsuleGap（px），
+   *      各页面写：<view class="navbar-action" style="margin-right:{{capsuleGap}}px">
+   *   这里的 100rpx 只是「行内 style 还没生效时」的兜底。 */
+  margin-right: 100rpx;
 }
 
 /* --------------------------------------------------------------------------

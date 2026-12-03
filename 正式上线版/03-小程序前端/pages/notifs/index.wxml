@@ -20,12 +20,12 @@
 -->
 <view class="page">
 
-  <view class="status-bar"></view>
+  <view class="status-bar" style="height:{{statusBarHeight}}px"></view>
 
   <!-- ============ 导航栏 ============ -->
-  <view class="navbar navbar-big">
+  <view class="navbar navbar-big" style="top:{{statusBarHeight}}px">
     <text class="navbar-brand">通知</text>
-    <view class="navbar-action">
+    <view class="navbar-action" style="margin-right:{{capsuleGap}}px">
       <text class="read-all" wx:if="{{unreadCount > 0}}" bindtap="readAll">全部已读</text>
     </view>
   </view>

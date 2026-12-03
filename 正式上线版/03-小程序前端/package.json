@@ -8,7 +8,7 @@
     "build:styles": "npm run build",
     "build:tokens": "node tools/build-wxss.js",
     "build:app": "node tools/build-app-wxss.js",
-    "check": "node tools/check-wxss.js && node tools/check-wxml.js && node tools/check-styles.js && node tools/check-display-override.js && node tools/check-controls.js && node tools/check-page-js.js && node tools/test-api-param.js && node tools/check-deploy-scripts.js && node tools/check-tab-icons.js",
+    "check": "node tools/check-wxss.js && node tools/check-wxml.js && node tools/check-styles.js && node tools/check-display-override.js && node tools/check-controls.js && node tools/check-page-js.js && node tools/test-api-param.js && node tools/check-deploy-scripts.js && node tools/check-tab-icons.js && node tools/check-safe-area.js",
     "check:wxss": "node tools/check-wxss.js",
     "check:wxml": "node tools/check-wxml.js",
     "check:styles": "node tools/check-styles.js",
@@ -18,7 +18,9 @@
     "check:apiparam": "node tools/test-api-param.js",
     "check:deploy": "node tools/check-deploy-scripts.js",
     "check:tabicons": "node tools/check-tab-icons.js",
+    "check:safearea": "node tools/check-safe-area.js",
     "build:tabicons": "node tools/build-tab-icons.js",
+    "apply:safearea": "node tools/apply-safe-area.js",
     "preview": "node tools/preview.js",
     "serve": "node tools/serve.js",
     "migrate:colors": "node tools/migrate-colors.js"

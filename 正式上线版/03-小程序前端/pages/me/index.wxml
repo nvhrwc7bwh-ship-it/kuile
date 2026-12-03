@@ -18,10 +18,10 @@
 -->
 <view class="page">
 
-  <view class="status-bar"></view>
+  <view class="status-bar" style="height:{{statusBarHeight}}px"></view>
 
   <!-- ============ 导航栏（demo: navBig('我的') + 编辑资料按钮 + 管理后台）============ -->
-  <view class="navbar navbar-big">
+  <view class="navbar navbar-big" style="top:{{statusBarHeight}}px">
     <text class="navbar-brand">我的</text>
     <view class="navbar-action navbar-action-multi">
       <!-- 管理后台（内部工具入口）—— ⚠️ 上线前删掉这个按钮 -->
