@@ -246,6 +246,66 @@ function nodeIndexOf(periodDays, dayIndex) {
 }
 
 /* ===========================================================================
+ * 一之二、判定窗口（参数表 4.1 / 4.3）
+ * ---------------------------------------------------------------------------
+ * 【为什么节点有「截止时间」】
+ *   见证席的判定窗口是【节点日之后的 48 小时】——
+ *   过了这 48 小时还没表态，就算「未响应」（不算已判定，也不加分）。
+ *   见证席面板上要显示「还剩 6 小时」这种倒计时 ——
+ *   因为「还剩多久」是【行动压力】，必须一眼看到、不能藏进副标题。
+ *
+ * ---------------------------------------------------------------------------
+ * 【⚠️ 2026-12-03：为什么把这个规则收到 rules.js】
+ *   原来这个规则在【两个地方各写了一份】：
+ *     · routes/witness.js  —— judgeDeadline()，返回 ISO 字符串
+ *     · routes/flags.js    —— 调用 R.judgeDeadlineMs()，但【根本没定义】
+ *   结果 routes/flags.js 那份是【调用了一个不存在的函数】，
+ *   导致「今天是节点日」时 GET /api/flags/my 直接 500，首页整个加载不出来。
+ *   —— 这类「同一规则写两遍」的事，最容易出这种错。
+ *
+ *   所以现在：规则只留在 rules.js 一处，两边都从这里取。
+ *   · judgeDeadline()     —— ISO 字符串（witness.js 用）
+ *   · judgeDeadlineMs()   —— 毫秒时间戳（flags.js 用）
+ *   · JUDGE_WINDOW_HOURS  —— 窗口小时数，两边共用
+ * ========================================================================== */
+
+/** 判定窗口时长（小时）—— 节点日之后的 48 小时 */
+const JUDGE_WINDOW_HOURS = 48;
+
+/**
+ * 节点的判定截止时间（ISO 字符串）
+ * @param {string} nodeDate 节点日（YYYY-MM-DD）
+ * @returns {string} ISO 时间
+ */
+function judgeDeadline(nodeDate) {
+  const d = new Date(nodeDate + 'T00:00:00Z');
+  d.setUTCHours(d.getUTCHours() + JUDGE_WINDOW_HOURS);
+  return d.toISOString();
+}
+
+/**
+ * 节点的判定截止时间（毫秒时间戳）
+ * ⚠️ 这个函数以前【被调用但没定义】—— 见上面那段注释。
+ * @param {string} nodeDate 节点日（YYYY-MM-DD）
+ * @returns {number} 毫秒时间戳
+ */
+function judgeDeadlineMs(nodeDate) {
+  const d = new Date(nodeDate + 'T00:00:00Z');
+  d.setUTCHours(d.getUTCHours() + JUDGE_WINDOW_HOURS);
+  return d.getTime();
+}
+
+/**
+ * 判定窗口关了吗
+ * @param {string} nodeDate 节点日（YYYY-MM-DD）
+ * @param {number} [now] 当前时间戳（默认 Date.now()）—— 写测试时可注入
+ * @returns {boolean} true = 窗口已关
+ */
+function isJudgeWindowClosed(nodeDate, now = Date.now()) {
+  return judgeDeadlineMs(nodeDate) <= now;
+}
+
+/* ===========================================================================
  * 二、强度档位 T0–T3（参数表第 2 章）
  * ========================================================================= */
 
@@ -612,6 +672,12 @@ module.exports = {
   dayIndexOf,
   isNodeDay,
   nodeIndexOf,
+  /* ⚠️ 2026-12-03：判定窗口规则（原来 witness.js 和 flags.js 各写一份，
+   *   flags.js 那份还调用了一个不存在的函数 → 节点日首页 500）。 */
+  JUDGE_WINDOW_HOURS,
+  judgeDeadline,
+  judgeDeadlineMs,
+  isJudgeWindowClosed,
 
   CHECKIN_WORDS,
   randomCheckinWord,

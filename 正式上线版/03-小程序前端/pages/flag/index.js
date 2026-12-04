@@ -17,6 +17,54 @@ const api = require('../../utils/api');
 /** 日历表头 */
 const CAL_WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六'];
 
+/**
+ * COS 缩略图 URL
+ * ---------------------------------------------------------------------------
+ * 【为什么需要】
+ *   打卡照 + 生活照，一天最多 4 张，30 天就是 120 张。
+ *   原图实测 1344×1792 / 1733KB —— 120 张就是 200MB+，
+ *   页面直接卡住，COS 流量也遭不住。
+ *
+ * ⚠️【必须用 imageMogr2，不能用 imageView2】
+ *   实测（2026-12-04，真实打卡照）：
+ *     ?imageView2/thumbnail/320x              → 1733KB（完全没缩）
+ *     ?imageMogr2/thumbnail/320x              →  172KB ✓
+ *     ?imageMogr2/thumbnail/320x/format/webp  →    8KB ✓
+ *   —— imageView2 在这个 bucket 上是无效的，别照着网上教程写。
+ *
+ * ⚠️【只对原生 COS 域名有效】
+ *   现在 COS_CDN_URL 配的就是 bucket.cos.region.myqcloud.com（原生域名），
+ *   所以参数能透传。以后换成真正的 CDN 域名会失效 —— 换完要回来测。
+ *
+ * ⚠️【放大必须用原图】
+ *   缩略图只给 <image> 缩略展示用；
+ *   wx.previewImage 要传原图 URL（见 previewPhoto 的 data-raw）。
+ */
+function thumb(url, w) {
+  if (!url) return '';
+  return url + '?imageMogr2/thumbnail/' + (w || 320) + 'x/format/webp/quality/75';
+}
+
+/** 展开折叠区时先显示几天（点「加载更多」每次 +30 天） */
+const FIRST_SHOW_DAYS = 7;
+const PAGE_DAYS = 30;
+
+/**
+ * 结算时间 → 「12月10日」
+ * ---------------------------------------------------------------------------
+ * 【为什么后端不给现成文案】
+ *   后端给的是 settledAt（DATETIME，序列化成 ISO 字符串）。
+ *   「12月10日」这种展示文案放在前端算 ——
+ *   后端不用为一种展示格式写一堆分支，
+ *   以后想改成「2026年12月10日」也只改这一处。
+ */
+function settledText(ts) {
+  if (!ts) return '';
+  const d = new Date(ts);
+  if (!Number.isFinite(d.getTime())) return '';
+  return (d.getMonth() + 1) + '月' + d.getDate() + '日';
+}
+
 Page({
   data: {
     flagId: '',
@@ -28,9 +76,12 @@ Page({
     todayPhotos: [],
     todaySlots: [],
     todayNote: '',
-    photoStrip: [],
-    lifePhotos: [],
-    calendar: [],
+    /* ⚠️【按天分组的打卡照 + 生活照】—— 折叠区展开后显示这个
+     *   每项 = 一天：3+1 格式（生活照优先、打卡照排最后）+ 体重 + 断卡标记
+     *   dayRows = 全量（倒排，最近在上）
+     *   visibleDayRows = 按 showDays 截断后【当前该渲染的】那几行 */
+    dayRows: [],
+    visibleDayRows: [],
     calWeekdays: CAL_WEEKDAYS,
     breakText: '',
     breakDanger: false,
@@ -41,6 +92,10 @@ Page({
 
     /* 交互状态 */
     calOpen: false,
+    /* ⚠️ 折叠区已渲染的天数（倒排，最近在上）
+     *   展开时先渲染最近 FIRST_SHOW_DAYS 天，
+     *   点「加载更多」每次 +PAGE_DAYS 天 */
+    showDays: FIRST_SHOW_DAYS,
     messageInput: '',
     replyTo: null,
     replyText: '',
@@ -75,7 +130,14 @@ Page({
         that.setData({ loading: false });
         return;
       }
-      that.setData(Object.assign({ loading: false }, that.derive(res.data)));
+      const d = that.derive(res.data);
+      /* ⚠️ 分页截断在【JS 侧】做 —— 不要在 WXML 里写
+       *   `wx:if="{{index < showDays}}"`：
+       *   同节点上 wx:for 和 wx:if 同时存在时，wx:if 的优先级更高，
+       *   那时 index 还没定义，拿不到 → 截断失效（全量都渲染）。
+       *   —— visibleDayRows 是「当前该渲染的那几行」。 */
+      d.visibleDayRows = (d.dayRows || []).slice(0, that.data.showDays);
+      that.setData(Object.assign({ loading: false }, d));
     }).catch(function () {
       that.setData({ loading: false });
     });
@@ -96,48 +158,89 @@ Page({
     });
 
     /* ---- 今天的照片（demo: todayRowBlock）----
-     * 固定 4 格：打卡照 + 今天补的生活照，不足补空位。 */
+     * ⚠️【2026-12-04 改成 3+1：生活照优先，打卡照排最后】
+     *   产品定位是「半展示」—— 围观者想看的是生活照（内容），
+     *   打卡照是物证，排最后一位。
+     *   ⚠️ 「最后」是指【在已填的格子里排最后】，不是永远钉在第 4 格 ——
+     *     只有 1 张生活照时是 [生活][打卡][空][空]，
+     *     从左往右连续填充，右边留空。
+     */
     const dayNow = f.dayNow || 0;
     const todayCk = checkins.find(c => c.day === dayNow);
     const todayPhotos = [];
-    if (todayCk && todayCk.photoUrl) {
-      todayPhotos.push({ kind: 'checkin', src: todayCk.photoUrl, day: todayCk.day });
-    }
     (todayCk && todayCk.photos ? todayCk.photos : []).forEach(p => {
-      if (todayPhotos.length >= 4) return;
-      todayPhotos.push({ kind: 'life', src: p.url, day: todayCk.day });
+      if (todayPhotos.length >= 3) return;   /* 生活照最多占 3 格 */
+      if (!p || !p.url) return;
+      todayPhotos.push({
+        kind: 'life',
+        src: thumb(p.url, 320),
+        raw: p.url,
+        day: todayCk.day,
+      });
     });
+    /* 打卡照（物证）排在已填格子的最后 */
+    if (todayCk && todayCk.photoUrl) {
+      todayPhotos.push({
+        kind: 'checkin',
+        src: thumb(todayCk.photoUrl, 320),
+        raw: todayCk.photoUrl,
+        day: todayCk.day,
+      });
+    }
     /* 空位：透明底 + 线框，只占位不写字 */
     const todaySlots = [];
     for (let i = todayPhotos.length; i < 4; i++) todaySlots.push({ index: i });
 
-    /* ---- 打卡照片条（横向可滑）---- */
-    const photoStrip = [];
+    /* ---- 【按天分组】打卡照 + 生活照（折叠区展开后显示）----
+     * ⚠️ 审阅的单位是「天」不是「第 37 张图」——
+     *   所以一天一行，行内是 3+1（跟今天那块视觉语言一致）。
+     *
+     * 【断卡判定】
+     *   · status='ok'        → 打卡通过，正常行
+     *   · status='rejected'  → 断卡（凌晨判定写的），红块行
+     *   · status='pending' 且【没有照片】 → 还没打卡，也算断卡
+     *     （checkin 是懒生成的，没打过的日子 status 停在 'pending'，
+     *      photo_url 为空 —— 这种日子不能显示成「有 1 张打卡照」）
+     *   · status='pending' 且【有照片】 → 照片在但 AI 判定还没出结果，正常行
+     */
+    const dayRows = [];
     checkins.forEach(c => {
-      if (!c.photoUrl) return;
-      let state = 'done';
-      if (c.status === 'rejected') state = 'miss';
-      else if (c.isMakeup) state = 'makeup';
-      photoStrip.push({ day: c.day, src: c.photoUrl, state });
-    });
-    photoStrip.reverse();
-
-    /* ---- 生活照（把所有打卡日的生活照汇总，第 1 张是封面）---- */
-    const lifePhotos = [];
-    checkins.forEach(c => {
+      const ckPhotos = [];
       (c.photos || []).forEach(p => {
-        if (lifePhotos.length >= 12) return;
-        lifePhotos.push({ url: p.url, day: c.day });
+        if (ckPhotos.length >= 3) return;
+        if (!p || !p.url) return;
+        ckPhotos.push({ kind: 'life', src: thumb(p.url, 320), raw: p.url });
+      });
+      const hasPhoto = !!c.photoUrl;
+      if (hasPhoto) {
+        ckPhotos.push({ kind: 'checkin', src: thumb(c.photoUrl, 320), raw: c.photoUrl });
+      }
+      const missed = c.status === 'rejected' || (c.status === 'pending' && !hasPhoto);
+      dayRows.push({
+        day: c.day,
+        date: c.date || '',
+        weightText: c.weight ? (Number(c.weight).toFixed(1) + 'kg') : '',
+        missed: missed,
+        makeup: !!c.isMakeup,
+        photos: ckPhotos,
+        slots: (function () {
+          const s = [];
+          for (let i = ckPhotos.length; i < 4; i++) s.push({ index: i });
+          return s;
+        })(),
       });
     });
+    /* ⚠️ 倒排 —— 最近的在上（用户最关心今天/最近） */
+    dayRows.reverse();
 
-    /* ---- 打卡日历 ---- */
-    const calendar = this.buildCalendar(f, okDays, total);
-
-    /* ---- 断卡文案（demo: 折叠头右侧「断卡 N/M 次」）---- */
+    /* ---- 断卡文案（折叠头右侧）----
+     * ⚠️ 2026-12-04 改成紧凑格式「0/1断卡」（原来是「断卡 0/1 次」）
+     *   折叠头右边只放得下一小段文字。
+     *   ⚠️ breakLimit=0 的局（不能断卡）不能显示「0/0断卡」——
+     *     分母为 0 时另起一个说法。 */
     const limit = f.breakLimit || 0;
     const used = f.breaks || 0;
-    const breakText = limit ? `断卡 ${used}/${limit} 次` : '不能断卡';
+    const breakText = limit ? `${used}/${limit}断卡` : '不能断卡';
     const breakDanger = limit > 0 && used >= limit
       && f.status !== 'success' && f.status !== 'failed';
     const breakDead = f.status === 'failed';
@@ -188,15 +291,21 @@ Page({
       todayPhotos,
       todaySlots,
       todayNote: (todayCk && todayCk.note) || '',
-      photoStrip,
-      lifePhotos,
-      calendar,
+      dayRows,
       breakText,
       breakDanger,
       breakDead,
       objectionText,
       objectionReason,
       canCancel,
+      /* ⚠️ 2026-12-04：已结束的局显示「这一局的结果」卡
+       *   —— 时间 + 原因 + 打卡统计。
+       *   ⚠️【必须放进 flag 对象里】
+       *     WXML 里写的是 {{flag.settledAtText}}，
+       *     如果只放在顶层，WXML 取不到 → 日期会空掉
+       *     （页面显示成「这一局在  结束」）。
+       *     —— 所以这里直接塞进 f（WXML 里的 flag 就是 f）。 */
+      flag: Object.assign({}, f, { settledAtText: settledText(f.settledAt) }),
     };
   },
 
@@ -208,6 +317,12 @@ Page({
    *   · 断卡当天：小圆点 + 红字（唯一的异常标记）
    *   · 未来：半透明
    *   · 已结算的局：没打卡的那天 = 真的没打卡（标红），不是「未来」
+   * ⚠️ 2026-12-04 起【不再使用】
+   *   原来的「7 列色块日历」被「按天分组的每日行」取代 ——
+   *   色块格子只有 48px，放不下有意义的照片，
+   *   而审阅者要的是「看得见图」+「看得出连续性」。
+   *   —— 连续性改由每日行的「第 N 天」序号来表达。
+   *   （函数先留着，改动面更小；确认没人引用后再删。）
    */
   buildCalendar(f, okDays, total) {
     const cells = [];
@@ -244,8 +359,48 @@ Page({
    * 二、交互
    * ==================================================================== */
 
+  /**
+   * 折叠区展开 / 收起
+   * ---------------------------------------------------------------------------
+   * ⚠️ 收起时要把 showDays 重置回 FIRST_SHOW_DAYS ——
+   *   否则用户下次展开还是渲染几十天，首屏变慢。
+   */
   toggleCal() {
-    this.setData({ calOpen: !this.data.calOpen });
+    const open = !this.data.calOpen;
+    this.setData({
+      calOpen: open,
+      showDays: open ? FIRST_SHOW_DAYS : this.data.showDays,
+    }, this.syncVisibleRows.bind(this));
+  },
+
+  /**
+   * 「加载更多」—— 每次 +PAGE_DAYS 天
+   * ---------------------------------------------------------------------------
+   * ⚠️ 为什么要分页（2026-12-04）
+   *   90 天周期 × 每天 4 张 = 360 个 <image> 节点，
+   *   加上空位节点会逼近小程序页面上限（约 1000 节点）。
+   *
+   * ⚠️ 但 COS 流量不用担心 —— 缩略图只有 8KB（见 thumb()），
+   *   360 张也就 2.8MB。
+   *   分页是为了【节点数】，不是为了省流量。
+   */
+  loadMoreDays() {
+    this.setData({ showDays: this.data.showDays + PAGE_DAYS }, this.syncVisibleRows.bind(this));
+  },
+
+  /**
+   * 按 showDays 截断 dayRows → visibleDayRows
+   * ---------------------------------------------------------------------------
+   * ⚠️ 为什么不在 WXML 里用 `wx:if="{{index < showDays}}"` 截断：
+   *   同节点上 wx:for 和 wx:if 同时存在时，wx:if 的优先级更高，
+   *   那时 index 还没定义 —— 条件恒为 false 或恒为 true（看运气），
+   *   截断会静默失效。
+   *   —— 所以在 JS 侧算好，WXML 只渲染 visibleDayRows。
+   */
+  syncVisibleRows() {
+    this.setData({
+      visibleDayRows: (this.data.dayRows || []).slice(0, this.data.showDays),
+    });
   },
 
   toggleLike() {
@@ -300,10 +455,18 @@ Page({
     this.setData({ showMsg: false });
   },
 
+  /**
+   * 点击图片 → 放大预览
+   * ---------------------------------------------------------------------------
+   * ⚠️ 2026-12-04：用【原图 URL】放大，不用缩略图。
+   *   缩略图是 320px 的（thumb() 拼的），放大会糊。
+   *   所以 <image> 的 src 用缩略图，data-raw 带原图。
+   *   —— data-src 是旧字段（保留兼容），优先取 data-raw。
+   */
   previewPhoto(e) {
-    const src = e.currentTarget.dataset.src;
-    if (!src) return;
-    wx.previewImage({ urls: [src], current: src });
+    const raw = e.currentTarget.dataset.raw || e.currentTarget.dataset.src;
+    if (!raw) return;
+    wx.previewImage({ urls: [raw], current: raw });
   },
 
   /* ---------------- 留言 ---------------- */

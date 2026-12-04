@@ -32,6 +32,13 @@ Page({
     /* ---- 见证席面板 ---- */
     groups: [],           /* 一个 Flag 一张卡 */
     summary: { flags: 0, pending: 0, done: 0 },
+    /* ⚠️ 2026-12-03：我有没有【申请成功】（进了见证席候选池）
+     *   true  → 已经申请过了，「申请成为见证席」按钮不再显示（终身有效）
+     *   false → 没申请 / 申请失败（互动不够 10 次）→ 按钮留着，用户还能再申请
+     *
+     * ⚠️ 判定依据是 witness_pool 表（申请成功就进池了），
+     *   不是 flag_witness（那是「已经被某个局接受」，是另一个阶段）。 */
+    applied: false,
 
     /* ---- 候选池 ---- */
     poolList: [],
@@ -106,9 +113,20 @@ Page({
        * 不带时返回的是【列表 + 摘要】—— 两种结构要归一。 */
       const groups = this.data.flagId ? [d] : (d.list || []);
 
+      /* ⚠️ 2026-12-03【我有没有申请成功】
+       *   「申请成为见证席」按钮只在【还没申请成功】时显示 ——
+       *   申请成功（进了候选池）就永久消失，用户不用反复申请。
+       *
+       *   ⚠️ 两种响应结构都有顶层 applied：
+       *     · /api/witness/tasks      → d.applied
+       *     · /api/witness/panel/:id  → d.applied
+       */
+      const applied = !!d.applied;
+
       that.setData({
         loading: false,
         groups: groups.map(function (g) { return that.decorate(g); }),
+        applied: applied,
         summary: d.summary || {
           flags: groups.length,
           pending: groups.filter(function (g) { return !!g.pending; }).length,
@@ -160,7 +178,14 @@ Page({
    * ==================================================================== */
   loadPool() {
     const that = this;
-    return api.get('/api/witness/pool?sort=' + this.data.poolSort).then(function (res) {
+    /* ⚠️ 2026-12-04：带上 flagId
+     *   后端要知道「这个局」才能算出每个人在这个局的
+     *   「已邀请 / 已接受 / 已报名」状态（邀请按钮置灰用）。
+     *   —— 不带的话这些状态全是 false，
+     *      用户就能对同一个人反复点「邀请」，
+     *      第二次撞后端「这个人已经在名单里了」。 */
+    return api.get('/api/witness/pool?sort=' + this.data.poolSort
+      + '&flagId=' + this.data.flagId).then(function (res) {
       if (!res || res.code !== 0) {
         that.setData({ loading: false });
         return;
@@ -169,6 +194,12 @@ Page({
       const list = (d.list || []).map(function (p) {
         return Object.assign({}, p, {
           witnessRatePct: Math.round((Number(p.witnessRate) || 0) * 100),
+          /* ⚠️【按钮四态】跟 pages/witnessPool 一致
+           *   已是见证席 / 待接受 / 已报名 / 邀请 */
+          inviteDisabled: !!p.inList || !!p.applied,
+          inviteBtnText: p.accepted ? '已是见证席'
+            : (p.inList ? '待接受'
+              : (p.applied ? '已报名' : '邀请')),
         });
       });
       const sorts = d.sorts || [];
@@ -291,6 +322,11 @@ Page({
       if (res && res.code === 0) {
         wx.showToast({ title: '已进入候选池', icon: 'success' });
         that.setData({ showApply: false });
+        /* ⚠️ 2026-12-03：申请成功后要刷新面板 ——
+         *   否则「申请成为见证席」按钮会留在屏幕上
+         *   （applied 还是 false，要等下次进页面才变）。
+         *   申请成功 = 进池 = 终身有效，第二次就不用再申请了。 */
+        that.loadTasks();
       }
     }).catch(function () {});
   },
@@ -311,15 +347,13 @@ Page({
     }).then(function (res) {
       if (res && res.code === 0) {
         wx.showToast({ title: '邀请已发出', icon: 'success' });
-        /* 本地标记「已邀请」——
-         *   后端 GET /api/witness/pool 的 invited 字段目前写死 false，
-         *   不本地标记的话，邀完再点一次会撞后端「这个人已经在名单里了」。
-         *   ⚠️ 纯前端状态，不涉及后端 / 接口 / 数据库。 */
-        const list = that.data.poolList.map(function (p) {
-          if (p.userId !== userId) return p;
-          return Object.assign({}, p, { invited: true });
-        });
-        that.setData({ poolList: list });
+        /* ⚠️ 2026-12-04：重新拉一次列表，让按钮态跟后端一致。
+         *   （以前是本地标记「已邀请」——
+         *    后端 GET /api/witness/pool 的状态字段当时还没实现，
+         *    不本地标记的话，邀完再点一次会撞后端
+         *    「这个人已经在名单里了」。
+         *    现在后端返回真实状态了，重拉一次最准。） */
+        that.loadPool();
       }
     }).catch(function () {});
   },

@@ -47,18 +47,15 @@ const router = express.Router();
  *   过了这 48 小时还没表态，就算「未响应」（不算已判定，也不加分）。
  *   见证席面板上要显示「还剩 6 小时」这种倒计时 ——
  *   因为「还剩多久」是【行动压力】，必须一眼看到、不能藏进副标题。
+ *
+ * ⚠️ 2026-12-03：这段规则【搬到 rules.js 去了】——
+ *   原来这里和 routes/flags.js 各写了一份，
+ *   而 flags.js 那份调用了一个【从来没定义过的函数】，
+ *   导致「今天是节点日」时 GET /api/flags/my 直接 500，首页整个加载不出来。
+ *   —— 同一规则写两遍，迟早会出这种错。
+ *   现在规则只在 domain/rules.js 一处，这里从那儿取。
  * ------------------------------------------------------------------------- */
-const JUDGE_WINDOW_HOURS = 48;
-
-/**
- * 节点的判定截止时间（ISO 字符串）
- * @param {string} nodeDate 节点日（YYYY-MM-DD）
- */
-function judgeDeadline(nodeDate) {
-  const d = new Date(nodeDate + 'T00:00:00Z');
-  d.setUTCHours(d.getUTCHours() + JUDGE_WINDOW_HOURS);
-  return d.toISOString();
-}
+const { JUDGE_WINDOW_HOURS, judgeDeadline } = R;
 
 /**
  * 把截止时间算成人话
@@ -112,7 +109,7 @@ async function buildWitnessGroup(flagId, viewerId) {
 
   /* ---- 打卡照（物证）：待判那一步要看的照片 ---- */
   const checkins = await db.query(
-    `SELECT day_index, weight, photo_url, status, is_makeup, random_word,
+    `SELECT id, day_index, weight, photo_url, status, is_makeup, random_word,
             ai_verdict, ai_score, ai_reason
        FROM checkin WHERE flag_id = ? ORDER BY day_index ASC`,
     [flagId]
@@ -136,12 +133,22 @@ async function buildWitnessGroup(flagId, viewerId) {
     const ck = checkins.find(c => c.day_index === day);
     const mine = myMap[idx];
 
-    /* 节点状态：done=已打卡通过 / now=打卡了但还没判 / future=还没到 */
+    /* 节点状态：done=已判定 / now=打卡通过但还没判 / future=还没到 / fail=断卡
+     * ⚠️ 2026-12-03：口径收紧了
+     *   原来把 status='pending' 也算成 'now'（轮到你判）——
+     *   但 'pending' 有两种含义：
+     *     ① 还没打卡（checkin 是懒生成的空记录）
+     *     ② 打卡了但照片被 AI 拒了，照片还没落库
+     *   这两种情况见证席点进去【没照片可判】。
+     *
+     *   现在口径：
+     *     status='ok'       → 打卡通过（照片一定在 COS 上）→ 'now' / 'done'
+     *     status='rejected' → 断卡 → 'fail'（发起人自己的失败，见证席不用管）
+     *     status='pending'  → 还没打卡 → 'future' */
     let state = 'future';
     if (ck) {
       if (ck.status === 'ok') state = agg.total > 0 ? 'done' : 'now';
-      else if (ck.status === 'pending') state = 'now';
-      else state = 'fail';
+      else if (ck.status === 'rejected') state = 'fail';
     }
 
     /* 节点日 + 判定窗口（48h）*/
@@ -335,8 +342,56 @@ router.get('/tasks', requireAuth, async (req, res, next) => {
     /* 待判的排前面 —— 聚焦点在「现在要判的那一步」 */
     groups.sort((a, b) => (b.pending ? 1 : 0) - (a.pending ? 1 : 0));
 
+    /* ---- ⚠️ 2026-12-03：【我有没有申请过见证席】----
+     * 【为什么需要】
+     *   「申请成为见证席」这个按钮原来跟着「有没有待判的节点」走 ——
+     *   所以用户【已经申请成功】、但这个阶段暂时没有待判节点时，
+     *   按钮又冒出来了（用户反馈：申请通过了按钮还在）。
+     *
+     *   正确口径是【申请成功了】（进了候选池）：
+     *     · 申请成功（witness_pool 有记录）→ 按钮消失，终身有效
+     *     · 没申请 / 申请失败（互动不够 10 次）→ 按钮留着，用户还能再申请
+     *
+     * ⚠️【为什么还要看 flag_witness】
+     *   flag_witness.status='accepted' 是「已经被某个局接受」（已经是见证席），
+     *   那是【另一条路径】——
+     *   用户可能被朋友直接邀请进局当见证席，从来没申请过。
+     *   这时候他也是见证席了，也不该再申请一次。
+     *
+     *   所以【两条路径都算「已经有资格」】：
+     *     ① 进过候选池（witness_pool 有记录）→ 申请过
+     *     ② 已经是见证席（flag_witness 有 accepted）→ 被邀请过
+     *   两条都满足「终身有效」，按钮都不该再出现。
+     *
+     * ⚠️【status='closed' 算不算已申请？—— 不算】
+     *   witness_pool.status 有三个值：
+     *     'open'    在池子里，等人邀请
+     *     'invited' 已被邀请
+     *     'closed'  【已退出池子】—— 只有 devtool/service.js 在写
+     *                （测试账号配置里把候选池开关关掉时）
+     *   'closed' 的语义是「退出」，那用户就该能重新申请 ——
+     *   而且 /pool/apply 本来就支持重新申请（把 closed 设回 open）。
+     *   如果把 'closed' 算成已申请，那些号就永远申请不了了
+     *   （按钮消失，但池子里也没有他们，别人也搜不到）—— 死锁。
+     *   所以只认 'open' 和 'invited'。 */
+    const poolRow = await db.queryOne(
+      `SELECT id FROM witness_pool
+        WHERE user_id = ? AND status IN ('open', 'invited')
+        LIMIT 1`,
+      [req.userId]
+    );
+    const witnessRow = await db.queryOne(
+      `SELECT id FROM flag_witness
+        WHERE user_id = ? AND status = 'accepted'
+        LIMIT 1`,
+      [req.userId]
+    );
+    const applied = !!(poolRow || witnessRow);
+
     res.json(ok({
       list: groups,
+      /* 我有没有申请成功（进了候选池）—— 前端据此决定「申请」按钮要不要显示 */
+      applied,
       summary: {
         flags: groups.length,
         pending: groups.filter(g => g.pending).length,
@@ -364,6 +419,26 @@ router.get('/panel/:flagId', requireAuth, async (req, res, next) => {
     );
     const isWitness = !!(mine && mine.status === 'accepted');
 
+    /* ⚠️ 2026-12-03：【有没有申请成功】（全局）
+     *   applied = 我已经有见证席资格了，前端据此决定「申请成为见证席」按钮要不要显示。
+     *   ⚠️ 这是【全局】的资格，不是「这个局」的身份 ——
+     *     isWitness 是「我是这个局的见证席」，两码事。
+     *   ⚠️ 两条路径都算「有资格」：进过候选池 / 已经是见证席（被邀请过）。
+     *   口径跟 /api/witness/tasks 的 applied 完全一致。 */
+    const poolRow = await db.queryOne(
+      `SELECT id FROM witness_pool
+        WHERE user_id = ? AND status IN ('open', 'invited')
+        LIMIT 1`,
+      [req.userId]
+    );
+    const witnessRow = await db.queryOne(
+      `SELECT id FROM flag_witness
+        WHERE user_id = ? AND status = 'accepted'
+        LIMIT 1`,
+      [req.userId]
+    );
+    const applied = !!(poolRow || witnessRow);
+
     const g = await buildWitnessGroup(flagId, req.userId);
     if (!g) throw new BizError(ERR.NOT_FOUND, 'Flag 不存在');
 
@@ -375,7 +450,10 @@ router.get('/panel/:flagId', requireAuth, async (req, res, next) => {
     );
 
     res.json(ok(Object.assign({}, g, {
+      /* 我是这个局的见证席 */
       isWitness,
+      /* 我有没有申请成功（进了候选池）—— 前端据此决定「申请」按钮要不要显示 */
+      applied,
       myStatus: mine ? mine.status : 'none',
       judgeCount: R.PERIODS[f.period_days].judgeCount,
       quorum: R.witnessQuorum(accepted, R.PERIODS[f.period_days].judgeCount),
@@ -560,6 +638,39 @@ router.post('/verdict', requireAuth, async (req, res, next) => {
     );
     if (exist) throw new BizError(ERR.CONFLICT, '这个节点你已经判过了');
 
+    /* ⚠️⚠️ 2026-12-03：【打卡状态守卫】没打卡通过就不能判定
+     *   见证席判的是「称重有没有被糊弄」——
+     *   判据是打卡照片。而【打卡通过 = 照片一定已经在 COS 上了】
+     *   （打卡流程是「先传照片 → AI 判定 → 通过」，照片是打卡成功的前提）。
+     *   所以只要 status='ok'，物证就一定在，不用单独查照片。
+     *
+     *   为什么以前没这道闸：
+     *     面板和通知都只按「有没有待判节点」显示，
+     *     而 checkin 记录是懒生成的（没打卡也有空记录），
+     *     所以见证席可能在【还没打卡 / 断卡】的时候点进来提交判定。
+     *
+     *   三种情况分别对应：
+     *     没记录 / status='pending'  → 还没打卡（或者照片还没落库）
+     *     status='rejected'           → 断卡（发起人自己的失败，见证席不用管）
+     *     status='ok'                 → ✅ 打卡通过，可以判
+     *
+     *   ⚠️ 这是服务端硬边界 —— 即使前端有 bug，
+     *     也不该让见证席在没物证的情况下凭空盖章。 */
+    const nodeDay = period.nodeDays[n - 1];
+    const ck = await db.queryOne(
+      'SELECT status FROM checkin WHERE flag_id = ? AND day_index = ?',
+      [flagId, nodeDay]
+    );
+    if (!ck) {
+      throw new BizError(ERR.CONFLICT, '这个节点还没打卡，不用判定');
+    }
+    if (ck.status === 'rejected') {
+      throw new BizError(ERR.CONFLICT, '这个节点发起人断卡了，不用判定');
+    }
+    if (ck.status !== 'ok') {
+      throw new BizError(ERR.CONFLICT, '这个节点还没打卡成功，等打卡通过后再判定');
+    }
+
     await db.execute(
       `INSERT INTO verdict (id, flag_id, node_index, witness_id, decision, reason)
        VALUES (?, ?, ?, ?, ?, ?)`,
@@ -606,6 +717,90 @@ router.get('/pool', requireAuth, async (req, res, next) => {
         LIMIT 100`
     );
 
+    /* ---- 【只读】每个人在这个局的「已邀请 / 已接受 / 已报名」状态 ----
+     * ⚠️ 2026-12-04 新增。纯查询，不写库、不碰押金、不碰状态机。
+     *
+     * 【为什么需要它】
+     *   候选池页的「邀请」按钮以前只能靠【前端本地标记】
+     *   （点完 invite() 就把 invited 设成 true）——
+     *   刷新一下页面，标记就没了，用户能对同一个人反复点「邀请」，
+     *   第二次就撞后端那句「这个人已经在名单里了」。
+     *   现在后端返回真实状态，按钮态就准了。
+     *
+     * 【口径：只是「这个人 × 这个局」，不影响别的局】
+     *   所有查询都带 flag_id = ? ——
+     *   也就是只算【这个人在这一个局】的见证席记录。
+     *   · 他在 A 局被我邀请过 → 不影响 A 局以外的任何局
+     *   · 他在别人的局当见证席 → 不影响我的局
+     *   · 我在别的局邀请过他 → 不影响这个局
+     *   （flag_witness 的唯一键是 uk_flag_user (flag_id, user_id)，
+     *     本来就是按局记的，所以口径天然就是「这个人 × 这个局」。）
+     *
+     * 【按钮的四态】
+     *   · accepted —— 他已接受，是我的见证席了 → 置灰，文案「已是见证席」
+     *   · invited  —— 我发了邀请，他还没回应   → 置灰，文案「待接受」
+     *   · applied  —— 他报名了我的召集令       → 置灰，文案「已报名」
+     *   · 都没有                            → 可点，文案「邀请」
+     *
+     * ⚠️【为什么 inList 要包含 accepted】
+     *   后端 /pool/invite 的守卫是
+     *     `SELECT id FROM flag_witness WHERE flag_id = ? AND user_id = ?`
+     *   —— 【不分状态】查到就报「这个人已经在名单里了」。
+     *   所以前端也必须把 accepted 当成「不能点」，
+     *   否则用户点了就是撞报错。
+     *
+     * ⚠️【flagId 缺省时的行为】
+     *   没有 flagId 就不知道「这个局」是谁的，状态无从谈起。
+     *   这时返回全 false —— 按钮保持可点，不报错
+     *   （候选池页正常路径一定带 flagId；但别让别的入口进来就 500）。 */
+    const poolFlagId = req.query.flagId || '';
+    const inListSet = new Set();     /* 这个人在这个局有见证席记录（任何状态） */
+    const invitedSet = new Set();    /* status='invited'  —— 我邀了，他没回应 */
+    const acceptedSet = new Set();   /* status='accepted' —— 他已是见证席 */
+    const appliedSet = new Set();    /* 他报名了我的召集令 */
+    if (poolFlagId) {
+      /* 这个人在这个局的见证席记录（任何状态）
+       * ⚠️ 不加 status 过滤 —— 前面 inList 的注释解释了原因：
+       *   后端守卫不分状态，前端也得跟着不分。 */
+      const listRows = await db.query(
+        `SELECT user_id, status FROM flag_witness WHERE flag_id = ?`,
+        [poolFlagId]
+      );
+      listRows.forEach(function (r) {
+        inListSet.add(r.user_id);
+        if (r.status === 'invited') invitedSet.add(r.user_id);
+        else if (r.status === 'accepted') acceptedSet.add(r.user_id);
+      });
+
+      /* 他报名进我这局的召集令（还没被接受/拒绝）
+       *
+       * ⚠️【为什么拆成两步，不用 JOIN】
+       *   写成 `FROM recruit_applicant ra JOIN recruit r ON r.id = ra.recruit_id`
+       *   在真 MySQL 上是对的，但在本项目的【内存库测试替身】里
+       *   这个 JOIN 会返回空（它的 ON 条件匹配对
+       *   「JOIN 表在左、主表在右」这种写法解析不了）。
+       *   —— 结果就是测试跑出来的 applied 永远是 false，
+       *      真库上却是对的，等于没有测试保护。
+       *   所以拆成两步：
+       *     ① 先按 flag_id 查这个局的召集令 id
+       *     ② 再按 recruit_id 查报名的人
+       *   两步都是简单单表查询，内存库和真库行为一致。 */
+      const recruitRows = await db.query(
+        `SELECT id FROM recruit WHERE flag_id = ?`,
+        [poolFlagId]
+      );
+      const recruitIds = recruitRows.map(function (r) { return r.id; });
+      if (recruitIds.length) {
+        const appliedRows = await db.query(
+          `SELECT user_id FROM recruit_applicant
+            WHERE recruit_id IN (${recruitIds.map(() => '?').join(',')})
+              AND status = 'applied'`,
+          recruitIds
+        );
+        appliedRows.forEach(function (r) { appliedSet.add(r.user_id); });
+      }
+    }
+
     const list = rows.map(p => ({
       userId: p.user_id,
       name: p.nickname,
@@ -615,7 +810,17 @@ router.get('/pool', requireAuth, async (req, res, next) => {
       interactionCount: Number(p.interaction_count) || 0,
       witnessRate: Number(p.witness_rate),
       witnessDone: Number(p.witness_done) || 0,
-      invited: false,
+      /* ⚠️ 这些状态字段以前是写死的 false（前端只能本地标记）——
+       *   现在改成【这个人在这个局】的真实状态，刷新页面也不会丢。
+       *
+       *   inList   —— 他在这个局已有见证席记录（任何状态）→ 按钮置灰
+       *   invited  —— 我邀了，他还没回应                 → 文案「待接受」
+       *   accepted —— 他已接受，是我的见证席了           → 文案「已是见证席」
+       *   applied  —— 他报名了我的召集令                 → 文案「已报名」 */
+      inList: inListSet.has(p.user_id),
+      invited: invitedSet.has(p.user_id),
+      accepted: acceptedSet.has(p.user_id),
+      applied: appliedSet.has(p.user_id),
     }));
 
     /* 排序（三个维度）—— relation 维度在数据库没有好友关系，
@@ -652,12 +857,23 @@ router.post('/pool/apply', requireAuth, async (req, res, next) => {
     if (interactions < 10) {
       throw new BizError(ERR.PARAM, `需要累计互动 10 次才能进入候选池（当前 ${interactions} 次）`);
     }
-    const exist = await db.queryOne('SELECT id FROM witness_pool WHERE user_id = ?', [req.userId]);
+    const exist = await db.queryOne('SELECT id, status FROM witness_pool WHERE user_id = ?', [req.userId]);
     if (exist) {
-      await db.execute(`UPDATE witness_pool SET status = 'open' WHERE id = ?`, [exist.id]);
+      /* ⚠️ 重新申请时【只】把 'closed' 改回 'open' —— 别动 'invited'
+       *   'invited' = 已经被某个局邀请了，
+       *   无脑改成 'open' 会把邀请状态洗掉。 */
+      if (exist.status === 'closed') {
+        await db.execute(`UPDATE witness_pool SET status = 'open' WHERE id = ?`, [exist.id]);
+      }
     } else {
+      /* ⚠️【status 要显式写 'open'，别依赖数据库默认值】
+       *   建表时是 DEFAULT 'open'，真 MySQL 不写也行 ——
+       *   但内存库替身（tests/_memdb.js）只写列清单里有的列，
+       *   不写就会缺这一列（status 变成 undefined）。
+       *   显式写一份，两边行为一致，也不怕将来有人改默认值。 */
       await db.execute(
-        'INSERT INTO witness_pool (id, user_id, interaction_count) VALUES (?, ?, ?)',
+        `INSERT INTO witness_pool (id, user_id, status, interaction_count)
+         VALUES (?, ?, 'open', ?)`,
         [newId('wp'), req.userId, interactions]
       );
     }
@@ -764,6 +980,51 @@ router.get('/recruit/:flagId', requireAuth, async (req, res, next) => {
         ORDER BY ra.created_at ASC`,
       [r.id, r.publisher_id]
     );
+
+    /* ---- 【只读】我（当前登录的人）在这个局的状态 ----
+     * ⚠️ 2026-12-04 新增。纯查询，不写库、不碰押金、不碰状态机。
+     *
+     * 【为什么前端需要它】
+     *   报名者视角：「我想参加」这个按钮不能永远可点。
+     *   用户已经报名过了 / 已经收到邀请了，再点是撞后端守卫
+     *   （/recruit/apply 里那两道：'你已经报名过了' / '请先回应'）——
+     *   报错是兜底，不该是常态。
+     *   所以后端把「我现在处于什么状态」告诉前端，
+     *   前端据此把按钮置灰 + 给一句人话文案。
+     *
+     * 【取值】
+     *   'applied'  我报名了，等对方接受      → 前端显示「待通过」
+     *   'invited'  我被邀请了，等我回应      → 前端显示「待回应」
+     *   'accepted' 我已经是见证席            → 前端显示「你已是见证席」
+     *   ''         都没参与                    → 前端显示「我想参加」
+     *
+     * ⚠️ 优先级：accepted > invited > applied
+     *   —— 已经是见证席了就不该再显示别的状态。
+     *
+     * ⚠️ 注意：上面的 applicants 查询把发起人排除了
+     *   （ra.user_id <> r.publisher_id），所以这里必须独立查。 */
+    let myStatus = '';
+    const myApplicant = await db.queryOne(
+      `SELECT status FROM recruit_applicant
+        WHERE recruit_id = ? AND user_id = ?`,
+      [r.id, req.userId]
+    );
+    if (myApplicant && myApplicant.status === 'accepted') {
+      myStatus = 'accepted';
+    } else if (myApplicant && myApplicant.status === 'applied') {
+      myStatus = 'applied';
+    }
+    const myWitness = await db.queryOne(
+      `SELECT status FROM flag_witness
+        WHERE flag_id = ? AND user_id = ?`,
+      [req.params.flagId, req.userId]
+    );
+    if (myWitness && myWitness.status === 'accepted' && myStatus !== 'accepted') {
+      myStatus = 'accepted';
+    } else if (myWitness && myWitness.status === 'invited' && myStatus !== 'accepted') {
+      myStatus = 'invited';
+    }
+
     res.json(ok({
       open: true,
       id: r.id,
@@ -779,6 +1040,9 @@ router.get('/recruit/:flagId', requireAuth, async (req, res, next) => {
        *   不让用户点了才被后端拒绝。
        *   （后端 /recruit/apply 也有一道硬守卫，不靠前端。） */
       isMine: r.publisher_id === req.userId,
+      /* ⚠️【只读】我在这个局的状态（applied / invited / accepted / ''）
+       *   前端据此把「我想参加」按钮置灰 + 换文案。 */
+      myStatus: myStatus,
       applicants: applicants.map(a => ({
         userId: a.user_id,
         name: a.nickname,

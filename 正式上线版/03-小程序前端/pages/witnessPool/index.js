@@ -45,7 +45,10 @@ Page({
   load(sort) {
     const that = this;
     const s = sort || this.data.sort;
-    return api.get('/api/witness/pool', { sort: s }).then(function (res) {
+    /* ⚠️ 2026-12-04：带上 flagId
+     *   后端要知道「这个局」才能算出每个人在这个局的
+     *   「已邀请 / 已报名」状态（按钮置灰用）。 */
+    return api.get('/api/witness/pool', { sort: s, flagId: this.data.flagId }).then(function (res) {
       if (!res || res.code !== 0) {
         that.setData({ loading: false });
         return;
@@ -53,6 +56,10 @@ Page({
       const d = res.data;
       const list = (d.list || []).map(function (p) {
         const interactions = p.interactionCount || 0;
+        const inList = !!p.inList;
+        const accepted = !!p.accepted;
+        const invited = !!p.invited;
+        const applied = !!p.applied;
         return {
           userId: p.userId,
           name: p.name,
@@ -61,7 +68,27 @@ Page({
           creditScore: p.creditScore,
           rate: Math.round((p.witnessRate || 0) * 100),
           witnessDone: p.witnessDone || 0,
-          invited: !!p.invited,
+          invited: invited,
+          applied: applied,
+          inList: inList,
+          accepted: accepted,
+          /* ⚠️【按钮四态】（2026-12-04）
+           *   已是见证席 —— 他已接受，是我的见证席了
+           *   待接受   —— 我发了邀请，他还没回应
+           *   已报名   —— 他报名了我的召集令，我还没处理
+           *   邀请     —— 什么都没参与，可以点
+           *
+           * ⚠️ 置灰的判断是 inList || applied ——
+           *   inList 覆盖了「这个人在这个局已有见证席记录（任何状态）」，
+           *   包括 accepted（他已经是见证席了）。
+           *   —— 跟后端 /pool/invite 的守卫口径一致：
+           *      它查到 flag_witness 有这个人的记录就报错，
+           *      所以前端也必须把这些人置灰，
+           *      否则用户点了就是撞那句「这个人已经在名单里了」。 */
+          inviteDisabled: inList || applied,
+          inviteBtnText: accepted ? '已是见证席'
+            : (inList ? '待接受'
+              : (applied ? '已报名' : '邀请')),
           /* 「关联度」在正式版里退化成【互动次数】——
              数据库里没有好友关系表，用互动次数当近似。 */
           relationText: interactions > 0 ? ('互动 ' + interactions + ' 次') : '',
@@ -109,22 +136,25 @@ Page({
       return;
     }
 
+    /* ⚠️ 2026-12-04：前端也拦一道
+     *   按钮已经置灰了，正常点不到这里。
+     *   但万一状态变了（比如刚被别人抢走），别让用户撞后端报错。 */
+    const target = this.data.list.find(function (p) { return p.userId === userId; });
+    if (target && target.inviteDisabled) {
+      wx.showToast({ title: target.inviteBtnText, icon: 'none' });
+      return;
+    }
+
     const that = this;
     api.post('/api/witness/pool/invite', { flagId: flagId, userId: userId }).then(function (res) {
       if (res && res.code === 0) {
         wx.showToast({ title: '邀请已发出', icon: 'success' });
-        that.markInvited(userId);
+        /* ⚠️ 重新拉一次列表，让按钮态跟后端一致。
+         *   （以前是本地 markInvited() 直接改内存 ——
+         *    刷新页面标记就丢了，用户能对同一个人反复点「邀请」。）*/
+        that.load(that.data.sort);
       }
     }).catch(function () {});
-  },
-
-  /** 本地标记「已邀请」（后端 pool 接口目前不返回 invited 状态） */
-  markInvited(userId) {
-    const list = this.data.list.map(function (p) {
-      if (p.userId !== userId) return p;
-      return Object.assign({}, p, { invited: true });
-    });
-    this.setData({ list: list });
   },
 
   showRule() {

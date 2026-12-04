@@ -133,7 +133,27 @@ Page({
       acceptedCount: acceptedCount,
       applicants: applicants,
       remainText: remainText(r.deadlineAt),
-      joined: false,
+      /* ⚠️【我在这个局的状态】（2026-12-04）
+       *   数据源：GET /api/witness/recruit/:flagId 新返回的 myStatus 字段
+       *     'applied'  —— 我报名了，等对方接受   → 按钮「待通过」
+       *     'invited'  —— 我被邀请了，等我回应   → 按钮「待回应」
+       *     'accepted' —— 我已经是见证席         → 按钮「你已是见证席」
+       *     ''         —— 都没参与               → 按钮「我想参加」（可点）
+       *
+       *   ⚠️ 以前这里是写死的 joined: false，
+       *      导致按钮永远可点、永远显示「我想参加」——
+       *      用户点了才被后端守卫拒（「你已经报名过了」）。
+       *      现在后端把状态告诉前端，按钮态就准了。 */
+      myStatus: r.myStatus || '',
+      joined: (r.myStatus || '') !== '',
+      /* ⚠️ 按钮文案（报名者视角）
+       *   待通过 = 我报名了，等对方接受
+       *   待回应 = 对方邀请我了，等我点头 */
+      joinBtnText: ({
+        applied: '待通过',
+        invited: '待回应',
+        accepted: '你已是见证席',
+      })[r.myStatus] || '我想参加',
       /* ⚠️【自己不能报名自己发布的召集令】
        *   后端 GET /api/witness/recruit/:flagId 现在会多返回 isMine ——
        *   「这局是不是我发布的」。

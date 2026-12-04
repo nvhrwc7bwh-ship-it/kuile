@@ -2369,26 +2369,11 @@ img.avatar{display:block;}
 .msg-reply .mr-text{font-size:13px;line-height:1.55;color:var(--ink);}
 .msg-reply .mr-time{font-size:10.5px;color:var(--ink-4);}
 
-/* 实时动态流（见需求规格 3.5） */
-.act{padding:6px 16px 14px;}
-.act-row{
-  display:flex;gap:10px;align-items:flex-start;
-  padding:10px 0;border-bottom:1px solid var(--line);
-}
-.act-row:last-of-type{border-bottom:0;}
-.act-ico{
-  flex:0 0 auto;width:26px;height:26px;border-radius:9px;
-  display:flex;align-items:center;justify-content:center;
-  background:var(--bg-2);color:var(--ink-3);
-}
-.act-ico svg{width:15px;height:15px;}
-.act-txt{font-size:13px;line-height:1.55;color:var(--ink-2);}
-.act-txt b{color:var(--ink);font-weight:650;}
-.act-q{color:var(--brand);font-weight:600;}
-.act-time{font-size:11px;color:var(--ink-4);margin-top:3px;}
-/* 回声事件：唯一公开的留言相关内容，视觉上要一眼看出是"回应" */
-.act-row.echo .act-ico{background:var(--brand-tint);color:var(--brand);}
-.act-row.echo{background:linear-gradient(90deg,var(--brand-tint) 0%,transparent 78%);border-radius:10px;padding-left:8px;margin-left:-8px;}
+/* ⚠️ 2026-12-04：实时动态流已删除（.act 系列样式一并删掉）
+ *   —— 点赞刷屏（同一个人只能点一次，但每个人都冒一条一模一样的话），
+ *      而且流太长，真正重要的留言被埋在下面。
+ *   —— 留言改由【留言卡片】和【留言半屏】承载。 */
+
 .chips{display:flex;gap:8px;flex-wrap:wrap;}
 .chip{
   padding:8px 14px;border-radius:100px;background:var(--surface);border:1.5px solid var(--line);

@@ -176,11 +176,48 @@ router.get('/', optionalAuth, async (req, res, next) => {
       }
     }
 
+    /* ---- 已结束的局：结算3 天后不再出现在广场（2026-12-04）----
+     * 【为什么】
+     *   广场是「当下正在发生的事」，不是历史档案馆。
+     *   之前已结束的局永远不会消失 —— 每天都有新局结束，
+     *   广场会越来越拥挤，真正在进行的局被挤到后面。
+     *
+     * 【数据不删】
+     *   这里只是【不展示】，数据全在：
+     *     · 详情页链接照常能打开
+     *     · 能从【个人页 → Ta 的 Flag】里找到（那个接口没加这个过滤）
+     *
+     * 【为什么用 settled_at 而不是 created_at】
+     *   「结束 3 天后」= 结算后 3 天，不是发起后 3 天。
+     *   ⚠️ settled_at 可能为 NULL（极老的数据）——
+     *     那就不过滤（宁多不少）。
+     *
+     * 【为什么 cancelled 也要算】
+     *   它也是终态，cancelFlag 里写了 settled_at = NOW()。
+     */
+    where.push(`NOT (
+      f.status IN ('success','failed','cancelled')
+      AND f.settled_at IS NOT NULL
+      AND f.settled_at < DATE_SUB(NOW(), INTERVAL 3 DAY)
+    )`);
+
     const whereSql = where.length ? 'WHERE ' + where.join(' AND ') : '';
 
-    const orderSql = sort === 'hot' ? 'ORDER BY f.watch_count DESC, f.like_count DESC'
-      : sort === 'tier' ? "ORDER BY FIELD(f.tier,'T3','T2','T1','T0'), f.created_at DESC"
-      : 'ORDER BY f.created_at DESC';
+    /* ⚠️ 2026-12-04：三种排序【统一】把进行中的局排在前面。
+     *   为什么要加：
+     *     · 默认「推荐」按创建时间排 —— 刚结束的局会顶到前排，
+     *       但它已经没什么可看的了；
+     *     · 「热门」按围观数排 —— 老局的围观数天然更高，
+     *       不加这层的话热门榜会被一堆死局占满；
+     *     · 「档位」同理。
+     *   —— 进行中的局排在前面，正在发生的事优先。
+     *   （广场已经看不到超过 3 天的老局，但 3 天内的仍会跟进行中的混排。） */
+    const runningFirst = "(f.status IN ('prep','running','settling')) DESC, ";
+    const orderSql = sort === 'hot'
+      ? 'ORDER BY ' + runningFirst + 'f.watch_count DESC, f.like_count DESC'
+      : sort === 'tier'
+        ? 'ORDER BY ' + runningFirst + "FIELD(f.tier,'T3','T2','T1','T0'), f.created_at DESC"
+        : 'ORDER BY ' + runningFirst + 'f.created_at DESC';
 
     const limit = Math.min(Number(size) || 20, 50);
     const offset = (Math.max(Number(page) || 1, 1) - 1) * limit;
@@ -341,6 +378,151 @@ router.get('/my', requireAuth, async (req, res, next) => {
       : [];
     const okSet = new Set(okCheckins.map(c => c.flag_id + '#' + Number(c.day_index)));
 
+    /* ---- 【只读补充】各节点「打没打卡」（见证条用）----
+     * ⚠️ 2026-12-03 新增
+     *   见证条 = 「这个节点已经被见证了吗」。
+     *   【前提是这个节点打卡了】—— 没打卡就没有物证，
+     *   见证席无凭可判，用户看到「待见证」也是空的。
+     *
+     *   ⚠️ 为什么不能只靠 okCheckins：
+     *     okCheckins 只查了 status='ok'，
+     *     但 status='pending'（AI 还在判）也是【打过卡】的 ——
+     *     那种情况也该显示见证条（打卡照已经传上去了）。
+     *
+     *   口径跟 routes/witness.js 的节点状态完全对齐。
+     *   ⚠️ checkin.status 的 ENUM 只有三个值（见 migrations/001_init.sql）：
+     *     'pending'（待审） / 'ok'（通过） / 'rejected'（驳回）
+     *   所以：
+     *     · status='ok' 或 'pending' → 打卡成立，等人见证 → 【显示】
+     *     · status='rejected'          → 打卡本身没过     → 【不显示】
+     *     · 没有记录                    → 还没打卡         → 【不显示】
+     *
+     * ⚠️ 一次查完所有局的打卡，内存里再按 flag_id + day_index 匹配 —— 避免 N+1。 */
+    const allCheckins = rows.length
+      ? await db.query(
+          `SELECT flag_id, day_index, status FROM checkin
+            WHERE flag_id IN (${rows.map(() => '?').join(',')})`,
+          rows.map(f => f.id)
+        )
+      : [];
+
+    /* flag_id → Set(day_index) —— 只放「打卡成立」的（ok / pending）
+     * ⚠️ 用白名单而不是黑名单 —— 将来 checkin.status 加了新枚举值，
+     *    新的状态会自动被当成「没打卡」（不显示），这是安全的方向。 */
+    const CHECKIN_OK_STATUS = ['ok', 'pending'];
+    const checkedDaysByFlag = new Map();
+    allCheckins.forEach(function (c) {
+      if (CHECKIN_OK_STATUS.indexOf(c.status) < 0) return;
+      if (!checkedDaysByFlag.has(c.flag_id)) checkedDaysByFlag.set(c.flag_id, new Set());
+      checkedDaysByFlag.get(c.flag_id).add(Number(c.day_index));
+    });
+
+    /* ---- 【只读补充】首页四格的「收到申请 / 待接受」----
+     * ⚠️ 2026-12-04 新增。纯查询，不写库、不碰押金、不碰状态机。
+     *
+     * 【两格的口径（发起人视角的两件不同事）】
+     *   收到申请 = 别人报名进来的数
+     *             → recruit_applicant.status = 'applied'
+     *   待接受   = 我发出邀请还没回应的数
+     *             → flag_witness.status = 'invited'
+     *
+     * 【为什么不重叠、为什么不去重】
+     *   这两条是【不同表】上的【不同事】：
+     *     · 报名是【对方主动】来投（recruit_applicant）
+     *     · 邀请是【我主动】挑人（flag_witness）
+     *   同一个人理论上可能两边都有（先报名、后被邀请），
+     *   用户口径确认过：【两格独立计数，不去重】——
+     *   数字就是数字，不做人工合并。
+     *
+     * ⚠️【只算「我的局」】
+     *   pendingCount 用 flag_id IN (我的局) 过滤，
+     *   所以【别人发给我、我还没回应的邀请】不会混进来 ——
+     *   那一栏的语义是「我发出去的」，不是「我收到的」。
+     *
+     * ⚠️ 一次查完所有局的，内存里再按 flag_id 分组 —— 避免 N+1
+     *    （跟上面 okCheckins / allCheckins 一个路子）。
+     *
+     * ⚠️【为什么这里单独查一遍 flag id，不直接用上面的 rows】
+     *   上面那条主查询带了子查询
+     *   `(SELECT COUNT(*) FROM flag_witness fw WHERE fw.flag_id = f.id ...)`，
+     *   在真 MySQL 上没问题；
+     *   但在【内存库测试替身】里，只要 SELECT 里出现 `COUNT(`，
+     *   它就会走「聚合」分支、把整行替换成 { c: 数字 }，
+     *   于是 `f.*` 的所有字段（包括 id）全部丢失 ——
+     *   rows[0].id 会是 undefined。
+     *   （这是替身既有的局限，不是这段代码写错了。）
+     *   —— 而下面两个统计都要用 flag_id 做过滤，
+     *      拿不到 id 就全都查不出来，计数永远是 0。
+     *   所以这里【独立查一次】我的局 id：
+     *     ① 真库上多一次很轻的查询（flag 表有 user_id 索引）
+     *     ② 内存库上也能拿到正确的 id，测试才真的测得到东西 */
+    const myFlagRows = await db.query(
+      `SELECT id FROM flag WHERE user_id = ?`,
+      [req.userId]
+    );
+    const myFlagIds = myFlagRows.map(function (f) { return f.id; });
+    const myFlagIdIn = myFlagIds.map(() => '?').join(',');
+
+    /* 收到申请：我的局下、还在「已报名」状态的人数
+     *
+     * ⚠️【为什么拆成两步，不用 JOIN】
+     *   写成 `FROM recruit_applicant ra JOIN recruit r ON r.id = ra.recruit_id`
+     *   在真 MySQL 上是对的，但在本项目的【内存库测试替身】里
+     *   这个 JOIN 会返回空（它的 ON 条件匹配对
+     *   「JOIN 表在左、主表在右」这种写法解析不了）。
+     *   —— 结果就是测试跑出来的 applyCount 永远是 0，
+     *      真库上却是对的，等于没有测试保护。
+     *   所以拆成两步：
+     *     ① 先按 flag_id 查这些局的召集令 id
+     *     ② 再按 recruit_id 查报名的人
+     *   两步都是简单单表查询，内存库和真库行为一致。 */
+    const appliedRows = [];
+    if (myFlagIds.length) {
+      const recruitRows = await db.query(
+        `SELECT id, flag_id FROM recruit WHERE flag_id IN (${myFlagIdIn})`,
+        myFlagIds
+      );
+      const recruitIds = recruitRows.map(function (r) { return r.id; });
+      if (recruitIds.length) {
+        const raRows = await db.query(
+          `SELECT user_id, recruit_id FROM recruit_applicant
+            WHERE recruit_id IN (${recruitIds.map(() => '?').join(',')})
+              AND status = 'applied'`,
+          recruitIds
+        );
+        /* recruit_id → flag_id，用来归到对应的局 */
+        const flagIdByRecruit = new Map();
+        recruitRows.forEach(function (r) { flagIdByRecruit.set(r.id, r.flag_id); });
+        raRows.forEach(function (ra) {
+          appliedRows.push({
+            flag_id: flagIdByRecruit.get(ra.recruit_id),
+            user_id: ra.user_id,
+          });
+        });
+      }
+    }
+
+    /* 待接受：我的局下、我发出去还没回应的邀请 */
+    const invitedRows = myFlagIds.length
+      ? await db.query(
+          `SELECT fw.flag_id, fw.user_id
+             FROM flag_witness fw
+            WHERE fw.flag_id IN (${myFlagIdIn})
+              AND fw.status = 'invited'`,
+          myFlagIds
+        )
+      : [];
+
+    /* flag_id → 计数 */
+    const applyCountByFlag = new Map();
+    appliedRows.forEach(function (a) {
+      applyCountByFlag.set(a.flag_id, (applyCountByFlag.get(a.flag_id) || 0) + 1);
+    });
+    const pendingCountByFlag = new Map();
+    invitedRows.forEach(function (a) {
+      pendingCountByFlag.set(a.flag_id, (pendingCountByFlag.get(a.flag_id) || 0) + 1);
+    });
+
     /* ---- 【只读补充】今天这个节点的见证情况（首页「见证条」用）----
      * ⚠️ 2026-12-02 口径调整
      *   首页除了「今天已打卡 / 今天还没打卡」，还要单独显示一块【见证条】——
@@ -381,32 +563,124 @@ router.get('/my', requireAuth, async (req, res, next) => {
         /* 今天是第几天（0 = 还没开始，周期+1 = 已结束）*/
         const dayNow = R.dayIndexOf(f.period_days, f.start_date);
 
-        /* ---- 见证条：今天这个节点的见证情况 ---- */
+        /* ---- 见证条：这个局「当前最该让用户看见」的那个节点 ----
+         * ⚠️ 2026-12-03 口径调整（重要）
+         *   【原来】只认「今天正好是节点日」（nodeIdx = nodeDays.indexOf(dayNow)）。
+         *   【问题 1】节点日之后还有 48 小时判定窗口，但见证条在节点日第二天就消失了：
+         *     · 第 1 天节点 → 第 2 天开始，用户看不到「我这一天的打卡还没被确认」
+         *     · 更糟的是，如果判了「作弊 / 存疑」这种坏结果，
+         *       用户在节点日之后【永远看不到】 —— 这跟「坏消息必须让人看见」的口径冲突。
+         *
+         *   【问题 2】节点日一开始就显示见证条 —— 但用户还没打卡！
+         *     节点日 = 第 N 天 00:00，判定窗口也是从那儿起算 48 小时，
+         *     所以「第 1 天早上还没打卡」时见证条就冒出来了。
+         *     这是错的：
+         *       · 没打卡就没有物证，见证席无凭可判
+         *       · 用户会困惑：「我还没打卡，怎么就要被见证了？」
+         *       · 跟见证席面板不一致 —— 那边这种节点是 state='future'（还没到），不能判
+         *
+         *   【现在】找「最近一个活跃节点」，前提是【这个节点打卡了】：
+         *     ⓿ 节点打卡了（status = ok / pending）—— 没打卡一律不显示
+         *     ① 判定窗口还没关的节点   → 待见证（带倒计时），最重要
+         *     ② 窗口刚关且有坏结果     → 保留显示（作弊 / 存疑必须让人看见）
+         *     ③ 窗口刚关且结果是 pass   → 收起（好结果不用一直挂着）
+         *     ④ 都不满足               → null（不显示）
+         *   —— 判定窗口是【节点日 + 48 小时】，而节点日之间至少隔 1 天，
+         *      所以同一时刻最多只有 1 个窗口未关，不会选错。
+         *
+         * ⚠️【还有一个边界：局已经结束了就不显示】
+         *   7 天局的最后一个节点日是第 7 天，
+         *   但它的判定窗口要到第 9 天才关 —— 跨过了局的结束时间。
+         *   第 8 天局已经结算完了，这时候还显示「待见证」是错的。
+         *   所以加一条：只有「局还在进行中」（dayNow <= 周期天数）才显示。
+         *
+         * ⚠️ 纯查询，不写库、不碰押金、不碰信用分、不碰状态机、不碰结算。 */
         const period = R.PERIODS[f.period_days];
-        const nodeIdx = period ? period.nodeDays.indexOf(dayNow) : -1;
         let todayWitness = null;
-        if (nodeIdx >= 0) {
-          const nodeIndex = nodeIdx + 1;
-          const nv = (verdictsByFlag.get(f.id) || []).filter(v => Number(v.node_index) === nodeIndex);
-          const agg = R.aggregateVerdict(nv);
-          const nodeDate = addDays(f.start_date, dayNow - 1);
-          todayWitness = {
-            /* 节点名（首次打卡 / 中期称重 / …）*/
-            nodeName: R.nodeNames(f.period_days)[nodeIdx],
-            /* 已判定人数 / 应判人数 */
-            judged: agg.total,
-            shouldJudge: period.judgeCount,
-            /* 聚合结论：pass / cheat / doubt / none */
-            outcome: agg.outcome,
-            /* 各状态的票数（前端按结论选文案）*/
-            pass: agg.pass,
-            doubt: agg.doubt,
-            cheat: agg.cheatVotes,
-            /* 判定窗口截止（毫秒时间戳）*/
-            deadlineAt: R.judgeDeadlineMs(nodeDate),
-            /* 节点日（YYYY-MM-DD）*/
-            nodeDate,
-          };
+        /* dayNow > 周期天数 = 局已经结束（dayIndexOf 满了会返回 周期+1）*/
+        if (period && dayNow > 0 && dayNow <= period.totalDays) {
+          const nodeNames = R.nodeNames(f.period_days);
+          /* 这个局哪些天「打卡成立」（ok / pending）*/
+          const checkedDays = checkedDaysByFlag.get(f.id) || new Set();
+
+          /* 候选节点 = 已经过去的节点日（节点日 <= 今天），从最近的往回列 */
+          const passedIdx = [];
+          period.nodeDays.forEach(function (day, i) {
+            if (day <= dayNow) passedIdx.push(i);
+          });
+
+          /* ---- 选节点 ----
+           * ⚠️【只看最近的那个节点，不往回找】
+           *   往回找会出问题：14 天局第 8 天，节点 2（第 7 天）没打卡，
+           *   节点 1（第 1 天）打卡了 —— 如果往回找，就会弹出
+           *   「起始称重待见证」，但那个节点的窗口 5 天前就关了，
+           *   用户看到的是一个早就该有结论的旧消息 —— 荒谬。
+           *
+           *   所以规则收紧成：只看【最近一个节点日】，
+           *   再按它的状态决定显不显示。
+           *   （未关的窗口同时只会有一个 —— 节点日之间至少隔 1 天，
+           *     窗口只有 48 小时，不会重叠。） */
+          let pickedIdx = -1;
+          if (passedIdx.length > 0) {
+            const idx = passedIdx[passedIdx.length - 1];
+            const nodeDay = period.nodeDays[idx];
+            const nodeDate = addDays(f.start_date, nodeDay - 1);
+            const nv = (verdictsByFlag.get(f.id) || [])
+              .filter(v => Number(v.node_index) === idx + 1);
+            const agg = R.aggregateVerdict(nv);
+            const windowOpen = !R.isJudgeWindowClosed(nodeDate);
+
+            /* ⚠️ 必须【打卡了】才进入见证环节 ——
+             *   没打卡就没有物证，见证席无凭可判，
+             *   用户也会困惑「我还没打卡，怎么就要被见证了？」
+             *   跟见证席面板也对不上 —— 那边这种节点是 state='future'，不能判。 */
+            const nodeChecked = checkedDays.has(nodeDay);
+
+            if (nodeChecked) {
+              if (windowOpen) {
+                /* 窗口还开着 → 待见证（最重要）*/
+                pickedIdx = idx;
+              } else if (agg.outcome === 'cheat' || agg.outcome === 'doubt') {
+                /* 窗口关了 + 坏结果 → 保留显示（坏消息必须让人看见）*/
+                pickedIdx = idx;
+              }
+              /* 窗口关了 + pass / 一票没有 → 收起（好结果不用一直挂着）*/
+            }
+          }
+
+          if (pickedIdx >= 0) {
+            const nodeIndex = pickedIdx + 1;
+            const nv = (verdictsByFlag.get(f.id) || [])
+              .filter(v => Number(v.node_index) === nodeIndex);
+            const agg = R.aggregateVerdict(nv);
+            const nodeDate = addDays(f.start_date, period.nodeDays[pickedIdx] - 1);
+            todayWitness = {
+              /* 节点名（首次打卡 / 中期称重 / …）*/
+              nodeName: nodeNames[pickedIdx],
+              /* 已判定人数 / 应判人数 */
+              judged: agg.total,
+              shouldJudge: period.judgeCount,
+              /* 聚合结论：pass / cheat / doubt / none */
+              outcome: agg.outcome,
+              /* 各状态的票数（前端按结论选文案）*/
+              pass: agg.pass,
+              doubt: agg.doubt,
+              cheat: agg.cheatVotes,
+              /* 判定窗口截止（毫秒时间戳）*/
+              deadlineAt: R.judgeDeadlineMs(nodeDate),
+              /* 节点日（YYYY-MM-DD）*/
+              nodeDate,
+              /* 节点是第几天（前端文案用：「第 1 天的打卡」）*/
+              nodeDay: period.nodeDays[pickedIdx],
+              /* 窗口关了吗（前端据此决定显示「待见证」还是「判定结果」）*/
+              closed: R.isJudgeWindowClosed(nodeDate),
+              /* 这个节点打卡了没有（前端第二道保险，见下）
+               * ⚠️ 后端已经保证「没打卡不返回见证条」，
+               *   这里再给前端一个字段，是为了让前端也能独立判断 ——
+               *   万一后端口径变了，前端不会莫名其妙冒出个「待见证」。*/
+              checked: true,
+            };
+          }
         }
 
         return {
@@ -456,6 +730,11 @@ router.get('/my', requireAuth, async (req, res, next) => {
           watchCount: f.watch_count,
           likeCount: f.like_count,
           witnessCount: Number(f.witness_count) || 0,
+          /* ---- 【只读】首页四格的「收到申请 / 待接受」----
+           * ⚠️ 纯展示字段，不参与任何计算。
+           *   押金、状态机、结算口径一概不动。 */
+          applyCount: applyCountByFlag.get(f.id) || 0,
+          pendingCount: pendingCountByFlag.get(f.id) || 0,
           createdAt: f.created_at,
           /* ---- 【只读】今天是第几天 / 今天是否已打卡 ----
            * ⚠️ 这两个字段只用于首页那张卡的文案，不参与任何计算。

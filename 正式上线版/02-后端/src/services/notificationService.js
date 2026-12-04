@@ -164,18 +164,33 @@ async function pendingVerdictNotifs(userId) {
     );
     const myMap = new Map(mine.map(v => [v.node_index, v]));
 
-    /* 打卡到哪天了 —— 只有打卡了才需要判 */
+    /* 打卡到哪天了 —— 只有【打卡通过】才需要判
+     * ⚠️ 2026-12-03：口径收紧了
+     *   原来只看「这天的 checkin 记录存不存在」（ckDays.has(day)）——
+     *   但 checkin 是【懒生成】的：
+     *     ① 还没打卡 → ensureCheckin 建了一条空记录（status='pending'）
+     *     ② 打卡照被 AI 拒了 → status 保持 'pending'、photo_url 为空
+     *   这两种情况都会让见证席收到「待你判定」通知，
+     *   点进去却【没照片可判】。
+     *
+     *   现在只认 status='ok' —— 【打卡通过 = 照片一定已经在 COS 上了】
+     *   （打卡流程是「先传照片 → AI 判定 → 通过」，照片是打卡成功的前提）。
+     *   所以不需要单独判断照片存不存在。
+     *
+     *   status='rejected' = 断卡 → 发起人自己的失败，见证席不用管，不通知。 */
     const cks = await db.query(
       'SELECT day_index, status FROM checkin WHERE flag_id = ?',
       [r.flag_id]
     );
-    const ckDays = new Set(cks.map(c => c.day_index));
+    const ckByDay = new Map(cks.map(c => [c.day_index, c]));
 
     for (let i = 0; i < period.nodeDays.length; i++) {
       const idx = i + 1;
       const day = period.nodeDays[i];
-      /* 这个节点的打卡还没发生 → 不用判 */
-      if (!ckDays.has(day)) continue;
+      const ck = ckByDay.get(day);
+
+      /* ⚠️ 只有打卡通过才通知 —— 断卡 / 没打卡都不通知 */
+      if (!ck || ck.status !== 'ok') continue;
 
       const myVerdict = myMap.get(idx);
       const nodeName = names[i] || '节点';

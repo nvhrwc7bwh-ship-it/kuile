@@ -105,10 +105,14 @@
     </view>
 
     <view class="sticky-cta">
+      <!-- ⚠️ 2026-12-04：按钮四态（报名者视角）
+           待通过 = 我报名了，等对方接受
+           待回应 = 对方邀请我了，等我点头
+           都参与不了的时候才显示「我想参加」 -->
       <button class="btn block {{recruit.joined ? 'disabled' : ''}}" bindtap="apply"
               disabled="{{recruit.joined}}"
               wx:if="{{!recruit.isMine}}">
-        {{recruit.joined ? '我想参加过了' : '我想参加'}}
+        {{recruit.joinBtnText}}
       </button>
       <!-- 自己发布的召集令 —— 不能报名自己（demo: recruitingFlags 排除自己的局）-->
       <text class="rc-mine-note" wx:if="{{recruit.isMine}}">这是你发布的召集令 · 你不能报名自己的召集席</text>

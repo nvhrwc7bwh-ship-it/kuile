@@ -249,14 +249,6 @@ async function getFlag(flagId, viewerId) {
     [flagId]
   );
 
-  /* ---- 点赞明细（做「刚刚发生了什么」的动态流，demo: activityOf）---- */
-  const likes = await db.query(
-    `SELECT l.id, l.created_at, l.user_id, u.nickname, u.avatar_url
-       FROM \`like\` l JOIN user u ON u.id = l.user_id
-      WHERE l.flag_id = ? ORDER BY l.created_at DESC LIMIT 20`,
-    [flagId]
-  );
-
   /* ---- 异议状态（demo: 「这一局有异议」横幅，围观者也可见）---- */
   const objection = await db.queryOne(
     `SELECT id, type, reason_code, status, created_at
@@ -275,7 +267,10 @@ async function getFlag(flagId, viewerId) {
 
   const names = R.nodeNames(f.period_days);
   const judgeCount = R.PERIODS[f.period_days].judgeCount;
-  const settled = f.status === 'success' || f.status === 'failed';
+  /* ⚠️ 2026-12-04：cancelled（发起人主动取消）也算【已结束】——
+   *   详情页要显示「这一局的结果」而不是「今天还没打卡」。
+   *   （cancelFlag 里也写了 settled_at = NOW()，广场的时间过滤对它同样生效。） */
+  const settled = f.status === 'success' || f.status === 'failed' || f.status === 'cancelled';
 
   const nodes = R.PERIODS[f.period_days].nodeDays.map((day, i) => {
     const ck = checkins.find(c => c.day_index === day);
@@ -343,13 +338,55 @@ async function getFlag(flagId, viewerId) {
     : (f.tier || 'T0');
   const tierName = R.tierNameOf(curTier);
 
-  /* ---- 结局文案 ---- */
+  /* ---- 结局文案 ----
+   * ⚠️ 2026-12-04：从「3 种粗分类」改成「按 result 精确判断」。
+   *
+   * 【为什么要精确】
+   *   页面要显示「原因：xxx」，所以文案必须跟真实判定一致。
+   *
+   * 【⚠️ 为什么 break 要再分一层】
+   *   rules.js 的 judgeOutcome() 里，break 有两个子情况，
+   *   但它们都存成 result='break' —— 光看 result 分不出来：
+   *     ① breaks > limit                    → 断卡超出上限
+   *     ② checkedDays < totalDays - limit   → 打卡天数不足
+   *   —— 所以要拿实际数据再判一次。
+   *
+   * 【⚠️ result 为空时的兜底】
+   *   老数据里 result 可能被截断成 ''（ENUM 缺 no_data / not_reached 造成的），
+   *   这时按 checkedDays / breaks 推断，不能显示成「未知原因」。
+   */
   let outcomeText = '';
-  if (f.status === 'success') outcomeText = '挣回了全部押金';
-  else if (f.status === 'failed') {
-    outcomeText = f.result === 'break' ? '断卡超出上限，这一局没做成'
-      : f.result === 'cheat' ? '作弊成立，这一局没做成'
-      : '未在周期内达到目标体重';
+  const result = f.result || '';
+  const breaks = Number(f.breaks) || 0;
+  const checkedDays = Number(f.checked_days) || 0;
+  const periodDays = Number(f.period_days) || 0;
+  const breakLimit = Number(f.break_limit) || 0;
+  /* 需要打够多少天才算「打卡天数够」—— 只有断卡超上限才算断卡 */
+  const needDays = periodDays && R.PERIODS[periodDays]
+    ? R.PERIODS[periodDays].totalDays - breakLimit
+    : 0;
+
+  if (f.status === 'success') {
+    outcomeText = '达成目标';
+  } else if (f.status === 'cancelled') {
+    outcomeText = '发起人主动取消';
+  } else if (f.status === 'failed') {
+    if (result === 'cheat') {
+      outcomeText = '作弊成立';
+    } else if (result === 'break') {
+      outcomeText = (needDays && checkedDays < needDays) ? '打卡天数不足' : '断卡超出上限';
+    } else if (result === 'not_reached') {
+      outcomeText = '未达到目标体重';
+    } else if (result === 'no_data') {
+      outcomeText = '缺少最终体重数据';
+    } else if (result === 'failed') {
+      outcomeText = '这一局没做成';
+    } else {
+      /* ⚠️ 兜底：result 为空（老数据被 ENUM 截断过）→ 按实际数据推断 */
+      if (needDays && checkedDays < needDays) outcomeText = '打卡天数不足';
+      else if (breakLimit && breaks > breakLimit) outcomeText = '断卡超出上限';
+      else outcomeText = '未达到目标体重';
+    }
   }
 
   return {
@@ -403,6 +440,10 @@ async function getFlag(flagId, viewerId) {
     todayWord: R.checkinWordForDate(todayStr()),
     settled,
     outcomeText,
+    /* ⚠️ 2026-12-04：失败/结束详情页要显示「结束时间 + 结束原因」
+     *   —— settled_at 是结算完成时间（cancelFlag 也会写）。 */
+    settledAt: f.settled_at || null,
+    result: f.result || '',
     lostAmount: Number(f.lost_amount) || 0,
     creditDelta: Number(f.credit_delta) || 0,
     nodes,
@@ -426,8 +467,15 @@ async function getFlag(flagId, viewerId) {
       status: objection.status,
       createdAt: objection.created_at,
     } : null,
-    /* ---- 「刚刚发生了什么」动态流（点赞 + 留言混排）---- */
-    activity: buildActivity(likes, msgs),
+    /* ⚠️ 2026-12-04：「刚刚发生了什么」动态流已删除。
+     *   原因：
+     *     ① 点赞刷屏 —— like 表有 UNIQUE KEY uk_like (flag_id, user_id)，
+     *        同一个人只能点一次，但以前每个人点赞都冒一条
+     *        「N 位监督席为你加油」，20 个人 = 20 条一模一样的，
+     *        把真正有价值的留言全挤下去了。
+     *     ② 动态流太长 —— 一屏拉不完。
+     *   替代：留言在【留言卡片】（轮播流动文字）和【留言半屏】里看，
+     *        点赞数在目标卡的指标卡和底部按钮上能看到。 */
     checkins: checkins.map(c => ({
       day: c.day_index,
       date: c.check_date,
@@ -458,53 +506,6 @@ async function getFlag(flagId, viewerId) {
     })),
     isMine,
   };
-}
-
-/**
- * 「刚刚发生了什么」动态流（demo: activityOf）
- * ---------------------------------------------------------------------------
- * 【为什么后端拼】
- *   demo 里点赞 / 短语 / 留言 / 回声是四类事件混排的一条流，
- *   按时间倒序。前端只负责渲染，排序与文案都在这里定，
- *   免得小程序和 demo 排序不一致。
- *
- * @param {Array} likes 点赞记录
- * @param {Array} msgs  留言记录
- * @returns {Array<{type:string,who:string,text:string,time:string}>}
- */
-function buildActivity(likes, msgs) {
-  const items = [];
-
-  likes.forEach(l => {
-    items.push({
-      type: 'like',
-      who: l.nickname,
-      text: '',
-      time: l.created_at,
-    });
-  });
-
-  msgs.forEach(m => {
-    items.push({
-      type: 'msg',
-      who: m.is_anonymous ? '监督席' : m.nickname,
-      text: m.content,
-      time: m.created_at,
-    });
-    /* 发起人回复 = 一条「回声」 */
-    if (m.reply_content && m.is_owner_reply) {
-      items.push({
-        type: 'echo',
-        who: '你',
-        text: m.reply_content,
-        time: m.reply_at || m.created_at,
-      });
-    }
-  });
-
-  /* 时间倒序 —— 后端返回的是字符串，字典序对 ISO 时间戳有效 */
-  items.sort((a, b) => String(b.time).localeCompare(String(a.time)));
-  return items.slice(0, 20);
 }
 
 /* ===========================================================================
@@ -947,6 +948,31 @@ async function submitCheckin({ userId, flagId, dayIndex, weight, handwrite, phot
     reason: judged.ok ? 'AI 判定通过' : 'AI 连续超时，第 2 次提交后放行',
   });
 
+  /* ---- 节点日打卡通过 → 通知见证席去判定 ----
+   * ⚠️ 2026-12-03：新增推送
+   *   以前没有这一下 —— 见证席只能自己刷面板才知道要判。
+   *   现在打卡一通过就推给该局所有已接受的见证席。
+   *
+   * ⚠️【只在节点日推】
+   *   非节点日的打卡不需要见证席判定（节点日才是「称重」节点）。
+   *
+   * ⚠️【这里能推，是因为走到这一步照片一定在 COS 上了】
+   *   submitCheckin 的顺序是：
+   *     AI 判定通过 → 上传 COS → 写 photo_url → applyVerdict 写 status='ok'
+   *   所以「status='ok'」就等价于「照片已经在了」。
+   *
+   * ⚠️【通知类型用 verdict_todo】
+   *   它跟 notificationService 的 ACTION_TYPES 对得上，
+   *   会出现在「判定·邀请」栏里。 */
+  if (R.isNodeDay(f.period_days, day)) {
+    await notifyWitnessesToJudge({
+      flagId,
+      flagTitle: f.title,
+      day,
+      ownerId: f.user_id,
+    });
+  }
+
   logger.info('打卡成功', {
     flagId, day, weight: finalWeight, randomWord,
     extraPhotos: photoList.length, aiOk: judged.ok,
@@ -960,6 +986,81 @@ async function submitCheckin({ userId, flagId, dayIndex, weight, handwrite, phot
     weight: finalWeight > 0 ? finalWeight : null,
     issues: [],
   };
+}
+
+/**
+ * 通知这个局的所有见证席「该判定了」
+ * ---------------------------------------------------------------------------
+ * 【为什么要有这个】
+ *   以前见证席只能自己刷面板才知道要判 —— 打卡完了没人告诉他。
+ *   现在打卡一通过就推。
+ *
+ * 【口径】
+ *   · 只推给 flag_witness.status='accepted' 的（已接受的才算见证席）
+ *   · 通知里带上「这是第几个节点」和节点名
+ *   · 已经判过这个节点的人不用再推（verdict 里有记录就跳过）
+ *
+ * 【为什么推了也不会导致重复判定】
+ *   POST /api/witness/verdict 里有幂等保护：
+ *     「这个节点你已经判过了」
+ *   —— 同一个见证席重复推、重复点，都会被挡住。
+ * ---------------------------------------------------------------------------
+ */
+async function notifyWitnessesToJudge({ flagId, flagTitle, day, ownerId }) {
+  try {
+    const f = await db.queryOne('SELECT period_days FROM flag WHERE id = ?', [flagId]);
+    if (!f) return 0;
+
+    /* 这是第几个节点（day → 节点序号）—— 不是节点日返回 0 */
+    const nodeIndex = R.nodeIndexOf(f.period_days, day);
+    if (nodeIndex <= 0) return 0;
+    const nodeName = R.nodeNames(f.period_days)[nodeIndex - 1] || '节点';
+
+    /* 这个局的所有见证席 */
+    const witnesses = await db.query(
+      `SELECT fw.user_id FROM flag_witness fw
+        WHERE fw.flag_id = ? AND fw.status = 'accepted'`,
+      [flagId]
+    );
+    if (!witnesses.length) return 0;
+
+    /* 已经判过这个节点的人 —— 不重复推 */
+    const done = await db.query(
+      'SELECT witness_id FROM verdict WHERE flag_id = ? AND node_index = ?',
+      [flagId, nodeIndex]
+    );
+    const doneSet = new Set(done.map(v => v.witness_id));
+
+    let n = 0;
+    for (const w of witnesses) {
+      if (w.user_id === ownerId) continue;          /* 发起人不是自己的见证席 */
+      if (doneSet.has(w.user_id)) continue;         /* 已经判过了 */
+      await db.execute(
+        `INSERT INTO notification (id, user_id, type, title, content, flag_id)
+         VALUES (?, ?, 'verdict_todo', ?, ?, ?)`,
+        [
+          newId('ntf'), w.user_id,
+          `${flagTitle} · ${nodeName}待你判定`,
+          '打卡照片已上传，需要你点一下确认',
+          flagId,
+        ]
+      );
+      n++;
+    }
+    if (n > 0) {
+      logger.info('已通知见证席去判定', { flagId, nodeIndex, witnesses: n });
+    }
+    return n;
+  } catch (e) {
+    /* ⚠️ 通知失败【不能影响打卡结果】——
+     *   打卡已经成功了（照片在 COS、status='ok'），
+     *   通知只是提醒，推送失败不该把打卡搞失败。
+     *   见证席还是能在面板里看到待判节点。 */
+    logger.error('通知见证席失败（不影响打卡结果）', {
+      flagId, day, err: e.message,
+    });
+    return 0;
+  }
 }
 
 /* ===========================================================================
@@ -1426,4 +1527,6 @@ module.exports = {
   ensureCheckin,
   refreshTierByWitness,
   currentTierOf,
+  /* ⚠️ 2026-12-03：通知见证席去判定（打卡通过后推送） */
+  notifyWitnessesToJudge,
 };

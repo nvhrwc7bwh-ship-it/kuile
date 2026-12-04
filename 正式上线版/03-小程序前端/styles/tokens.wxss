@@ -981,34 +981,6 @@ page {
   background:#F0E9E1;
 }
 
-/* ---------------------------------------------------------------------------
- * 「已完成」态按钮 —— 浅绿色
- * ---------------------------------------------------------------------------
- * 【什么时候用】
- *   一个动作做完之后，按钮不再引导用户去做第二次，
- *   但还要保留（点了能看结果），比如：
- *     · 「见证席召集令已发布」（发布前是「发布见证席召集令」）
- *
- * 【为什么是浅绿】
- *   白底 = 待办，浅绿 = 已办完 —— 一眼能看出状态。
- *   配色跟 .tag-mint 同一套（底 #E3F9F0 / 字 #3F7A58），
- *   跟项目里所有「成功/已完成」的绿色保持一致。
- *
- * 【⚠️ 只改按钮本身，图标颜色不变】
- *   k-icon 的颜色是写在 wxml 里的属性（这里一直是品牌橙 #FF6B00），
- *   不会跟着 color 变 —— 所以图标不用动，保持原样。
- * ------------------------------------------------------------------------- */
-.btn-done {
-  background:#E3F9F0;
-  color:#3F7A58;
-  border:3rpx solid #C9E4D4;
-  box-shadow:none;
-}
-
-.btn-done:active {
-  background:#D5F2E6;
-}
-
 .btn.soft,.btn-soft {
   background:#FFF1E4;
   color:#FF6B00;
@@ -4890,68 +4862,6 @@ image.avatar {
   color:#B3A79A;
 }
 
-.act {
-  padding:12rpx 32rpx 28rpx;
-}
-
-.act-row {
-  display:flex;
-  gap:20rpx;
-  align-items:flex-start;
-  padding:20rpx 0;
-  border-bottom:2rpx solid #F0E8E0;
-}
-
-.act-row:last-of-type {
-  border-bottom:0;
-}
-
-.act-ico {
-  flex:0 0 auto;
-  width:52rpx;
-  height:52rpx;
-  border-radius:18rpx;
-  display:flex;
-  align-items:center;
-  justify-content:center;
-  background:#F3EDE7;
-  color:#857A6F;
-}
-
-.act-txt {
-  font-size:26rpx;
-  line-height:1.55;
-  color:#4A423B;
-}
-
-.act-txt .em-b {
-  color:#1C1613;
-  font-weight:650;
-}
-
-.act-q {
-  color:#FF6B00;
-  font-weight:600;
-}
-
-.act-time {
-  font-size:22rpx;
-  color:#B3A79A;
-  margin-top:6rpx;
-}
-
-.act-row.echo .act-ico {
-  background:#FFF1E4;
-  color:#FF6B00;
-}
-
-.act-row.echo {
-  background:linear-gradient(90deg,#FFF1E4 0%,transparent 78%);
-  border-radius:20rpx;
-  padding-left:16rpx;
-  margin-left:-16rpx;
-}
-
 .chips {
   display:flex;
   gap:16rpx;
@@ -7636,15 +7546,6 @@ image.avatar {
   display:block;
 }
 .msg-box-card {
-  display:block;
-}
-.act {
-  display:block;
-}
-.act-txt {
-  display:block;
-}
-.act-time {
   display:block;
 }
 .msg-bubble {

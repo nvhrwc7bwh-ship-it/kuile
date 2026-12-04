@@ -112,6 +112,231 @@
 }
 
 /* --------------------------------------------------------------------------
+ * 三之二、格子角标（「打卡照」）
+ *   ⚠️ 2026-12-04：改成 3+1（生活照优先、打卡照最后）之后，
+ *      围观者分不清哪张是物证 —— 所以打卡照那格加个角标。
+ *      角标压在左下角，不挡主体内容。
+ * --------------------------------------------------------------------- */
+
+.today-row .tr-badge {
+  position: absolute;
+  left: 8rpx;
+  bottom: 8rpx;
+  padding: 2rpx 10rpx;
+  border-radius: 8rpx;
+  background: rgba(0, 0, 0, 0.52);
+  color: #FFFFFF;
+  font-size: 18rpx;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+/* ⚠️ tr-cell 要能承载绝对定位的角标 */
+.today-row .tr-cell {
+  position: relative;
+}
+
+/* --------------------------------------------------------------------------
+ * 三之二、结束信息卡（2026-12-04 新增）
+ *   已结束的局（success / failed / cancelled）替代「今天照片」那一块。
+ *   —— 显示：结束时间 + 结束原因 + 打卡统计。
+ *   ⚠️ 这块是「这一局的结论」，比照片更该被先看到。
+ *   ⚠️【整块居中】
+ *     三行文字（结束时间 / 原因 / 打卡统计）都是结论性的短句，
+ *     居中排比左对齐更像「一块结论牌」，
+ *     左对齐会跟上面的卡片文字风格脱节、显得像段落。
+ * --------------------------------------------------------------------- */
+
+.settle-card {
+  padding: 28rpx 28rpx 30rpx;
+  /* ⚠️ 整块内容居中 */
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.settle-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12rpx;
+  margin-bottom: 14rpx;
+}
+
+.settle-time {
+  font-size: 28rpx;
+  font-weight: 700;
+  color: #2E6047;
+}
+
+.settle-reason {
+  display: block;
+  font-size: 26rpx;
+  color: #4A423B;
+  font-weight: 600;
+  margin-bottom: 10rpx;
+}
+
+.settle-stat {
+  display: block;
+  font-size: 23rpx;
+  color: #857A6F;
+}
+
+/* --------------------------------------------------------------------------
+ * 三之三、按天分组的每日行（打卡日历 · 生活照 折叠区）
+ *   ⚠️ 2026-12-04 新增。
+ *
+ *   一行 = 一天。左边是「第 N 天 · 体重」，右边是 3+1 的四格。
+ *   —— 视觉语言跟上面的「今天」一致（同样的 4 等分格子）。
+ *   —— 倒排（最近的在上）。
+ *   —— 断卡那天整行一个红块。
+ * --------------------------------------------------------------------- */
+
+.day-rows {
+  padding: 4rpx 0 0;
+}
+
+.day-row {
+  padding: 16rpx 0;
+  border-bottom: 1rpx solid #F0E9E1;
+}
+
+.day-row:last-child {
+  border-bottom: none;
+}
+
+/* ---- 左侧：第 N 天 + 体重 ---- */
+
+.day-info {
+  display: flex;
+  align-items: baseline;
+  gap: 14rpx;
+  padding: 0 4rpx 12rpx;
+}
+
+.day-info .day-n {
+  font-size: 25rpx;
+  font-weight: 700;
+  color: #2E6047;
+}
+
+.day-info .day-w {
+  font-size: 23rpx;
+  color: #857A6F;
+}
+
+.day-info .day-makeup {
+  font-size: 20rpx;
+  color: #B26A1F;
+  background: #FDF3E4;
+  padding: 2rpx 10rpx;
+  border-radius: 8rpx;
+}
+
+/* ---- 右侧：3+1 四格 ---- */
+
+.day-photos {
+  display: flex;
+  gap: 14rpx;
+}
+
+.day-photos .dp-cell {
+  flex: 0 0 calc((100% - 42rpx) / 4);
+  min-width: 0;
+  height: 150rpx;
+  position: relative;
+  overflow: hidden;
+  border-radius: 18rpx;
+  background: #F0E9E1;
+}
+
+.day-photos .dp-cell image {
+  width: 100%;
+  height: 100%;
+}
+
+/* 空位：跟「今天」那块的空位一样 —— 透明底 + 线框，只占位 */
+.day-photos .dp-empty {
+  background: transparent;
+  border: 1rpx dashed #E0D6CA;
+}
+
+/* 打卡照角标 */
+.day-photos .dp-badge {
+  position: absolute;
+  left: 8rpx;
+  bottom: 8rpx;
+  padding: 2rpx 10rpx;
+  border-radius: 8rpx;
+  background: rgba(0, 0, 0, 0.52);
+  color: #FFFFFF;
+  font-size: 18rpx;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+/* ---- 断卡：整行红块 ---- */
+
+.day-miss {
+  height: 110rpx;
+  border-radius: 18rpx;
+  background: #FDECEC;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.day-miss text {
+  font-size: 24rpx;
+  font-weight: 650;
+  color: #F0413E;
+}
+
+/* ---- 加载更多 ---- */
+
+.day-more {
+  margin-top: 18rpx;
+  height: 78rpx;
+  border-radius: 18rpx;
+  background: #F3EDE7;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.day-more text {
+  font-size: 24rpx;
+  color: #857A6F;
+  font-weight: 600;
+}
+
+/* --------------------------------------------------------------------------
+ * 三之四、右下角悬浮「收起」
+ *   ⚠️ 2026-12-04 新增。
+ *   展开后页面可能很长（30 天 / 90 天），
+ *   用户在中间想收起，得一路拉回顶部的折叠头 —— 很烦。
+ *   这里给一个常驻入口。
+ *   ⚠️ bottom:200rpx 是为了避开页面底部的固定操作条
+ *      （.page 已经 padding-bottom:200rpx 让位给它）。
+ * --------------------------------------------------------------------- */
+
+.fold-collapse {
+  position: fixed;
+  right: 32rpx;
+  bottom: 200rpx;
+  z-index: 20;
+  padding: 16rpx 28rpx;
+  border-radius: 999rpx;
+  background: rgba(46, 96, 71, 0.92);
+  color: #FFFFFF;
+  font-size: 24rpx;
+  font-weight: 650;
+  box-shadow: 0 6rpx 20rpx rgba(46, 96, 71, 0.28);
+}
+
+/* --------------------------------------------------------------------------
  * 四、打卡照片条（横向可滑）
  *   demo 用 overflow-x:auto，小程序要用 <scroll-view scroll-x>。
     50| * ------------------------------------------------------------------------- */
@@ -294,21 +519,11 @@
 
 /* --------------------------------------------------------------------------
  * 七、动态流行
- *   demo 的 .act-row 里那个文字块需要能撑开宽度。
+ *   ⚠️ 2026-12-04：「刚刚发生了什么」动态流已删除，相关样式一并删掉。
+ *     —— 点赞刷屏（同一个人只能点一次，但每个人都冒一条一模一样的话），
+ *        而且流太长，真正重要的留言被埋在下面。
+ *     —— 留言改由【留言卡片】（轮播流动文字）和【留言半屏】承载。
  * ------------------------------------------------------------------------- */
-
-.act-main {
-  flex: 1;
-  min-width: 0;
-}
-
-.act-main .act-txt {
-  display: block;
-}
-
-.act-main .act-time {
-  display: block;
-}
 
 /* --------------------------------------------------------------------------
  * 八、判定汇总半屏

@@ -199,8 +199,54 @@ function makeMemDb() {
 
       /* ---- SELECT ---- */
       if ((m = s.match(/^SELECT /i))) {
-        /* 提取主表 */
-        const fromM = s.match(/\bFROM\s+`?(\w+)`?(?:\s+(?:AS\s+)?(\w+))?/i);
+        /* ⚠️ 2026-12-04：找【括号外的】SQL 关键字
+         *
+         * 【为什么不能用 s.match(/\bFROM\s+.../) / s.indexOf(' WHERE ')]
+         *   那两个都会匹配到【第一个】出现的关键字 ——
+         *   而 `SELECT f.*, (SELECT COUNT(*) FROM flag_witness fw WHERE ...) AS witness_count
+         *      FROM flag f JOIN user u ON ... WHERE f.user_id = ?`
+         *   里子查询的 FROM / WHERE 都排在主表的前面，
+         *   于是：
+         *     · 主表被认成了 flag_witness（子查询的表）→ 查错表
+         *     · WHERE 被截成了子查询的 WHERE → 主表的过滤条件丢失 → 查空
+         *
+         * 【症状】
+         *   ① rows[0].id 是 undefined
+         *   ② rows.length = 0（WHERE 条件失效，字段全丢）
+         *   → 首页四格的 applyCount / pendingCount 永远是 0
+         *
+         * 【怎么修】
+         *   子查询里的关键字一定在【括号内】，
+         *   所以只认【括号外】的那些。
+         *   （顶层 FROM / WHERE / ORDER BY 各只有一个 —— 主查询的。） */
+        function findTopLevel(text, keyword) {
+          let depth = 0;
+          let lastTop = -1;
+          const up = text.toUpperCase();
+          const kw = keyword.toUpperCase() + ' ';
+          for (let i = 0; i < up.length; i++) {
+            const ch = text[i];
+            if (ch === '(') { depth++; continue; }
+            if (ch === ')') { depth--; continue; }
+            if (depth === 0 && up.startsWith(kw, i)) {
+              /* ⚠️ 返回的是【关键字之后】的位置（跳过关键字和它后面的空格）——
+               *   这样调用方直接 slice(whereIdx) 就能拿到条件部分，
+               *   不用再自己数要跳过几个字符
+               *   （早先写的是 s.indexOf(' WHERE ')，返回的是【空格】的位置，
+               *    所以调用方要 +7；换成 findTopLevel 后统一成直接 slice）。 */
+              lastTop = i + kw.length;
+              i += kw.length - 1;
+            }
+          }
+          return lastTop;
+        }
+
+        /* 提取主表
+         * ⚠️ topFrom 指向的是「FROM 」之后 —— 主表名从那儿开始 */
+        const topFrom = findTopLevel(s, 'FROM');
+        const fromM = topFrom >= 0
+          ? s.slice(topFrom - 5).match(/\bFROM\s+`?(\w+)`?(?:\s+(?:AS\s+)?(\w+))?/i)
+          : null;
         const table = fromM ? fromM[1] : null;
         const tableAlias = fromM && fromM[2] ? fromM[2] : null;
         let rows = table ? rowsOf(table).slice() : [];
@@ -220,18 +266,69 @@ function makeMemDb() {
           joined.push({ table: jm[1], alias: jm[2] || jm[1], on: jm[3] });
         }
 
-        /* WHERE */
-        const whereIdx = s.indexOf(' WHERE ');
-        if (whereIdx > 0) {
-          const wherePart = s.slice(whereIdx + 7);
-          const where = parseWhere(wherePart, params, 0);
-          rows = rows.filter((r) => matchWhere(r, where));
+        /* ⚠️ 2026-12-04 修：JOIN 关联必须在【WHERE 之前】做完
+         *
+         * 【原来错在哪】
+         *   顺序是「先按 WHERE 过滤主表行 → 再合并 JOIN 表的字段」，
+         *   于是 WHERE 里引用【JOIN 表】的列时拿不到值：
+         *     SELECT ... FROM flag_witness fw
+         *       JOIN flag f ON f.id = fw.flag_id
+         *      WHERE fw.user_id = ? AND f.status = 'running'
+         *   `f.status` 被当成了主表 flag_witness 的 status 列 → 永远不等 → 查空。
+         *
+         * 【症状】
+         *   见证席「打卡状态守卫」专项测试里，
+         *   buildNotifs 一条 verdict_todo 都算不出来（真实 MySQL 上是正常的）。
+         *
+         * 【怎么修】
+         *   先把 JOIN 表按 ON 条件关联到每一行主表行上（attachJoins），
+         *   过滤时让 matchWhere 能按【别名】找到 JOIN 表的列。
+         *   （真 MySQL 的 JOIN 是在 WHERE 之前执行的，顺序本来就是这样。） */
+        function attachJoins(r) {
+          const extra = {};
+          joined.forEach(function (j) {
+            const jrows = rowsOf(j.table);
+            jrows.forEach(function (jr) {
+              /* ⚠️ 链式 JOIN：ON 条件可能引用【前面已经 JOIN 进来的别名】——
+               *   `JOIN flag f ON f.id = fw.flag_id JOIN user u ON u.id = f.user_id`
+               *   第二个 JOIN 的 ON 引用了 f（第一个 JOIN 的别名），
+               *   所以要把已经关联好的 extra 一起传进去。 */
+              if (!matchJoinOn(j.on, jr, r, tableAlias, joined, extra, j.alias)) return;
+              if (!extra[j.alias]) extra[j.alias] = {};
+              Object.assign(extra[j.alias], jr);
+            });
+          });
+          return extra;
         }
 
-        /* ORDER BY */
-        const orderIdx = s.toUpperCase().indexOf(' ORDER BY ');
+        const rowExtras = rows.map(function (r) { return attachJoins(r); });
+
+        /* WHERE
+         * ⚠️ 用 findTopLevel 找【括号外的】WHERE ——
+         *   早先这里用 s.indexOf(' WHERE ')，会截到子查询里的 WHERE，
+         *   主查询的过滤条件就整段丢了（查出来是空表）。
+         *   （详见上面 findTopLevel 的注释。） */
+        const whereIdx = findTopLevel(s, 'WHERE');
+        if (whereIdx > 0) {
+          const wherePart = s.slice(whereIdx);
+          const where = parseWhere(wherePart, params, 0);
+          const kept = [];
+          const keptExtras = [];
+          rows.forEach(function (r, i) {
+            if (!matchWhere(r, where, rowExtras[i], tableAlias)) return;
+            kept.push(r);
+            keptExtras.push(rowExtras[i]);
+          });
+          rows = kept;
+          rowExtras.length = 0;
+          keptExtras.forEach(function (e) { rowExtras.push(e); });
+        }
+
+        /* ORDER BY
+         * ⚠️ 同样要用顶层的 ORDER BY（子查询里也可能有 ORDER BY）。 */
+        const orderIdx = findTopLevel(s, 'ORDER BY');
         if (orderIdx > 0) {
-          const orderPart = s.slice(orderIdx + 10);
+          const orderPart = s.slice(orderIdx);
           const limitM = orderPart.match(/\sLIMIT\s+(\d+)/i);
           const orderPartClean = limitM ? orderPart.slice(0, limitM.index) : orderPart;
           const orderSpecs = orderPartClean.split(',').map((spec) => {
@@ -250,9 +347,14 @@ function makeMemDb() {
           if (limitM) rows = rows.slice(0, Number(limitM[1]));
         }
 
-      /* SELECT 列表 */
-      const fromPos = s.toUpperCase().indexOf('FROM ');
-      const selPart = fromPos > 0 ? s.slice(7, fromPos) : s.slice(7);
+      /* SELECT 列表
+       * ⚠️ topFrom 指向「FROM 」之后 —— 往前找主表 FROM 的起点，
+       *   再截出 SELECT 列表。
+       *   早先这里用 s.indexOf('FROM ')，会截到子查询里的 FROM，
+       *   导致 selPart 里混进 `COUNT(`，被误判成聚合查询，
+       *   f.* 的字段全丢。
+       *   （详见上面 findTopLevel 的注释。） */
+      const selPart = topFrom > 5 ? s.slice(7, topFrom - 5) : s.slice(7);
 
         /* ---- 聚合函数 ----
          * ⚠️ 这里必须【永远返回一行】——
@@ -300,7 +402,26 @@ function makeMemDb() {
           return [o];
         }
 
-        const isCount = /COUNT\(\*\)/i.test(selPart);
+        /* ⚠️ 2026-12-04 修：只有【整个 SELECT 列表就是 COUNT(*)】才算聚合
+         *
+         * 【原来的 bug】
+         *   `const isCount = /COUNT\(\*\)/i.test(selPart);`
+         *   没有行首锚定 —— 于是
+         *     SELECT f.*, u.nickname, (SELECT COUNT(*) FROM flag_witness ...) AS witness_count
+         *   里的【子查询】里的 COUNT(*) 也被算上了，
+         *   走进这个分支直接 `return [{ c: rows.length }]`，
+         *   f.* 的所有字段（包括 id）全部丢失。
+         *
+         * 【症状】
+         *   rows[0].id 是 undefined → 拿 id 做后续查询的地方全都查空
+         *   （首页四格的 applyCount / pendingCount 永远是 0）
+         *
+         * 【怎么修】
+         *   要求 COUNT(*) 前面没有别的字段 ——
+         *   即去掉空白后，SELECT 列表就是 `COUNT(*)` 本身。
+         *   （上面那个带行首锚点的 aggMatch 已经覆盖了
+         *     `COALESCE(SUM(x),0) AS c` 这种写法。） */
+        const isCount = /^\s*COUNT\s*\(\s*\*\s*\)\s*(AS\s+\w+\s*)?$/i.test(selPart);
         if (isCount) return [{ c: rows.length }];
 
         /* 提取字段别名
@@ -331,20 +452,15 @@ function makeMemDb() {
          *    结果不管 token 是谁的，读出来的 user 永远是「最后一个用户」。
          *    —— 真 MySQL 按 ON 条件逐行关联，不会这样。
          *    现在改成按 ON 条件逐行匹配。 */
-        return rows.map((r) => {
+        return rows.map((r, ri) => {
           const o = {};
           /* 有通配符时先铺开主表整行 */
           if (hasStar) Object.assign(o, r);
 
-          const extra = {};
-          joined.forEach(function (j) {
-            const jrows = rowsOf(j.table);
-            jrows.forEach(function (jr) {
-              if (!matchJoinOn(j.on, jr, r, tableAlias, joined)) return;
-              if (!extra[j.alias]) extra[j.alias] = {};
-              Object.assign(extra[j.alias], jr);
-            });
-          });
+          /* ⚠️ 2026-12-04：复用【WHERE 阶段】算好的 JOIN 关联结果 ——
+           *   关联只算一次，两处用同一份数据，
+           *   不会出现「WHERE 里能匹配、SELECT 里取不到」的不一致。 */
+          const extra = rowExtras[ri] || {};
 
           for (const f of fields) {
             if (f.src === '*') {
@@ -390,13 +506,27 @@ function makeMemDb() {
    * @param {object} r  主表当前行
    * @param {string} mainAlias 主表别名
    * @param {Array} joined 所有 JOIN 表（含 alias）
+   * @param {object} extra 已经关联好的别名 → 行（链式 JOIN 用）
+   * @param {string} selfAlias 当前正在关联的这个 JOIN 表的别名
    * @returns {boolean} 是否关联得上
    */
-  function matchJoinOn(on, jr, r, mainAlias, joined) {
+  function matchJoinOn(on, jr, r, mainAlias, joined, extra, selfAlias) {
     if (!on) return true;
 
-    /* JOIN 表的别名集合 */
-    const joinAliases = joined.map(function (j) { return j.alias; });
+    const extras = extra || {};
+
+    /* 取某一侧的值：
+     *   ① 别名是【当前 JOIN 表自己】→ 取 jr
+     *   ② 别名是【前面已 JOIN 的表】→ 取 extras[alias]
+     *   ③ 别名是【主表】或没写别名 → 取主表当前行 r
+     *   ④ 别名是【后面才 JOIN 的表】（还没关联）→ 拿不到 → undefined（不匹配） */
+    function sideValue(alias, col) {
+      if (!alias) return r[col];
+      if (alias === selfAlias) return jr[col];
+      if (alias === mainAlias) return r[col];
+      if (extras[alias]) return extras[alias][col];
+      return undefined;
+    }
 
     const parts = on.split(/\s+AND\s+/i);
     for (const part of parts) {
@@ -414,19 +544,9 @@ function makeMemDb() {
       const rAlias = rp.length > 1 ? rp[0] : null;
       const rCol = rp[rp.length - 1];
 
-      /* 左边是 JOIN 表的列？ */
-      const leftIsJoin = lAlias ? joinAliases.indexOf(lAlias) >= 0 : false;
-      const rightIsJoin = rAlias ? joinAliases.indexOf(rAlias) >= 0 : false;
-
-      /* 取值 */
-      let lval, rval;
-      if (leftIsJoin) lval = jr[lCol];
-      else if (lAlias && lAlias === mainAlias) lval = r[lCol];
-      else lval = r[lCol];
-
-      if (rightIsJoin) rval = jr[rCol];
-      else if (rAlias && rAlias === mainAlias) rval = r[rCol];
-      else rval = r[rCol];
+      /* 取值 —— sideValue 已经能区分「自己 / 前面 JOIN 的 / 主表」*/
+      const lval = sideValue(lAlias, lCol);
+      const rval = sideValue(rAlias, rCol);
 
       /* 占位符 ? —— 直接当作「一定不等」处理不了（内存库不传参），跳过这条 */
       if (lCol === '?' || rCol === '?') continue;
@@ -462,8 +582,19 @@ function makeMemDb() {
        *   `ra.user_id <> ?` 里的列名是「ra.user_id」，
        *   但行里的列名是「user_id」。
        *   真 MySQL 里 `ra.user_id` 和 `user_id` 指的是同一列，
-       *   内存替身也得一样，否则这条条件永远不成立。 */
-      cols.push({ col: m[1].split('.').pop(), op: m[2] });
+       *   内存替身也得一样，否则这条条件永远不成立。
+       *
+       * ⚠️ 2026-12-04：但【别名本身要留着】——
+       *   `f.status = 'running'` 里的 status 属于 JOIN 表 flag（别名 f），
+       *   不属于主表。剥掉别名会把它错当成主表的列 → 条件永远不成立。
+       *   所以这里把「别名」和「列名」分开存。 */
+      const rawCol = m[1].split('.');
+      const hasAlias = rawCol.length > 1;
+      cols.push({
+        col: rawCol[rawCol.length - 1],
+        alias: hasAlias ? rawCol[0] : null,
+        op: m[2],
+      });
       /* 值：? → 从 params 取；字面量 → 去掉引号直接用 */
       const raw = m[3];
       if (raw === '?') {
@@ -488,7 +619,9 @@ function makeMemDb() {
     const inRe = /`?([\w.]+)`?\s+IN\s*\(([^)]*)\)/gi;
     let im;
     while ((im = inRe.exec(wherePart)) !== null) {
-      const col = im[1].split('.').pop();
+      const rawCol = im[1].split('.');
+      const hasAlias = rawCol.length > 1;
+      const col = rawCol[rawCol.length - 1];
       const list = splitTop(im[2], ',')
         .map(function (x) { return x.trim(); })
         .filter(Boolean)
@@ -497,17 +630,34 @@ function makeMemDb() {
           /* 去掉引号 —— 'applied' → applied */
           return x.replace(/^'(.*)'$/, '$1').replace(/^"(.*)"$/, '$1');
         });
-      cols.push({ col: col, op: 'IN', list: list });
+      cols.push({
+        col: col,
+        alias: hasAlias ? rawCol[0] : null,
+        op: 'IN',
+        list: list,
+      });
     }
 
     return { cols, vals };
   }
 
-  function matchWhere(row, where) {
+  function matchWhere(row, where, extra, mainAlias) {
+    const aliases = extra || {};
     for (let i = 0; i < where.cols.length; i++) {
       const c = where.cols[i];
       const v = where.vals[i];
-      const rv = row[c.col];
+      /* ⚠️ 2026-12-04：列名可能带【表别名】——
+       *   · `WHERE f.status = 'running'` 里的 status 属于 JOIN 表 flag（别名 f）
+       *   · `WHERE fw.user_id = ?` 里的 user_id 属于【主表】flag_witness（别名 fw）
+       *   取不到就当成不匹配（真 MySQL 也一样：列不存在 → 报错/不匹配）。 */
+      let rv;
+      if (c.alias) {
+        if (aliases[c.alias]) rv = aliases[c.alias][c.col];
+        else if (mainAlias && c.alias === mainAlias) rv = row[c.col];
+        else rv = undefined;
+      } else {
+        rv = row[c.col];
+      }
 
       /* IN：值在列表里才匹配 */
       if (c.op === 'IN') {

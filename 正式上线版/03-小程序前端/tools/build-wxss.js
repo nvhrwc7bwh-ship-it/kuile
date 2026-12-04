@@ -224,7 +224,6 @@ const FAMILIES = [
   'fd-title', 'fd-mine-id', 'fd-cancel', 'fd-cancel-hint', 'fd-sup', 'fd-sup-n',
   'st-banner', 'st-ico', 'st-main', 'st-t', 'st-d', 'st-r',
   'tl', 'tl-dot', 'tl-body', 'tl-t', 'tl-d', 'tl-tap', 'timeline',
-  'act', 'act-ico', 'act-q', 'act-row', 'act-txt', 'act-time',
   'mr-tag', 'mr-text', 'mr-time',
   'brk-card', 'brk-msg',
   'today-row',

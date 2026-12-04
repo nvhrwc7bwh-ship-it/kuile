@@ -66,10 +66,13 @@
           </view>
         </view>
 
-        <!-- 邀请 -->
-        <button class="btn ghost btn-sm" wx:if="{{item.invited}}" disabled>已邀请</button>
+        <!-- 邀请（⚠️ 2026-12-04：三条路互斥）
+             已报名 → 他主动投过我的局，在报名名单里等我处理
+             已邀请 → 我已经发过邀请，等他回应
+             都没有 → 可点 -->
+        <button class="btn ghost btn-sm" wx:if="{{item.inviteDisabled}}" disabled>{{item.inviteBtnText}}</button>
         <button class="btn ghost btn-sm" wx:else
-                bindtap="invite" data-id="{{item.userId}}">邀请</button>
+                bindtap="invite" data-id="{{item.userId}}">{{item.inviteBtnText}}</button>
       </view>
     </view>
 

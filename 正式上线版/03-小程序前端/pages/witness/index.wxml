@@ -17,15 +17,25 @@
       </view>
     </view>
 
-    <!-- 空态：还没成为见证席 -->
+    <!-- 空态：还没有待判的节点
+         ⚠️ 2026-12-03【「申请成为见证席」按钮的口径改了】
+           原来这个按钮跟着「有没有待判节点」走 ——
+           所以用户【已经申请成功】、但这个阶段暂时没有待判节点时，
+           按钮又冒出来了（用户反馈：申请通过了按钮还在）。
+
+           现在改成跟着【有没有申请成功】走：
+             · applied=true  （已进候选池）→ 【不显示申请按钮】，终身有效
+             · applied=false （没申请 / 互动不够 10 次申请失败）
+                               → 显示申请按钮，用户还能再申请
+           ⚠️ 判定依据是 witness_pool 表（申请成功就进池了）。 -->
     <view class="pad" wx:if="{{groups.length === 0 && !loading}}">
       <view class="empty-hero">
         <view class="empty-ico">
           <k-icon name="gavel" color="#FF6B00" size="56" />
         </view>
-        <text class="empty-t">还没有待你判定的节点</text>
-        <text class="empty-s">成为见证席后，别人 Flag 的\n起始 / 中期 / 结束称重会推给你</text>
-        <button class="btn btn-primary block" bindtap="showApply">申请成为见证席</button>
+        <text class="empty-t">{{applied ? '你已在见证席候选池' : '还没有待你判定的节点'}}</text>
+        <text class="empty-s">{{applied ? '有人邀请你见证时\n会通知你' : '成为见证席后，别人 Flag 的\n起始 / 中期 / 结束称重会推给你'}}</text>
+        <button class="btn btn-primary block" wx:if="{{!applied}}" bindtap="showApply">申请成为见证席</button>
       </view>
     </view>
 
@@ -150,9 +160,11 @@
               <text class="row-sub">信用 {{item.creditScore}} · 成立率 {{item.witnessRatePct}}% · 见证 {{item.witnessDone}} 次</text>
             </view>
             <view class="row-acts" wx:if="{{flagId}}">
-              <button class="btn btn-plain btn-sm" wx:if="{{item.invited}}" disabled>已邀请</button>
+              <!-- ⚠️ 2026-12-04：按钮四态（跟 pages/witnessPool 一致）
+                   已是见证席 / 待接受 / 已报名 → 置灰；邀请 → 可点 -->
+              <button class="btn btn-plain btn-sm" wx:if="{{item.inviteDisabled}}" disabled>{{item.inviteBtnText}}</button>
               <button class="btn btn-plain btn-sm" wx:else
-                      bindtap="inviteFromPool" data-uid="{{item.userId}}">邀请</button>
+                      bindtap="inviteFromPool" data-uid="{{item.userId}}">{{item.inviteBtnText}}</button>
             </view>
           </view>
         </view>

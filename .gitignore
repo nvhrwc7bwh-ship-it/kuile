@@ -39,6 +39,11 @@ Thumbs.db
 .vscode/
 *.swp
 
+# ---- 临时脚本与草稿（一次性排查用，不入库）----
+tmp-*.txt
+**/tmp-*.js
+**/test-out.txt
+
 素材/
 demo/
 工具/
