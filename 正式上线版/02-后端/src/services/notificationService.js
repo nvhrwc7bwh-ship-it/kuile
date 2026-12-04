@@ -29,7 +29,7 @@
  */
 const db = require('../db');
 const R = require('../domain/rules');
-const { addDays } = require('../utils');
+const { addDays, newId } = require('../utils');
 
 /* ---------------------------------------------------------------------------
  * 一、图标映射
@@ -64,6 +64,135 @@ const VERDICT_RESULT_TEXT = {
  * cat = 'action' 的类型会出现在「判定·邀请」栏里。
  */
 const ACTION_TYPES = ['witness_invite', 'verdict_todo', 'objection'];
+
+/* ---------------------------------------------------------------------------
+ * 二·再补、需要「语义去重」的通知类型
+ * ---------------------------------------------------------------------------
+ *   这些类型【既可能写在库里、也能现算出来】，
+ *   但两边的 key 不一样（库里是 'n:<id>'，现算是 'task:...' / 'invite:...'），
+ *   所以按 key 去重【去不掉】—— 同一条通知会在列表里出现两次，
+ *   未读数还会被重复计一次。
+ *
+ *   口径：同一个局里的同一个类型 = 同一件事。
+ *   ⚠️ 普通的进展通知（flag_running / flag_success 等）不在这个列表里 ——
+ *     同一个局里可以有多条进展通知，那是【不同的事】，不能合并。
+ * ------------------------------------------------------------------------- */
+const SEMANTIC_DEDUP_TYPES = [
+  'verdict_todo',
+  'verdict_done',
+  'witness_invite',
+  'objection',
+];
+
+/* ---------------------------------------------------------------------------
+ * 二·补、现算通知的「已读状态」
+ * ---------------------------------------------------------------------------
+ * 【为什么需要这一段】
+ *   通知分两类：
+ *     ① 库里存的（有 id，比如 'ntf_xxx'）—— 已读状态在 notification.is_read
+ *     ② 现算的（没有库里的行，id 是拼出来的）
+ *        · 待我判定   id = 'vt_<flagId>_<节点号>'
+ *        · 见证邀请   id = 'iv_<flagWitnessId>'
+ *        · 异议待投票 id = 'ob_<objectionId>'
+ *       这些通知每次都是现算出来的，库里【没有对应的行】。
+ *
+ * 【原来的 bug（用户报的现象：角标永远是 2）】
+ *   ① 标记已读的接口只 UPDATE notification 表 —— 现算通知不在表里，
+ *      所以【怎么点都标不了已读】；
+ *   ② 现算通知的 unread 又是【写死的 true】。
+ *   两个叠加 → 只要用户还有一条待判定或没回应的邀请，
+ *              未读数就永远减不下去。
+ *
+ * 【怎么修】
+ *   用 notification.read_key 这一列记「哪些【业务键】被标成已读了」。
+ *   业务键就是下面各处的 key：
+ *     · 'task:<flagId>:<节点号>'
+ *     · 'invite:<flagId>'
+ *     · 'ob:<objectionId>'
+ *   标已读时把 key 写进表里（复用 notification 表，不另建表）。
+ * ------------------------------------------------------------------------- */
+
+/**
+ * 读出「我已标记过已读的业务键」集合
+ * @param {string} userId
+ * @returns {Promise<Set<string>>}
+ */
+async function readKeysOf(userId) {
+  const rows = await db.query(
+    `SELECT read_key FROM notification
+      WHERE user_id = ? AND read_key <> ''`,
+    [userId]
+  );
+  return new Set(rows.map(r => r.read_key));
+}
+
+/**
+ * 标记已读
+ * ---------------------------------------------------------------------------
+ *   两种通知分别处理：
+ *     · 库里存的   → UPDATE is_read = 1（老逻辑）
+ *     · 现算的     → 把业务键记进 read_key
+ *
+ * @param {string} userId
+ * @param {string[]} ids 通知 id 数组；不传 / 空数组 = 全部标记已读
+ * @returns {Promise<number>} 实际标记了几条
+ */
+async function markRead(userId, ids) {
+  const list = Array.isArray(ids) ? ids.filter(Boolean) : [];
+
+  /* ---- 全部已读 ---- */
+  if (!list.length) {
+    /* ① 库里存的 */
+    await db.execute(
+      'UPDATE notification SET is_read = 1 WHERE user_id = ?',
+      [userId]
+    );
+    /* ② 现算的 —— 把当前所有现算通知的 key 都记成已读 */
+    const cur = await buildNotifs(userId);
+    const keys = cur.all
+      .filter(n => n.derived && !n.done)
+      .map(n => n.key);
+    if (keys.length) {
+      await db.execute(
+        `INSERT INTO notification (id, user_id, type, title, content, read_key)
+         VALUES ${keys.map(() => '(?, ?, ?, ?, ?, ?)').join(',')}`,
+        keys.reduce(function (acc, k) {
+          acc.push(newId('rd'), userId, 'read_mark', '已读标记', '', k);
+          return acc;
+        }, [])
+      );
+    }
+    return keys.length;
+  }
+
+  /* ---- 标记指定的几条 ---- */
+  /* 库里存的：id 是真实 id */
+  const storedIds = list.filter(id => id.indexOf('ntf_') === 0 || id.indexOf('rd_') !== 0);
+  if (storedIds.length) {
+    await db.execute(
+      `UPDATE notification SET is_read = 1 WHERE user_id = ? AND id IN (${storedIds.map(() => '?').join(',')})`,
+      [userId].concat(storedIds)
+    );
+  }
+
+  /* 现算的：id 是拼出来的，要反查它的 key */
+  const cur = await buildNotifs(userId);
+  const keys = cur.all
+    .filter(n => n.derived && list.indexOf(n.id) >= 0)
+    .map(n => n.key);
+  if (keys.length) {
+    await db.execute(
+      `INSERT INTO notification (id, user_id, type, title, content, read_key)
+       VALUES ${keys.map(() => '(?, ?, ?, ?, ?, ?)').join(',')}`,
+      keys.reduce(function (acc, k) {
+        acc.push(newId('rd'), userId, 'read_mark', '已读标记', '', k);
+        return acc;
+      }, [])
+    );
+  }
+
+  return keys.length + storedIds.length;
+}
 
 /* ---------------------------------------------------------------------------
  * 三、时间格式化
@@ -101,7 +230,9 @@ function relTime(ts) {
 async function storedNotifs(userId, onlyAction) {
   const rows = await db.query(
     `SELECT * FROM notification
-      WHERE user_id = ? AND dismissed = 0 ${onlyAction ? "AND cat = 'action'" : ''}
+      WHERE user_id = ? AND dismissed = 0
+        AND read_key = ''
+        ${onlyAction ? "AND cat = 'action'" : ''}
       ORDER BY created_at DESC LIMIT 100`,
     [userId]
   );
@@ -202,6 +333,9 @@ async function pendingVerdictNotifs(userId) {
         out.push({
           id: 'vd_' + r.flag_id + '_' + idx,
           key: 'task:' + r.flag_id + ':' + idx,
+          /* ⚠️ derived=true —— 标记「这条是现算出来的」
+           *   buildNotifs 会用这个标记 + read_key 表来判断它是否已读。 */
+          derived: true,
           type: 'verdict_done',
           icon: 'checkCircle',
           title: `${r.owner_name} 的${nodeName}已判定`,
@@ -230,6 +364,8 @@ async function pendingVerdictNotifs(userId) {
       out.push({
         id: 'vt_' + r.flag_id + '_' + idx,
         key: 'task:' + r.flag_id + ':' + idx,
+        /* ⚠️ derived=true —— 见上面 verdict_done 那条的说明 */
+        derived: true,
         type: 'verdict_todo',
         icon: 'gavel',
         title: `${r.owner_name} 的${nodeName}待你判定`,
@@ -276,6 +412,8 @@ async function pendingInviteNotifs(userId) {
     return {
       id: 'iv_' + r.id,
       key: 'invite:' + r.flag_id,
+      /* ⚠️ derived=true —— 见上面 verdict_done 那条的说明 */
+      derived: true,
       type: 'witness_invite',
       icon: 'clipboard',
       title: `${r.from_name || '有人'} 邀请你当见证席`,
@@ -317,6 +455,8 @@ async function pendingObjectionNotifs(userId) {
   return rows.map(o => ({
     id: 'ob_' + o.id,
     key: 'obj:' + o.id,
+    /* ⚠️ derived=true —— 见上面 verdict_done 那条的说明 */
+    derived: true,
     type: 'objection',
     icon: 'alert',
     title: `你的异议 · ${o.flag_user} 的${o.flag_title}`,
@@ -368,27 +508,79 @@ async function buildNotifs(userId) {
   const objections = await pendingObjectionNotifs(userId);
   const derived = verdicts.concat(invites, objections);
 
+  /* ⚠️【现算通知的未读状态】
+   *   现算通知没有库里的行，unread 之前是【写死的 true】——
+   *   也就是说【永远标不了已读】，未读数只增不减。
+   *   现在读出「已标记过已读的业务键」，用它来判断。 */
+  const readKeys = await readKeysOf(userId);
+
   /* 去重：同一个 key 只留一条
    * ⚠️ 为什么要去重：库里存的 cat='action' 通知，
    *    可能和现算出来的第 ①②③ 条是同一件事
    *    （比如「见证席邀请」既写了库、又能从 flag_witness 算出来）。
-   *    不去重的话，「全部」栏里同一条会出现两次。 */
+   *    不去重的话，「全部」栏里同一条会出现两次。
+   *
+   * ⚠️ 2026-12-04：现算的排在【前面】——
+   *   原来用 stored.concat(derived)，
+   *   库里存的那条（key = 'n:<id>'）会【先】占位，
+   *   现算那条（key = 'task:...'）就被丢掉了 ——
+   *   而库里那条没有「去判定」按钮、没有跳转目标，
+   *   它的 is_read 状态还跟现算的完全对不上。
+   *   改成 derived.concat(stored)：现算优先，库里的作为兜底。 */
   const seen = new Set();
   const merged = [];
-  stored.concat(derived).forEach(n => {
+  derived.concat(stored).forEach(n => {
     if (seen.has(n.key)) return;
     seen.add(n.key);
+    /* 现算的：标记 derived=true，并按已读 key 集合决定 unread */
+    if (n.derived) {
+      n.unread = !readKeys.has(n.key);
+    }
     merged.push(n);
+  });
+
+  /* ⚠️【语义去重】—— 同一件事不能出现两次
+   *   上面按 key 去重只解决了「key 相同」的情况，
+   *   但有一类情况 key 【本来就不同】，却是同一件事：
+   *
+   *     库里存的那条： key = 'n:ntf_xxx'      type = 'verdict_todo'
+   *     现算出来那条： key = 'task:flg_1:1'   type = 'verdict_todo'
+   *
+   *   flagService.notifyWitnessesToJudge 会在打卡通过时往库里插一条
+   *   verdict_todo，而 pendingVerdictNotifs 又会根据 flag_witness + checkin
+   *   【现算】出同一条 —— 于是「全部」栏里同一条通知出现两次，
+   *   未读数也被【重复计一次】。
+   *
+   *   【口径】同一件事 = 同一个 type + 同一个 flagId + 同一个业务身份：
+   *     · verdict_todo / verdict_done → type + flagId + 节点号
+   *     · witness_invite              → type + flagId
+   *     · objection                   → type + flagId
+   *   这里按「type + flagId」判重 ——
+   *   同一个局里的同一个类型的通知，对用户来说就是同一件事。
+   */
+  const semanticSeen = new Set();
+  const deduped = [];
+  merged.forEach(n => {
+    /* 只有「我要行动的」这几种需要语义去重 ——
+     *   普通的进展通知（flag_running / flag_success 等）同类型不同局，
+     *   是【不同的事】，不能合并。 */
+    const needSemantic = SEMANTIC_DEDUP_TYPES.indexOf(n.type) >= 0;
+    if (needSemantic) {
+      const sk = n.type + '|' + (n.flagId || '');
+      if (semanticSeen.has(sk)) return;
+      semanticSeen.add(sk);
+    }
+    deduped.push(n);
   });
 
   /* 「判定·邀请」栏 = 要我行动的（已判定的那条 done=true 不算）
    * ⚠️ 口径与 demo 一致：判完的不占这个栏的位置，
    *    它留在「全部」栏里（灰态），让人看得见「这件事我做完了」。 */
-  const action = merged.filter(n => n.cat === 'action' && !n.done);
+  const action = deduped.filter(n => n.cat === 'action' && !n.done);
 
   /* 排序：待办排前面，其余按时间倒序 */
   const actionKeys = new Set(action.map(n => n.key));
-  merged.sort((a, b) => {
+  deduped.sort((a, b) => {
     const pa = actionKeys.has(a.key) ? 0 : 1;
     const pb = actionKeys.has(b.key) ? 0 : 1;
     if (pa !== pb) return pa - pb;
@@ -396,10 +588,10 @@ async function buildNotifs(userId) {
   });
 
   /* 未读数 —— 与列表同口径：列表里看得见的，才可能未读 */
-  const unreadAll = merged.filter(n => n.unread).length;
+  const unreadAll = deduped.filter(n => n.unread).length;
   const unreadAction = action.filter(n => n.unread).length;
 
-  return { all: merged, action, unreadAll, unreadAction };
+  return { all: deduped, action, unreadAll, unreadAction };
 }
 
 /**
@@ -437,6 +629,8 @@ async function myObjections(userId) {
 module.exports = {
   buildNotifs,
   myObjections,
+  markRead,
+  readKeysOf,
   relTime,
   remainText,
   TYPE_ICON,

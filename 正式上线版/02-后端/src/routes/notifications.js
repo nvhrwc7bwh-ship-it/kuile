@@ -44,19 +44,22 @@ router.get('/notifications', requireAuth, async (req, res, next) => {
 /**
  * 标记已读
  * body: { ids?: string[] }  不传 = 全部标记已读
+ *
+ * ⚠️【为什么要走 notificationService.markRead，而不是直接 UPDATE】
+ *   通知分两类：
+ *     · 库里存的（有真实 id）→ UPDATE is_read = 1 就行
+ *     · 现算的（id 是 'vt_xxx' / 'iv_xxx' 这种拼出来的）
+ *       —— 库里【根本没有对应的行】，UPDATE 影响不到它。
+ *   而现算通知的 unread 之前是写死的 true，
+ *   结果就是【怎么点都标不了已读】，未读数只增不减
+ *   —— 用户看到的现象是「通知角标永远是 2」。
+ *   现在 service 里统一处理：现算的记进 notification.read_key。
  */
 router.post('/notifications/read', requireAuth, async (req, res, next) => {
   try {
     const { ids } = req.body || {};
-    if (Array.isArray(ids) && ids.length) {
-      await db.execute(
-        `UPDATE notification SET is_read = 1 WHERE user_id = ? AND id IN (${ids.map(() => '?').join(',')})`,
-        [req.userId, ...ids]
-      );
-    } else {
-      await db.execute('UPDATE notification SET is_read = 1 WHERE user_id = ?', [req.userId]);
-    }
-    res.json(ok(null, '已标记为已读'));
+    const n = await notificationService.markRead(req.userId, ids);
+    res.json(ok({ count: n }, '已标记为已读'));
   } catch (e) {
     next(e);
   }

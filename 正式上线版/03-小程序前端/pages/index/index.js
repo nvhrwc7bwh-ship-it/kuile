@@ -408,9 +408,20 @@ Page({
 
   onShow() {
     this.loadData();
-    /* ⚠️ 通知 tabBar 角标 —— 切到首页时把角标补画上。
-     *   （wx.setTabBarBadge 只能在 tabBar 页面调用） */
-    tabBadge.syncFromCache();
+    /* ⚠️ 通知 tabBar 角标 —— 切到首页时刷新一次。
+     *   （wx.setTabBarBadge 只能在 tabBar 页面调用）
+     *
+     * ⚠️【原来这里是 syncFromCache() —— 那是个死值】
+     *   syncFromCache 读的是本地缓存 notifUnreadCount，
+     *   而这个缓存只有 tabBadge.refresh() / setCount() 会写。
+     *   原来这两个函数【从没被调用过】，
+     *   所以缓存里一直是个不变的数字 —— 角标自然也不动。
+     *
+     *   现在改成 refresh()：真去后端拉一次未读数。
+     *   代价是每次切首页多一个请求，
+     *   但角标必须准 —— 这是用户判断「有没有新通知」的唯一依据。
+     *   （拉不到时 refresh 内部会静默保持旧值，不会弹 toast。） */
+    tabBadge.refresh();
     /* ⚠️ 见证条轮询 —— 回到首页时重新判断要不要轮询。
      *   停掉的定时器不会自动复活，得在这儿重新起。
      *   （loadData 拿到新数据后会自己调 syncWitnessPoll） */

@@ -148,7 +148,13 @@ function refresh() {
     return Promise.resolve(-1);
   }
 
-  return api.get('/api/notifications/unread-count', null, { silent: true })
+  /* ⚠️【原来这里传了第三个参数 { silent: true }】
+   *   但 utils/api.js 的 get(url, data) 只有两个参数 ——
+   *   第三个参数被【整个丢弃】，而且 api.js 里根本没有 silent 这个选项。
+   *   结果就是：网络失败时 utils/api.js 会弹「网络连接失败」的 toast，
+   *   跟这个文件头承诺的「拉不到就静默跳过」完全相反。
+   *   —— 角标只是提示，不该用 toast 打扰用户，所以这里自己兜住。 */
+  return api.get('/api/notifications/unread-count')
     .then(function (res) {
       if (res && res.code === 0 && res.data) {
         const n = saveCount(res.data.count);
@@ -158,6 +164,7 @@ function refresh() {
       return -1;
     })
     .catch(function () {
+      /* 拉不到就保持上一次的样子（不弹 toast） */
       return -1;
     });
 }

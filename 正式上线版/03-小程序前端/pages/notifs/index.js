@@ -24,6 +24,7 @@
  *     · 右上角「全部已读」→ 才全读
  */
 const api = require('../../utils/api');
+const tabBadge = require('../../utils/tabBadge');
 
 Page({
   data: {
@@ -69,6 +70,16 @@ Page({
         objections: that.decorateObjections(d.objections || []),
         loading: false,
       });
+
+      /* ⚠️【tabBar 角标同步】—— 通知页是唯一能拿到权威未读数的地方
+       *   这里拿到的 d.unreadCount 就是后端算的「未点开的通知数」，
+       *   直接写进 tabBar 角标。
+       *   ⚠️ 原来这条链路是【断的】：
+       *     · tabBadge.refresh() 全项目【从没被调用过】
+       *     · 本地缓存 notifUnreadCount 因此永远不更新
+       *     · 首页的 syncFromCache() 画的是一个【死值】
+       *   —— 结果就是角标一直停在某个数字不动。 */
+      tabBadge.setCount(d.unreadCount || 0);
     }).catch(function () {
       that.setData({ loading: false });
     });
@@ -195,6 +206,9 @@ Page({
     const that = this;
     api.post('/api/notifications/read', {}).then(function () {
       wx.showToast({ title: '已全部标记为已读', icon: 'none' });
+      /* ⚠️ 角标立刻清掉 —— 不等 load() 回来
+       *   （load() 里也会 setCount，但那是异步的，先清一次更跟手） */
+      tabBadge.setCount(0);
       that.load();
     });
   },
@@ -232,10 +246,13 @@ Page({
     const list = this.data.list.map(function (n) {
       return n.id === id ? Object.assign({}, n, { unread: false }) : n;
     });
+    const next = Math.max(0, this.data.unreadCount - 1);
     this.setData({
       list: list,
-      unreadCount: Math.max(0, this.data.unreadCount - 1),
+      unreadCount: next,
     });
+    /* ⚠️ 角标要跟着减 —— 不减的话角标会一直停在旧数字 */
+    tabBadge.setCount(next);
   },
 
   goFlag(e) {
