@@ -1,0 +1,74 @@
+/* 亏了 · 搜索用户专属样式
+ * ---------------------------------------------------------------------------
+ * 【定位】
+ *   搜索框（.us-search*）是这一页特有的，tokens 里没有；
+ *   结果列表、按钮全部复用 tokens 的通用类
+ *   （.list / .row / .row-ava / .row-main / .row-title / .row-sub /
+ *     .avatar / .sub-ava）。
+ *   —— 所以这里只补【搜索框】这一块，不重定义列表行样式。
+ *
+ * ⚠️【这一页只有搜索框 + 结果列表】
+ *   原来下面还有「怎么找到人」提示行、「没找到这个人」空态、
+ *   搜索前引导 —— 都已删掉（用户要求：只保留搜索框，文案不要）。
+ *   所以 .empty-hero / .note / .field-hint 这几个类本页不再使用，
+ *   但它们是 tokens 里的公共类，其他页面还在用 —— 别删。
+ */
+
+/* --------------------------------------------------------------------------
+ * 搜索框：图标 + 输入框 + 清除按钮
+ *   ⚠️ 不用 .input —— 那个类自带 3rpx 边框和 24rpx 圆角，
+ *      放在这里跟左边的放大镜图标会显得挤。
+ *      这里自己画一个「灰底圆角条」，跟全站的表单观感一致。
+ * --------------------------------------------------------------------- */
+.us-search {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  height: 88rpx;
+  padding: 0 24rpx;
+  border-radius: 24rpx;
+  background: #FFFFFF;
+  border: 3rpx solid #F0E8E0;
+}
+
+.us-search-ico {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+}
+
+.us-search-input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  font-size: 30rpx;
+  color: #1C1613;
+}
+
+/* placeholder —— 小程序用 placeholder-class 指定样式 */
+.us-search-ph {
+  color: #B3A79A;
+  font-size: 28rpx;
+}
+
+/* 清除按钮（小圆 ×） */
+.us-search-clear {
+  flex: 0 0 auto;
+  width: 44rpx;
+  height: 44rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* --------------------------------------------------------------------------
+ * 行内头像
+ *   ⚠️ .sub-ava 在「我关注的人」「我监督的局」两页各自定义了一份
+ *      （小程序页面样式不共享）—— 这里也定义一份，内容保持一致。
+ * --------------------------------------------------------------------- */
+.sub-ava {
+  width: 68rpx;
+  height: 68rpx;
+  border-radius: 22rpx;
+  display: block;
+}

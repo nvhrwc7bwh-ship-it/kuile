@@ -22,6 +22,83 @@ const profileService = require('../services/profileService');
 const router = express.Router();
 
 /* ---------------------------------------------------------------------------
+ * 搜索用户
+ * ---------------------------------------------------------------------------
+ * 【为什么要有这个接口】
+ *   「保存立据图」（pages/created）生成的无码版海报上会印着用户的 ID 号 ——
+ *   用户把这张图发到小红书之后，陌生人看到 ID 就能搜到这个人。
+ *   —— 所以平台内必须有一个「按 ID / 昵称找人」的能力，否则海报上的 ID 是死的。
+ *
+ * 【匹配规则（先精确后模糊）】
+ *   ① 先按 ID 号（user_code）精确匹配 —— 命中就【只返回这一个】。
+ *      ID 是 6 位唯一码，精确命中就是唯一答案，不该再模糊匹配把别人也带出来。
+ *   ② 没命中再按昵称模糊匹配（LIKE %q%），最多 20 条。
+ *
+ * ⚠️【路由顺序】
+ *   这条必须排在 router.get('/:id') 【之前】——
+ *   否则「/:id」会先把 'search' 当成 id 吃掉，匹配不到再往下走
+ *   （Express 按注册顺序匹配）。
+ * ------------------------------------------------------------------------- */
+router.get('/search', optionalAuth, async (req, res, next) => {
+  try {
+    const q = String(req.query.q || '').trim();
+    if (!q) {
+      res.json(ok({ list: [], exact: false }));
+      return;
+    }
+
+    /* ---- ① ID 号精确匹配 ---- */
+    const exact = await db.query(
+      `SELECT id, nickname, avatar_url, user_code, bio
+         FROM user
+        WHERE user_code = ?
+        LIMIT 1`,
+      [q.toUpperCase()]
+    );
+
+    if (exact.length > 0) {
+      const u = exact[0];
+      res.json(ok({
+        list: [{
+          id: u.id,
+          name: u.nickname,
+          avatar: u.avatar_url,
+          userCode: u.user_code || '',
+          bio: u.bio || '',
+        }],
+        /* exact=true —— 前端可以据此显示「精确找到 1 位」 */
+        exact: true,
+      }));
+      return;
+    }
+
+    /* ---- ② 昵称模糊匹配 ---- */
+    const like = '%' + q + '%';
+    const rows = await db.query(
+      `SELECT id, nickname, avatar_url, user_code, bio
+         FROM user
+        WHERE nickname LIKE ?
+        ORDER BY user_code ASC
+        LIMIT 20`,
+      [like]
+    );
+
+    res.json(ok({
+      list: rows.map(u => ({
+        id: u.id,
+        name: u.nickname,
+        avatar: u.avatar_url,
+        userCode: u.user_code || '',
+        bio: u.bio || '',
+      })),
+      exact: false,
+    }));
+  } catch (e) {
+    next(e);
+  }
+});
+
+/* ---------------------------------------------------------------------------
  * 用户主页
  * ------------------------------------------------------------------------- */
 

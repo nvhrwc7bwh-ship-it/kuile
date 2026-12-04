@@ -2,10 +2,14 @@
 
   <view class="status-bar" style="height:{{statusBarHeight}}px"></view>
 
-  <!-- ============ 导航栏（demo: navBig('广场') + 筛选按钮）============ -->
+  <!-- ============ 导航栏（demo: navBig('广场') + 搜索按钮 + 筛选按钮）============ -->
   <view class="navbar navbar-big" style="top:{{statusBarHeight}}px">
     <text class="navbar-brand">广场</text>
-    <view class="navbar-action" style="margin-right:{{capsuleGap}}px">
+    <view class="navbar-action navbar-action-multi" style="margin-right:{{capsuleGap}}px">
+      <!-- 搜索用户：搜 ID / 昵称找人（海报上印的 ID 就是靠这个入口找到人的） -->
+      <view class="nav-btn" bindtap="goSearch">
+        <k-icon name="search" color="#1C1613" size="30" />
+      </view>
       <view class="nav-btn" bindtap="openFilter">
         <k-icon name="filter" color="#1C1613" size="32" />
         <view class="fp-badge" wx:if="{{filterCount > 0}}">{{filterCount}}</view>

@@ -1,0 +1,71 @@
+<!--
+  亏了 · 正式上线版 · 搜索用户
+  ===========================================================================
+  【这个页面回答什么】
+    「我要找一个人」—— 用他的 ID 号或昵称，找到他，看他立的局。
+
+  【为什么需要这个页面】
+    「保存立据图」生成的无码版海报上印着用户的 ID 号，
+    用户把这张图发到小红书 / 微博之后，陌生人看到 ID 就来这儿搜。
+    —— 没有这个页面，海报上的 ID 就是一个死号码。
+
+  【匹配口径（跟后端 GET /api/users/search 一致）】
+    ① ID 号精确匹配 —— 命中就只返回这一个人
+    ② 昵称模糊匹配 —— 返回最多 20 个
+
+  【入口】
+    广场页导航栏右上角的 ⌕ 图标（用户想找人的时候，通常正在广场里看内容）。
+-->
+<view class="page">
+  <view class="status-bar" style="height:{{statusBarHeight}}px"></view>
+
+  <!-- 导航（demo: navRow('搜索用户')） -->
+  <view class="navbar" style="top:{{statusBarHeight}}px">
+    <view class="navbar-back" bindtap="onBack">‹</view>
+    <text class="navbar-title">搜索用户</text>
+    <view class="navbar-back"></view>
+  </view>
+
+  <!-- ============ 搜索框 ============ -->
+  <view class="pad">
+    <view class="us-search">
+      <view class="us-search-ico">
+        <k-icon name="search" color="#B3A79A" size="28" />
+      </view>
+      <input class="us-search-input"
+             placeholder="输入 ID 号或昵称"
+             placeholder-class="us-search-ph"
+             value="{{keyword}}"
+             focus="{{true}}"
+             confirm-type="search"
+             bindinput="onInput"
+             bindconfirm="doSearch" />
+      <view class="us-search-clear" wx:if="{{keyword}}" bindtap="clearKeyword">
+        <k-icon name="close" color="#B3A79A" size="24" />
+      </view>
+    </view>
+  </view>
+
+  <!-- ============ 结果 ============ -->
+  <block wx:if="{{list.length > 0}}">
+    <view class="pad">
+      <view class="list">
+        <view class="row tap" wx:for="{{list}}" wx:key="id"
+              data-id="{{item.id}}" bindtap="goProfile">
+          <view class="row-ava">
+            <image class="sub-ava" src="{{item.avatar}}" mode="aspectFill" wx:if="{{item.avatar}}"></image>
+            <view class="avatar avatar-sm" wx:else>{{item.initial}}</view>
+          </view>
+          <view class="row-main">
+            <text class="row-title">{{item.name}}</text>
+            <text class="row-sub">{{item.userCode ? 'ID：' + item.userCode : ''}}</text>
+            <text class="row-sub" wx:if="{{item.bio}}">{{item.bio}}</text>
+          </view>
+          <k-icon name="chevR" color="#B3A79A" size="26" />
+        </view>
+      </view>
+    </view>
+  </block>
+
+  <view class="loading-text" wx:if="{{loading}}">搜索中…</view>
+</view>

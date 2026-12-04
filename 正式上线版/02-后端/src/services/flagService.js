@@ -193,7 +193,7 @@ async function createFlag(p) {
  */
 async function getFlag(flagId, viewerId) {
   const f = await db.queryOne(
-    `SELECT f.*, u.nickname, u.avatar_url, u.credit_score
+    `SELECT f.*, u.nickname, u.avatar_url, u.credit_score, u.user_code
        FROM flag f JOIN user u ON u.id = f.user_id
       WHERE f.id = ?`,
     [flagId]
@@ -398,6 +398,11 @@ async function getFlag(flagId, viewerId) {
       name: f.nickname,
       avatar: f.avatar_url,
       creditScore: f.credit_score,
+      /* ⚠️【ID号（user_code）—— 2026-12-04 新增】
+       *   「保存立据图」生成的无码版海报上要印用户的 ID，
+       *   别人看到这张图能搜到这个人（GET /api/users/search）。
+       *   —— user_code 是注册即固定的唯一码，不可修改。 */
+      userCode: f.user_code || '',
     },
     startWeight: Number(f.start_weight),
     curWeight: normalizeWeight(f.cur_weight),

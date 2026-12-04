@@ -123,6 +123,7 @@ async function main() {
     ['GET', '/api/me/credit-logs'],
     ['GET', '/api/users/usr_test'],
     ['GET', '/api/users/usr_test/flags'],
+    ['GET', '/api/users/search?q=A7K3M9'],
     ['POST', '/api/social/flags/flg_test/like'],
     ['POST', '/api/social/flags/flg_test/watch'],
     ['GET', '/api/social/flags/flg_test/messages'],

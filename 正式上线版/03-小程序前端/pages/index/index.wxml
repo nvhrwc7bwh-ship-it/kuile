@@ -99,7 +99,14 @@
           <text class="pr-l">待接受</text>
         </view>
         <view class="pr-cell">
-          <text class="pr-v pr-v-txt">{{mainFlag.tierName || mainFlag.tier || 'T0'}}</text>
+          <!-- ⚠️ 2026-12-04：显示档位【代码】（T0/T1/T2/T3），不显示中文名。
+               —— 用户口径：「独自打卡」那个位置改用 T0-T3 代码，不要中文。
+               —— 取值优先级：tier（后端一定给）→ tierName（兜底）→ 'T0'
+                  （mainFlag.tier 来自 GET /api/flags/my 的 flags.js:704）
+               —— ⚠️ class 里不再挂 pr-v-txt —— 那个类是为【中文档位名】调的
+                  （字号 27rpx + padding-top 对齐），换成 2 个字符的代码后
+                  必须跟旁边三格的数字同权重，否则四格视觉不平衡。 -->
+          <text class="pr-v">{{mainFlag.tier || mainFlag.tierName || 'T0'}}</text>
           <text class="pr-l">当前档位</text>
         </view>
       </view>
@@ -115,7 +122,7 @@
 
     <view class="prep-actions">
       <text class="prep-actions-title">这 24 小时，任务只有一个：找人</text>
-      <text class="prep-actions-sub">0 位见证席也能跑（档位 T0 独自打卡）—— 但见证人越多，信用分系数越高。</text>
+      <text class="prep-actions-sub">0 位见证也能跑—— 但见证人越多，信用分系数越高。</text>
       <button class="btn block prep-btn" bindtap="goVoucher">
         <k-icon name="doc" color="#FFFFFF" size="30" />
         <text>查看我的立据</text>

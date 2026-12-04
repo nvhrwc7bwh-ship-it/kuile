@@ -1,5 +1,5 @@
 {
-  "navigationBarTitleText": "分享",
+  "navigationBarTitleText": "搜索用户",
   "navigationStyle": "custom",
   "usingComponents": {
     "k-icon": "/components/icon/index"

@@ -233,14 +233,11 @@
   line-height: 1.15;
 }
 
-/* 档位名是中文，字号比数字小一档，否则一格放不下 */
-.pr-v-txt {
-  font-size: 27rpx;
-  font-weight: 680;
-  letter-spacing: -0.4rpx;
-  line-height: 1.5;
-  padding-top: 8rpx;
-}
+/* ⚠️ 2026-12-04：原来的 .pr-v-txt（档位名是中文，字号比数字小一档）已删除。
+   —— 首页「当前档位」那一格改用档位【代码】T0/T1/T2/T3，
+      跟旁边三格的数字是同类内容 —— 视觉上应该同权重，
+      所以直接复用 .pr-v（42rpx / 780），不再单独调小。
+   —— 全站已无 pr-v-txt 的使用（grep 确认）。 */
 
 .pr-l {
   display: block;

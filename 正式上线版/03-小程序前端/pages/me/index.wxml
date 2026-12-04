@@ -127,7 +127,7 @@
           <text class="tag {{item.tagCls}}">{{item.tagText}}</text>
         </view>
       </view>
-      <text class="field-hint" wx:if="{{flags.length > 0}}">失败记录不可删除（设计如此）</text>
+      <text class="field-hint" wx:if="{{flags.length > 0}}">失败记录不可删除</text>
 
       <!-- 空态 -->
       <view class="card empty-record" wx:else>

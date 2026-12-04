@@ -44,6 +44,11 @@ tmp-*.txt
 **/tmp-*.js
 **/test-out.txt
 
+# ---- 临时预览页（画布海报调试用，一次性产物）----
+**/_tmp_*.html
+**/_tmp_*.jpg
+**/_tmp_*.png
+
 素材/
 demo/
 工具/

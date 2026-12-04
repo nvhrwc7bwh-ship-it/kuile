@@ -1,0 +1,10 @@
+<!--
+  亏了 · 立据海报画布
+
+  ⚠️【这个 canvas 绝对不能 display:none】
+     canvas type="2d" 拿到的是【原生节点】——
+     一旦 display:none（或 visibility:hidden），它的 size 会变成 0，
+     画出来的图是一张全白图，而且【不报错】，极难排查。
+     —— 所以用「移到屏幕外」的方式藏起来（见 index.wxss）。
+-->
+<canvas type="2d" id="vpCanvas" class="vp-canvas"></canvas>

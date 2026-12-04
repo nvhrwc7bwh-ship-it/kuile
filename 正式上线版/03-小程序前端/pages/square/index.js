@@ -420,6 +420,11 @@ Page({
     wx.navigateTo({ url: '/pages/create/index' });
   },
 
+  /** 搜索用户 —— 找 ID / 昵称（海报上印的 ID 就是靠这个入口找到人的） */
+  goSearch() {
+    wx.navigateTo({ url: '/pages/userSearch/index' });
+  },
+
   /** 空函数 —— 阻止弹层内点击冒泡 */
   noop() {},
 });

@@ -6,10 +6,15 @@
 
   【结构对齐 demo: PAGES.created】
     ① 立据（voucher）—— 承诺本身，一张橙色的「票据」
-    ② 「分享出去」按钮 —— 这张图本身就是邀请函
-    ③ 筹备期倒计时（真实的钟，逐秒递减）
-    ④ 见证席进度 + 两个招人动作
-    ⑤ 「进入首页」
+    ② 两个出口按钮：
+        · 「保存立据图」—— 存进相册，用户自己拿去发朋友圈 / 小红书 / 微博
+        · 「分享」       —— 微信分享面板（好友 / 群 / 朋友圈）
+
+  【⚠️ 2026-12-04 精简】
+    原先还有三块，都删了：
+      · 筹备期倒计时（重复 —— 首页筹备期主卡里已有更大的那个）
+      · 「见证席」卡片（重复 —— 招人入口在首页筹备期区块里已有一套）
+      · 底部吸底「进入首页」按钮（左上角有返回键，不必再占半个屏）
 
   【⚠️ 关键约束：筹备期里这一局还不能打卡】
     目标、周期、押金在提交那一刻就锁定了，
@@ -67,7 +72,7 @@
         <!-- 立据的意义：这是一份邀请，不只是一张凭证 -->
         <view class="v-invite">
           <text class="v-invite-t center">邀请你成为我的见证</text>
-          <text class="v-invite-d">我在「押了」立下 {{flag.days}} 天目标，{{depositShort}}作为赌注。诚邀你来当见证官，到点监督我是否达标。扫码就位，一起看看我能不能守住这笔押金。</text>
+          <text class="v-invite-d">我在「亏了」立下 {{flag.days}} 天目标，{{depositShort}}作为赌注。诚邀你来当见证官，到点监督我是否达标。扫码就位，一起看看我能不能守住这笔押金。</text>
         </view>
 
         <view class="v-qr">
@@ -79,55 +84,64 @@
       </view>
     </view>
 
-    <!-- 分享紧跟立据 —— 这张图本身就是邀请函 -->
-    <view class="pad">
-      <button class="btn btn-primary btn-block" bindtap="share">
+    <!-- ============ 两个出口：存图（站外分发）/ 分享（微信内闭环） ============ -->
+    <view class="pad created-acts">
+      <!-- 保存立据图 → 存进相册，用户自己拿去发朋友圈 / 小红书 / 微博 -->
+      <button class="btn btn-ghost btn-block" bindtap="openSave">
+        <k-icon name="download" color="#FF6B00" size="30" />
+        <text>保存立据图</text>
+      </button>
+
+      <!-- 分享 → 微信分享面板（好友 / 群 / 朋友圈）
+           ⚠️ open-type="share" 必须由页面定义 onShareAppMessage，
+              否则点了会报「该页面暂未定义分享」。 -->
+      <button class="btn btn-primary btn-block" open-type="share">
         <k-icon name="upload" color="#FFFFFF" size="30" />
-        <text>分享出去</text>
+        <text>分享</text>
       </button>
     </view>
 
-    <!-- ============ ② 筹备期倒计时 ============ -->
-    <view class="pad">
-      <view class="prep-timer">
-        <text class="pt-label">筹备期剩余</text>
-        <text class="pt-clock">{{remainText}}</text>
-        <text class="pt-note">筹备期是 <text class="em-b">24 小时</text> —— 目标、周期、押金都已锁定，这段时间你只能专心<text class="em-b">找见证人</text>。</text>
-      </view>
-    </view>
-
-    <!-- ============ ③ 见证席进度 + 招人 ============ -->
-    <view class="pad">
-      <view class="card">
-        <view class="vault-row">
-          <text class="vault-row-l">见证席</text>
-          <text class="tag tag-brand tag-lg">{{tier}}</text>
+    <!-- 存图时选版本：带码版（微信内）/ 无码版（小红书等站外）
+         ⚠️ 无码版是【站外合规要求】：小红书对「带码 + 提微信」是双重违规。 -->
+    <k-sheet visible="{{showSaveSheet}}" title="保存立据图" bind:close="closeSave">
+      <view class="list">
+        <view class="row tap" bindtap="saveWithQr">
+          <view class="row-icon row-icon-mint">
+            <k-icon name="qr" color="#0B7C4B" size="32" />
+          </view>
+          <view class="row-main">
+            <text class="row-title">带码版</text>
+            <text class="row-sub">带二维码 · 发朋友圈、微信群</text>
+          </view>
         </view>
-        <view class="bar mint">
-          <view style="width: {{slotPercent}}%"></view>
+        <view class="row tap" bindtap="saveWithoutQr">
+          <view class="row-icon row-icon-mint">
+            <k-icon name="image" color="#0B7C4B" size="32" />
+          </view>
+          <view class="row-main">
+            <text class="row-title">无码版</text>
+            <text class="row-sub">无二维码 · 发小红书、微博</text>
+          </view>
         </view>
-
-        <text class="field-hint field-hint-block">已接受 {{accepted}} 位{{pending ? ' · 待接受 ' + pending + ' 位' : ''}} · 已占 {{slots}}/{{witnessMax}}</text>
-
-        <!-- ⚠️ 2026-12-01 用户口径：按钮上【不显示「N 人报名」】
-             （跟首页同一个口径；报名人数在报名情况半屏里能看到） -->
-        <button class="btn btn-ghost btn-block btn-sm {{recruitOn ? 'btn-done' : ''}}" bindtap="toggleRecruit">
-          <k-icon name="megaphone" color="#FF6B00" size="28" />
-          <text>{{recruitOn ? '见证席召集令已发布' : '发布见证席召集令'}}</text>
-        </button>
-
-        <button class="btn btn-ghost btn-block btn-sm" bindtap="goWitnessPool">
-          <k-icon name="users" color="#FF6B00" size="28" />
-          <text>从见证席候选池选</text>
-        </button>
       </view>
-    </view>
+    </k-sheet>
+
+    <!-- 海报画布（藏在屏幕外） -->
+    <voucher-poster id="poster" />
+
+    <!-- ⚠️ 2026-12-04：删掉了三块内容
+         ① 筹备期倒计时卡（.prep-timer）
+            —— 首页筹备期主卡里已经有一个更大的倒计时（.prep-clock），
+               这里再放一个小的属于重复展示，且两处时间口径要各自维护。
+         ② 「见证席」卡片（档位 + 进度条 + 两个招人按钮）
+            —— 招人入口（发布见证席召集令 / 从见证席候选池选）在【首页】筹备期
+               区块里已经有一套（pages/index/index.wxml），这里再放一份是重复入口。
+               档位和坑位进度也在首页那四格 + 坑位进度条里能看到。
+         ③ 底部吸底「进入首页」按钮（.sticky-cta）
+            —— 页面左上角有返回键，导航栏也能直接回；一个吸底大按钮会
+               一直占住屏幕下半部分，把「分享出去」压上去。
+         —— 改完之后这一页只剩：标题 + 立据卡 + 分享按钮，聚焦在「把据分享出去」。 -->
   </block>
 
   <view class="loading-text" wx:if="{{loading}}">加载中…</view>
-
-  <!-- ============ 底部 CTA ============ -->
-  <view class="sticky-cta">
-    <button class="btn btn-primary btn-block" bindtap="goHome">进入首页</button>
-  </view>
 </view>
