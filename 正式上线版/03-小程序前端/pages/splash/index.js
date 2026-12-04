@@ -34,12 +34,20 @@ Page({
    * 点「开始」
    *   已登录 → 首页（reLaunch，清掉启动页）
    *   没登录 → 登录页
+   *
+   * ⚠️【为什么用 reLaunch 而不是 navigateTo】
+   *   登录成功后登录页会 reLaunch 到首页 —— 这会把整个页面栈清空。
+   *   如果这里用 navigateTo，登录页在栈里，
+   *   登录成功再 reLaunch 之后，虽然最终也是干净的栈，
+   *   但用户在登录页点返回会先回到启动页（多按一次才退出）——
+   *   体验上很别扭。
+   *   统一用 reLaunch：栈里永远只有当前页。
    */
   onStart() {
     if (this.data.logged) {
       wx.reLaunch({ url: '/pages/index/index' });
       return;
     }
-    wx.navigateTo({ url: '/pages/login/index' });
+    wx.reLaunch({ url: '/pages/login/index' });
   },
 });

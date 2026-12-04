@@ -26,6 +26,41 @@
       <text class="em-b" catchtap="goPrivacy">《隐私政策》</text>
     </k-check>
 
+    <!-- ============ 微信资料（头像 + 昵称）============
+         ⚠️【为什么头像昵称要放在登录按钮【上面】】
+           微信从 2021 年起不再允许小程序直接读取用户昵称头像 ——
+           必须由用户【主动点击按钮】触发授权。
+           所以顺序是：
+             ① 用户先点头像选一张（open-type="chooseAvatar"）
+             ② 再在昵称框输入 / 点微信昵称气泡（type="nickname"）
+             ③ 最后点「微信一键登录」—— 带着昵称头像一起登录
+           —— 这两个控件【不强制】填，留空也能登录
+             （后端会给默认昵称「新朋友」，头像用首字占位）。
+         -->
+    <view class="login-profile">
+      <!-- 头像：点击弹微信官方头像选择器 -->
+      <button class="lp-avatar-btn"
+              open-type="chooseAvatar"
+              bindchooseavatar="onChooseAvatar">
+        <image class="lp-avatar-img" src="{{avatarUrl}}" mode="aspectFill" wx:if="{{avatarUrl}}"></image>
+        <view class="lp-avatar-ph" wx:else>
+          <k-icon name="plus" color="#B3A79A" size="32" />
+        </view>
+      </button>
+
+      <!-- 昵称：type="nickname" 会显示「使用微信昵称」建议气泡 -->
+      <view class="lp-fields">
+        <input class="lp-nickname"
+               type="nickname"
+               placeholder="输入昵称"
+               placeholder-class="lp-ph"
+               value="{{nickname}}"
+               bindinput="onNicknameInput"
+               bindblur="onNicknameBlur" />
+        <text class="lp-hint">可用微信昵称，或自己起一个</text>
+      </view>
+    </view>
+
     <!-- 微信登录面板 -->
     <view class="login-panes">
       <view class="login-pane on">
@@ -33,7 +68,7 @@
                 disabled="{{!agreed || logging}}"
                 bindtap="onLogin">
           <k-icon name="wechat" color="#FFFFFF" size="36" />
-          <text>微信一键登录</text>
+          <text>{{logging ? '登录中…' : '微信一键登录'}}</text>
         </button>
       </view>
     </view>

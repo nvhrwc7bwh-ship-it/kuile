@@ -198,9 +198,25 @@ function applyLoginResult(res) {
 
 /**
  * 小程序静默登录
- *   wx.login 拿 code → 发给服务器换 token
+ * wx.login 拿 code → 发给服务器换 token
+ * ---------------------------------------------------------------------------
+ * 【为什么叫「静默」】
+ *   wx.login 只是换一张「登录凭证」，用户全程无感 ——
+ *   不弹授权框、不需要用户点确认。
+ *
+ * 【⚠️【为什么拿不到昵称和头像】
+ *   微信在 2021 年之后取消了 wx.getUserInfo 的直接调用 ——
+ *   必须由用户【主动点击按钮】（open-type="getUserInfo"）才会弹授权框。
+ *   而 wx.login 拿到的 code 只能换 openid，换不到昵称头像。
+ *
+ *   所以这套流程是【两段式】：
+ *     ① 静默登录（wx.login）→ 拿到 token → 用户已经进来了
+ *     ② 想要昵称头像 → 用户点一下「完善资料」→ 弹微信授权框 → 补传
+ *   —— 详见 pages/login 的 getUserProfile。
+ *
+ * @param {object} profile 可选：{ nickname, avatarUrl }（来自授权弹窗）
  */
-function login() {
+function login(profile) {
   return new Promise(function (resolve, reject) {
     wx.login({
       success: function (r) {
@@ -208,25 +224,31 @@ function login() {
           reject(new Error('微信登录失败'));
           return;
         }
-    /* 微信登录 → 换 token */
-    request('/api/auth/login', 'POST', { code: r.code }, true)
-      .then(function (res) {
-        if (res && res.code === 0 && res.data) {
-          /* ⚠️【必须清掉测试账号编号】
-           *   场景：用户在登录页【选了一个测试号但没点「以此账号进入」】，
-           *   然后又点了「微信一键登录」。
-           *   这时 token 已经是【真实微信用户】的身份了，
-           *   如果测试编号还留在本地，
-           *   后续每个请求都会被后端的 testAuth 覆盖成测试号身份 ——
-           *   登录的是真人，操作的是测试号，数据全乱。
-           *   所以：走微信登录 = 放弃测试身份，这里把编号删掉。
-           *   （走测试登录那条路见 testLogin()，那里反而要把编号记下来） */
-          store.remove(store.TEST_USER_KEY);
-          applyLoginResult(res);
-        }
-        resolve(res);
-      })
-      .catch(reject);
+        /* 微信登录 → 换 token
+         * ⚠️ 昵称/头像只在【传了】的时候才带上 ——
+         *   没授权过就不传，让后端保留原值（别把已有昵称冲成空）。 */
+        const body = { code: r.code };
+        if (profile && profile.nickname) body.nickname = profile.nickname;
+        if (profile && profile.avatarUrl) body.avatarUrl = profile.avatarUrl;
+
+        request('/api/auth/login', 'POST', body, true)
+          .then(function (res) {
+            if (res && res.code === 0 && res.data) {
+              /* ⚠️【必须清掉测试账号编号】
+               *   场景：用户在登录页【选了一个测试号但没点「以此账号进入」】，
+               *   然后又点了「微信一键登录」。
+               *   这时 token 已经是【真实微信用户】的身份了，
+               *   如果测试编号还留在本地，
+               *   后续每个请求都会被后端的 testAuth 覆盖成测试号身份 ——
+               *   登录的是真人，操作的是测试号，数据全乱。
+               *   所以：走微信登录 = 放弃测试身份，这里把编号删掉。
+               *   （走测试登录那条路见 testLogin()，那里反而要把编号记下来） */
+              store.remove(store.TEST_USER_KEY);
+              applyLoginResult(res);
+            }
+            resolve(res);
+          })
+          .catch(reject);
       },
       fail: function () {
         reject(new Error('微信登录失败'));

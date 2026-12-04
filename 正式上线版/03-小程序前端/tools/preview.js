@@ -2162,6 +2162,41 @@ const MOCKS = {
     loading: false,
     showRule: false,
   },
+
+  /* ==================================================================
+   * 登录页 · 微信头像昵称
+   * ------------------------------------------------------------------
+   * 【为什么要两个 mock】
+   *   登录卡片里新加了一行「头像 + 昵称」——
+   *     ① 还没选：头像位置是个加号占位
+   *     ② 选好了：显示头像和昵称
+   *   只给一个 mock 的话，占位态根本没被肉眼验收过，
+   *   而「空占位」和「有内容」的视觉差别正是这次要看的。
+   * ================================================================== */
+  'login': {
+    agreed: true,
+    logging: false,
+    nickname: '',
+    avatarUrl: '',
+    uploadingAvatar: false,
+    testAvailable: false,
+    testAccounts: [],
+    testIndex: 0,
+    testSelected: null,
+    testLogging: false,
+  },
+  'login-filled': {
+    agreed: true,
+    logging: false,
+    nickname: '林小满',
+    avatarUrl: 'demo/assets/avatar.svg',
+    uploadingAvatar: false,
+    testAvailable: false,
+    testAccounts: [],
+    testIndex: 0,
+    testSelected: null,
+    testLogging: false,
+  },
 };
 
 /* -------------------------------------------------------------------------- */

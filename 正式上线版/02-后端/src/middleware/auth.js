@@ -26,19 +26,58 @@ const { newToken, BizError, ERR } = require('../utils');
 /**
  * 用 wx.login 拿到的 code 换取 openid / session_key
  * @param {string} code 小程序 wx.login 的返回值
+ * ---------------------------------------------------------------------------
+ * 【为什么这里【不】接受空 appid】
+ *   如果 .env 里没配 WECHAT_APPID / WECHAT_APPSECRET，
+ *   调微信接口会返回 errcode 40013（invalid appid），
+ *   报出来的是「微信登录失败（40013）」—— 看不出是【没配置】。
+ *   所以这里先自己检查一遍，把「没配置」和「配置错了」区分开。
  */
 async function code2Openid(code) {
+  /* ⚠️ 没配置就【明确报错】—— 不然用户只会看到「登录失败」 */
+  if (!config.wechat.appid || !config.wechat.appsecret) {
+    throw new BizError(
+      ERR.WECHAT,
+      '服务端未配置微信小程序 AppID/AppSecret，无法完成微信登录'
+    );
+  }
+
   const url = 'https://api.weixin.qq.com/sns/jscode2session'
     + `?appid=${encodeURIComponent(config.wechat.appid)}`
     + `&secret=${encodeURIComponent(config.wechat.appsecret)}`
     + `&js_code=${encodeURIComponent(code)}`
     + '&grant_type=authorization_code';
 
-  const res = await fetch(url);
-  const data = await res.json();
+  let res;
+  try {
+    res = await fetch(url);
+  } catch (e) {
+    /* 网络不通 —— 跟「微信拒绝」是两种问题，要分开说 */
+    logger.error('调用微信 jscode2session 失败（网络）', { err: e.message });
+    throw new BizError(ERR.WECHAT, '网络异常，微信登录失败，请稍后重试');
+  }
+
+  let data;
+  try {
+    data = await res.json();
+  } catch (e) {
+    logger.error('微信 jscode2session 返回的不是 JSON', { status: res.status });
+    throw new BizError(ERR.WECHAT, '微信登录失败（服务端返回异常）');
+  }
+
   if (data.errcode) {
+    logger.error('微信登录被拒', { errcode: data.errcode, errmsg: data.errmsg });
     throw new BizError(ERR.WECHAT, `微信登录失败（${data.errcode}）：${data.errmsg}`);
   }
+
+  /* ⚠️ 没拿到 openid 就不能算登录成功 —— 继续往下走会建出一个
+   *    openid 为空的脏用户，之后所有人都匹配到它。
+   *    所以这里必须拦下来。 */
+  if (!data.openid) {
+    logger.error('微信登录返回里没有 openid', { keys: Object.keys(data || {}) });
+    throw new BizError(ERR.WECHAT, '微信登录失败（未返回用户标识）');
+  }
+
   return { openid: data.openid, unionid: data.unionid || '', sessionKey: data.session_key };
 }
 

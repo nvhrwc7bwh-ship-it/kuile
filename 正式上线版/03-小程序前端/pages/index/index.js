@@ -432,19 +432,31 @@ Page({
     this.loadData().then(() => wx.stopPullDownRefresh());
   },
 
-  /** 确保已登录 */
+  /**
+   * 确保已登录
+   * ---------------------------------------------------------------------------
+   * ⚠️【为什么没有 token 时【不】静默登录，而是跳登录页】
+   *   原来这里是直接调 api.login() 静默换 token ——
+   *   问题是【绕过了登录页的协议勾选】。
+   *   微信合规要求：首次使用必须让用户【明示同意】隐私政策，
+   *   静默登录拿不到这个同意 —— 属于违规。
+   *
+   *   现在的分工：
+   *     · 首次进入（本地没 token）→ 跳登录页 → 勾协议 → 微信登录
+   *     · 有 token（老用户）        → 直接用
+   *
+   *   ⚠️【为什么 token 失效时不自动跳登录页】
+   *   token 过期时，utils/api.js 的 handleBizError 会清掉 token
+   *   并 reLaunch 到首页 —— 首页发现没 token 又会跳登录页，
+   *   最终还是到登录页，只是多跳一步（这里不再重复处理）。
+   */
   ensureLogin() {
     if (store.get('token')) {
       this.loadData();
       return;
     }
-    const that = this;
-    api.login()
-      .then(function () { return that.loadData(); })
-      .catch(function () {
-        that.setData({ loading: false });
-        wx.showToast({ title: '登录失败，请重试', icon: 'none' });
-      });
+    /* 本地没 token —— 去登录页（让用户勾协议 + 授权昵称头像） */
+    wx.reLaunch({ url: '/pages/login/index' });
   },
 
   /** 拉取首页数据 */

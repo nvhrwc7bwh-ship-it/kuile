@@ -50,7 +50,99 @@
   padding-top: 200rpx;
 }
 
-/* ---------- 卡片高度收紧 ---------- */
+/* ---------- 卡片高度收紧 ----------
+ * ⚠️ 2026-12-04：卡片里多了「头像 + 昵称」一行，
+ *    高度从 280rpx 调回 380rpx。
+ *    （280rpx 是砍掉手机号表单之后的值，现在装不下新增的控件了。） */
 .login-card {
-  height: 280rpx;
+  height: 380rpx;
+}
+
+/* ============================================================================
+ * 微信头像昵称（登录卡片内）
+ * ---------------------------------------------------------------------------
+ * 【为什么这两个控件要放在登录按钮上面】
+ *   微信不允许小程序直接读昵称头像 ——
+ *   必须用户主动点 open-type="chooseAvatar" 按钮 / 在 type="nickname" 输入框
+ *   里点「使用微信昵称」气泡，才能拿到。
+ *   所以它们必须在按钮【之前】完成。
+ *
+ * 【为什么不用 .input 这个公共类】
+ *   它自带 3rpx 边框和 24rpx 圆角（表单风格），
+ *   这里是「资料卡」风格（无边框、灰底圆角条），观感不一样。
+ * ========================================================================== */
+.login-profile {
+  display: flex;
+  align-items: center;
+  gap: 24rpx;
+  margin: 24rpx 0 8rpx;
+}
+
+/* ---------- 头像选择按钮 ----------
+ * ⚠️ 原生 <button> 自带边框和背景，必须全部清掉，
+ *    否则会看到一个灰色方块包着头像。 */
+.lp-avatar-btn {
+  flex: 0 0 auto;
+  width: 108rpx;
+  height: 108rpx;
+  padding: 0;
+  margin: 0;
+  border-radius: 50%;
+  background: #F5EFE8;
+  border: 3rpx solid #F0E8E0;
+  overflow: hidden;
+  line-height: normal;
+}
+
+/* 原生 button 的 ::after 边框要去掉 */
+.lp-avatar-btn::after {
+  border: none;
+}
+
+.lp-avatar-img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  border-radius: 50%;
+}
+
+/* 没选头像时的占位（一个加号） */
+.lp-avatar-ph {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+}
+
+/* ---------- 昵称输入 ---------- */
+.lp-fields {
+  flex: 1;
+  min-width: 0;
+}
+
+.lp-nickname {
+  width: 100%;
+  height: 72rpx;
+  padding: 0 24rpx;
+  border-radius: 20rpx;
+  background: #F5EFE8;
+  font-size: 30rpx;
+  color: #1C1613;
+  /* 小程序 input 默认没边框，但显式写一遍更保险
+   * （浏览器预览里 input 是有默认边框的） */
+  border: none;
+}
+
+.lp-ph {
+  color: #B3A79A;
+  font-size: 28rpx;
+}
+
+.lp-hint {
+  display: block;
+  margin-top: 12rpx;
+  font-size: 22rpx;
+  color: #B3A79A;
 }

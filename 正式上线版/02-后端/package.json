@@ -29,6 +29,7 @@
     "test:phase2": "node tests/phase2.test.js",
     "test:account": "node tests/test-account.test.js",
     "test:cnparam": "node tests/cn-param.test.js",
+    "test:wechatlogin": "node tests/wechat-login.test.js",
     "test:e2e": "node tests/e2e-test-account.js",
     "test:seedpool": "node tests/seed-witness-pool.test.js",
     "test:interaction": "node tests/interaction-count.test.js",
