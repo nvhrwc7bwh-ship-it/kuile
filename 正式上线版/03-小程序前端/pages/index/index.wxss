@@ -817,10 +817,17 @@
 }
 
 /* ---------- 空态 ---------- */
+/* ⚠️ 2026-12-05：原来这里有 border-top: 2rpx solid #F0E8E0（一条横线），
+   用户要求删掉。
+   —— 为什么这条线本来就不该在：
+     那条 border-top 是【有数据时】用来分隔每一行 .wrow 的
+     （.wrow 自己也有 border-top，见上）。
+     而空态里【只有这一行文字】，上面凭空一条线、
+     下面又什么都没有，看起来像「被框住了一半」。
+   —— 空态就一行字，干净收尾。 */
 .wsec-empty {
   padding: 44rpx 32rpx;
   text-align: center;
-  border-top: 2rpx solid #F0E8E0;
 }
 
 .wsec-empty-t {
