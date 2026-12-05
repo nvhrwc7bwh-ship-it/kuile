@@ -86,7 +86,7 @@
       <view class="settle-row">
         <k-icon name="{{flag.status === 'success' ? 'checkCircle' : 'alert'}}"
                 color="{{flag.status === 'success' ? '#2E6047' : '#9A3236'}}" size="28" />
-        <text class="settle-time">这一局在 {{flag.settledAtText}} 结束</text>
+        <text class="settle-time"> {{flag.settledAtText}} 结束</text>
       </view>
       <text class="settle-reason">原因：{{flag.outcomeText}}</text>
       <text class="settle-stat">打卡 {{flag.checkedDays}}/{{flag.totalDays}} 天 · 断卡 {{flag.breaks}} 次</text>
@@ -365,9 +365,7 @@
       <view class="witness" wx:for="{{flag.witnesses}}" wx:key="userId">
         <view class="avatar avatar-sm">{{item.name[0]}}</view>
         <text class="w-name">{{item.name}}</text>
-        <text class="tag {{item.status === 'accepted' ? 'tag-green' : 'tag-gray'}}">
-          {{item.status === 'accepted' ? '已接受' : '待回应'}}
-        </text>
+        <text class="tag {{item.status === 'accepted' ? 'tag-green' : 'tag-gray'}}">{{item.status === 'accepted' ? '已接受' : '待回应'}}</text>
       </view>
       <text class="t-muted t-small" wx:if="{{flag.witnesses.length === 0}}">还没有见证席</text>
     </view>
@@ -423,27 +421,69 @@
     </view>
   </k-sheet>
 
-  <!-- ============ 留言半屏（与广场同一个半屏形态）============ -->
-  <k-sheet visible="{{showMsg}}" title="留言" bind:close="closeMsg">
+  <!-- ============ 留言半屏（与广场同一个半屏形态）============
+       ⚠️ 2026-12-05 全面重排：
+         · 标题从「留言」改成「数字 + 三横线图标」当标题（k-sheet 的 badge 属性）
+         · 每条留言：头像 + 名字 + 正文 + （日期 · 回复）
+         · 回复：缩进 72rpx，头像 + 名字 + [发起人] + 正文 + 日期
+         · 取消匿名 —— 昵称头像全部公开
+       ⚠️ 2026-12-05（第二批）：
+         · scrollable="1" —— 标题和 ✕ 固定，不跟着留言列表滚走
+         · 输入框放进 footer 插槽 —— 固定在底部，不跟着滚
+         · scroll-into-view —— 发送成功后滚到最新那条（列表倒序，最新在最上面） -->
+  <k-sheet visible="{{showMsg}}"
+           title="留言"
+           badge="{{flag.messages.length}}"
+           badge-icon="list"
+           scrollable="1"
+           scroll-top="{{msgScrollTop}}"
+           scroll-into-view="{{msgAnchor}}"
+           bind:close="closeMsg">
     <view class="msg-list">
-      <view class="msg" wx:for="{{flag.messages}}" wx:key="id">
-        <view class="msg-head">
+      <!-- ⚠️ id 是给 scroll-into-view 用的锚点 —— 必须唯一 -->
+      <view class="msg" wx:for="{{flag.messages}}" wx:key="id" id="msg-{{item.id}}">
+        <!-- 头像（有图显示图，无图显示昵称首字） -->
+        <view class="msg-ava">
+          <image wx:if="{{item.avatar}}" class="msg-ava-img" src="{{item.avatar}}" mode="aspectFill" />
+          <view wx:else class="msg-ava-initial">{{item.initial}}</view>
+        </view>
+
+        <!-- 右边一列：名字 / 正文 / （日期 + 回复） -->
+        <view class="msg-main">
           <text class="msg-name">{{item.nickname}}</text>
-          <text class="t-muted t-small">{{item.createdAt}}</text>
+          <text class="msg-text">{{item.content}}</text>
+
+          <view class="msg-foot">
+            <text class="msg-at">{{item.atText}}</text>
+            <text class="msg-act" bindtap="openReply" data-id="{{item.id}}">回复</text>
+          </view>
+
+          <!-- 回复（缩进错开，参考小红书子回复） -->
+          <view class="msg-reply" wx:if="{{item.reply}}">
+            <view class="msg-ava msg-ava-sm">
+              <image wx:if="{{item.reply.avatar}}" class="msg-ava-img" src="{{item.reply.avatar}}" mode="aspectFill" />
+              <view wx:else class="msg-ava-initial msg-ava-initial-sm">{{item.reply.initial}}</view>
+            </view>
+            <view class="msg-main">
+              <view class="msg-reply-head">
+                <text class="msg-reply-name">{{item.reply.nickname || '某人回复'}}</text>
+                <!-- 发起人徽标 -->
+                <text class="msg-badge" wx:if="{{item.reply.isOwner}}">发起人</text>
+              </view>
+              <text class="msg-reply-text">{{item.reply.content}}</text>
+              <text class="msg-at msg-at-reply">{{item.reply.atText}}</text>
+            </view>
+          </view>
         </view>
-        <text class="msg-text">{{item.content}}</text>
-        <view class="msg-reply" wx:if="{{item.reply}}">
-          <text class="msg-reply-name">{{item.reply.isOwner ? '发起人' : '回复'}}：</text>
-          <text>{{item.reply.content}}</text>
-        </view>
-        <view class="msg-act" bindtap="openReply" data-id="{{item.id}}">回复</view>
       </view>
       <text class="t-muted t-small" wx:if="{{flag.messages.length === 0}}">还没有留言</text>
     </view>
-    <view class="msg-input">
-      <input class="m-input" placeholder="说点什么…（匿名）"
+
+    <!-- 输入区 —— 放在 footer 插槽里（固定在底部，不跟着列表滚走） -->
+    <view slot="footer" class="msg-input">
+      <input class="m-input" placeholder="说点什么…"
              value="{{messageInput}}" bindinput="onMessageInput" />
-      <button class="btn btn-primary btn-sm" bindtap="sendMessage">发送</button>
+      <button class="btn btn-primary btn-xs" size="mini" bindtap="sendMessage">发送</button>
     </view>
   </k-sheet>
 
@@ -453,7 +493,7 @@
       <text class="reply-title">回复这条留言</text>
       <textarea class="textarea" value="{{replyText}}" bindinput="onReplyInput"
                 placeholder="写点什么…" maxlength="300"></textarea>
-      <button class="btn btn-primary" bindtap="sendReply">发送</button>
+      <button class="btn btn-primary btn-xs" size="mini" bindtap="sendReply">发送</button>
     </view>
   </view>
 </view>

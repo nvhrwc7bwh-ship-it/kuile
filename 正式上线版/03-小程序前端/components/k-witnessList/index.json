@@ -1,0 +1,7 @@
+{
+  "component": true,
+  "usingComponents": {
+    "k-sheet": "/components/sheet/index"
+  },
+  "styleIsolation": "apply-shared"
+}

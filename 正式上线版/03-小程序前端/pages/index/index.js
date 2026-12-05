@@ -258,13 +258,38 @@ function buildWitnessBar(w) {
  *         ② 我判过几步 → 「你已判定 X/Y 步 · 下一个节点还没到」
  *         ③ 都没判过   → 「你是见证席 · 下一个节点还没到」
  *     · 右侧状态徽标（statusPill）
- *   空态：「还没在见证任何 Flag」+ 按钮「去见证席面板」
+ *   空态：「当前没有在见证的 Flag」+ 按钮「去见证席面板」
+ *
+ * ⚠️【2026-12-05】首页【只显示进行中】的见证局。
+ *    已结束的局不再占首页位置 —— 去看「我的」页的「我见证过」半屏。
  * -------------------------------------------------------------------------
  * @param {object|null} res  /api/witness/tasks 的完整返回包
  * @returns {object}         直接塞给 setData 的字段
  */
 function buildWitnessData(res) {
-  const groups = res && res.data && res.data.list ? res.data.list : [];
+  const all = res && res.data && res.data.list ? res.data.list : [];
+
+  /* -------------------------------------------------------------------------
+   * ⚠️【2026-12-05】首页只显示【进行中】的见证局
+   * -------------------------------------------------------------------------
+   * 【为什么】
+   *   flag_witness 里的见证记录是【永久】的 —— 局结束了也不会被清掉。
+   *   所以这个接口返回的 list 里混着「早就结束的局」，
+   *   全部堆在首页会：
+   *     ① 越攒越多，把真正在见证的局挤到很下面
+   *     ② 副标题说「下一个节点还没到」—— 对已结束的局是【假话】
+   *
+   * 【口径】
+   *   flag.status 的 ENUM（migrations/001_init.sql）：
+   *     prep / running / settling      → 进行中
+   *     success / failed / cancelled   → 已结束
+   *
+   * 【已结束的局去哪看】
+   *   「我的」页 → 资料卡第三格「我见证过」→ 半屏里分「进行中 / 已结束」两组。
+   * ------------------------------------------------------------------------- */
+  const groups = all.filter(function (g) {
+    return g.status === 'prep' || g.status === 'running' || g.status === 'settling';
+  });
 
   const list = groups.map(function (g) {
     const owner = g.owner || {};
@@ -310,8 +335,13 @@ function buildWitnessData(res) {
    *   demo 用的是 STATE.verdictTasks.length —— 那是「我还没判的节点」总数。
    *   后端这边是【按局分组】的，一个局最多一个待判节点，
    *   所以对应的量就是「有 pending 的局数」（= summary.pending）。
-   *   ⚠️ 不能用 list.length（那是【我在见证的局数】，含已判完的）。 */
-  const pendings = groups.filter(function (g) { return !!g.pending; });
+   *   ⚠️ 不能用 list.length（那是【我在见证的局数】，含已判完的）。
+   *
+   * ⚠️【2026-12-05】这里用的是【全部】all，不是上面过滤后的 groups。
+   *   原因：「N 个判定等你点」这个数字【不能因为过滤而变小】。
+   *   （待判节点只可能出现在进行中的局里，所以两个集合算出来本来就一样；
+   *     但这里写死 all，口径更明确 —— 以后状态机加了新状态也不会漏算。）*/
+  const pendings = all.filter(function (g) { return !!g.pending; });
 
   /* 最近的一个 —— 取 deadlineAt 最小的那个（谁最快到期谁最急）*/
   let nearest = null;

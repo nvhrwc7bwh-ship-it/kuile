@@ -52,8 +52,8 @@
         <view class="card">
           <view class="field">
             <view class="field-label">一句话目标 <text class="req">*</text></view>
-            <input class="input" placeholder-class="ph"
-                   placeholder="例如：婚礼前 30 天，瘦到能穿回那件西装"
+            <input class="input create-input" placeholder-class="create-ph"
+                   placeholder="例如：婚礼前瘦到能穿回西装"
                    value="{{title}}" bindinput="onTitle" maxlength="60" />
             <view class="field-hint">目标将展示在广场。</view>
           </view>
@@ -68,13 +68,13 @@
           <view class="wiz-2col">
             <view class="field">
               <view class="field-label">起始 (kg) <text class="req">*</text></view>
-              <input class="input" type="digit" placeholder-class="ph"
+              <input class="input create-input" type="digit" placeholder-class="create-ph"
                      placeholder="68.4"
                      value="{{startWeight}}" bindinput="onStartWeight" />
             </view>
             <view class="field">
               <view class="field-label">目标 (kg) <text class="req">*</text></view>
-              <input class="input" type="digit" placeholder-class="ph"
+              <input class="input create-input" type="digit" placeholder-class="create-ph"
                      placeholder="63.4"
                      value="{{targetWeight}}" bindinput="onTargetWeight" />
             </view>
@@ -118,8 +118,8 @@
         <view class="note note-brand note-inline">
           <k-icon name="shield" color="#9C4308" size="28" />
           <view class="note-body">
-            <text class="em-b">{{periodDays}} 天周期可以断卡 {{currentPeriod.breakLimit}} 次</text>
-            <text>断卡 = 当天没打卡，12 小时内没补卡。</text>
+            <text class="em-b">{{periodDays}} 天周期可断卡 {{currentPeriod.breakLimit}} 次</text>
+            <text> = 当天没打卡，12小时内没补卡。</text>
           </view>
         </view>
 

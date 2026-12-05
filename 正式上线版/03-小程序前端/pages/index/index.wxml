@@ -297,9 +297,13 @@
       <text class="tiny muted">{{witnessCount}} 个</text>
     </view>
     <view class="card wsec-card">
-      <!-- 空态：还没在见证任何 Flag -->
+      <!-- 空态：当前没有在见证的局
+           ⚠️ 2026-12-05：文案改了。
+              原来写「还没在见证任何 Flag」—— 但首页现在【只显示进行中的】，
+              用户可能见证过好几个局、只是都结束了。这时候说「还没」是假话。
+              改成「当前没有在见证的 Flag」—— 只说当前状态，不否定过去。 -->
       <view class="wsec-empty" wx:if="{{witnessEmpty}}">
-        <text class="wsec-empty-t">还没在见证任何 Flag</text>
+        <text class="wsec-empty-t">当前没有在见证的 Flag</text>
         <button class="btn btn-ghost btn-sm wsec-empty-btn" bindtap="goWitnessPanel">去见证席面板</button>
       </view>
 

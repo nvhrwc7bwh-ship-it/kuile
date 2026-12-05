@@ -15,6 +15,8 @@
  *   —— 这里全部从后端 GET /api/me/witness-earnings 读真实值。
  */
 const api = require('../../utils/api');
+/* ⚠️ 2026-12-05：日期口径统一走 utils/date.js */
+const dateUtil = require('../../utils/date');
 
 Page({
   data: {
@@ -89,14 +91,16 @@ Page({
  * 小工具
  * ------------------------------------------------------------------------- */
 
-/** 时间 → 'YYYY-MM-DD HH:mm' */
+/** 时间 → 'YYYY-MM-DD HH:mm'
+ *  ⚠️ 2026-12-05：改用 utils/date.js 的 fmtSmart 统一口径。
+ *    原来固定输出 "2026-11-05 10:00"（年份月日全带，很占地方）。
+ *    现在按留言区的同一套口径：
+ *      今天 → "10:00"   昨天 → "昨天 10:00"
+ *      今年 → "11-05 10:00"   往年 → "2025-11-05 10:00"
+ */
 function formatTime(t) {
   if (!t) return '';
-  const d = new Date(String(t).replace(/-/g, '/').replace('T', ' ').replace(/\..*$/, ''));
-  if (isNaN(d.getTime())) return String(t);
-  const p = function (n) { return (n < 10 ? '0' : '') + n; };
-  return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) +
-    ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+  return dateUtil.fmtSmart(t);
 }
 
 /** 是不是本周（周一为一周之始） */

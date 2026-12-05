@@ -106,6 +106,23 @@ Page({
     verdictNode: null,
     /* 半屏标题：「见证席判定 · 节点名」（点开时才算出来） */
     verdictSheetTitle: '',
+    /* ⚠️ 2026-12-05：留言半屏的滚动锚点
+     *   留言是【倒序】的（最新的在最上面）。
+     *   用户发完留言后，列表顶部多了一条新的，
+     *   但他刚才一直在底部（打字的位置在底部）—— 视野里看不到自己刚发的。
+     *   所以发完之后把 scroll-into-view 设成顶部那条的 id，
+     *   让列表滚到最上面。
+     *
+     *   ⚠️【为什么要先置空再设值】
+     *     小程序的 scroll-into-view：【值不变就不会重新滚动】。
+     *     如果只 setData 成新 id，恰好之前已经在这个 id 上，
+     *     就不会触发滚动。所以要「先置空 → 下一帧再设目标」，
+     *     保证每次都是一次「变化」。 */
+    msgAnchor: '',
+    /* ⚠️ 2026-12-05：scroll-top 的双保险
+     *   scroll-into-view 滚到「某个元素」，可能不是精确的 0；
+     *   再配一个 scroll-top=0，保证一定停在【第一行】。 */
+    msgScrollTop: 0,
     tickerIndex: 0,
   },
 
@@ -125,7 +142,10 @@ Page({
 
   load() {
     const that = this;
-    api.get('/api/flags/' + this.data.flagId).then(function (res) {
+    /* ⚠️ 2026-12-05：返回 promise
+     *   发送留言后要「等数据刷新完，再滚到顶部」——
+     *   如果不等，setData 还没执行，list[0] 还是旧的，滚不到新留言。 */
+    return api.get('/api/flags/' + this.data.flagId).then(function (res) {
       if (!res || res.code !== 0) {
         that.setData({ loading: false });
         return;
@@ -283,6 +303,36 @@ Page({
       return Object.assign({}, n, {
         witnessBadge: buildWitnessBadge(n),
       });
+    });
+
+    /* ⚠️ 2026-12-05：留言列表的展示层加工
+     *   · atText   —— 时间格式化（今天/昨天/今年/往年）
+     *   · initial  —— 没头像时的昵称首字占位
+     *   · reply.atText / reply.initial —— 同上，回复那份
+     *
+     *   ⚠️【为什么要存快照之外还带 initial】
+     *     后端返回的 nickname 是当时的快照，
+     *     首字要从这个快照里取 —— 用户后来改了昵称，
+     *     老留言里的名字还是老的（跟小红书一致）。
+     */
+    f.messages = (f.messages || []).map(function (m) {
+      const nick = m.nickname || '';
+      const out = Object.assign({}, m, {
+        atText: fmtSmart(m.createdAt),
+        initial: nick ? nick.slice(0, 1).toUpperCase() : '？',
+      });
+      if (m.reply) {
+        const rNick = m.reply.nickname || '';
+        out.reply = Object.assign({}, m.reply, {
+          atText: fmtSmart(m.reply.at),
+          initial: rNick ? rNick.slice(0, 1).toUpperCase() : '？',
+          /* ⚠️ 迁移前的老回复，后端拿不到回复人是谁
+           *   （message.reply_user_id 是 NULL）——
+           *   这时显示「某人回复」+ 一个默认首字。 */
+          nickname: rNick || '某人回复',
+        });
+      }
+      return out;
     });
 
     return {
@@ -481,11 +531,43 @@ Page({
     const that = this;
     api.post('/api/social/flags/' + this.data.flagId + '/messages', {
       content: content,
-      anonymous: true,
+      /* ⚠️ 2026-12-05：取消匿名 —— 留言一律公开昵称头像。
+       *   原来写死 true（后端会把昵称换成「监督席」、头像清空），
+       *   现在产品口径是「都公开」，所以传 false。 */
+      anonymous: false,
     }).then(function (res) {
       if (res && res.code === 0) {
         that.setData({ messageInput: '' });
-        that.load();
+        that.load().then(function () {
+          /* ⚠️ 2026-12-05：滚到最上面（第一条）
+           *   留言是倒序的 —— 最新的在列表【顶部】。
+           *   用户发完留言，列表顶部多了一条新的，
+           *   但他的视线一直在底部（刚在输入框打字）—— 看不到自己刚发的。
+           *   所以发完之后滚到列表最上面。
+           *
+           *   ⚠️【为什么要用「先置空、再设值」两步】
+           *     小程序的 scroll-into-view：值【不变】时不会重新滚动。
+           *     只 setData 成新 id 不一定够 —— 万一之前已经在同一个 id，
+           *     就不触发了。所以先置空，下一帧再设目标 id。
+           *
+           *   ⚠️【为什么同时设 scrollTop=0】
+           *     scroll-into-view 滚到的是【某个元素】，
+           *     如果那个元素上方还有别的内容（比如列表顶部的空隙），
+           *     滚过去可能不是精确的 0。
+           *     再配一个 scroll-top=0 双保险 —— 一定要滚到【第一行】。 */
+          const list = (that.data.flag && that.data.flag.messages) || [];
+
+          /* 第一步：置空 —— 触发「值变了」 */
+          that.setData({ msgAnchor: '', msgScrollTop: 1 });
+
+          /* 第二步：下一帧再设目标 —— 保证 scroll-into-view 真的会滚 */
+          setTimeout(function () {
+            that.setData({
+              msgAnchor: list.length ? 'msg-' + list[0].id : '',
+              msgScrollTop: 0,
+            });
+          }, 50);
+        });
       }
     });
   },
@@ -517,7 +599,21 @@ Page({
     }).then(function (res) {
       if (res && res.code === 0) {
         that.closeReply();
-        that.load();
+        that.load().then(function () {
+          /* ⚠️ 2026-12-05：回复完也滚到最上面
+           *   回复是挂在【某条留言】下面的，
+           *   用户回复完通常还盯着那条留言 —— 滚回顶部会找不到位置。
+           *   这里跟发留言一样：滚到列表顶部（最新内容都在上面），
+           *   顺便让用户看到自己的回复生效了。 */
+          const list = (that.data.flag && that.data.flag.messages) || [];
+          that.setData({ msgAnchor: '', msgScrollTop: 1 });
+          setTimeout(function () {
+            that.setData({
+              msgAnchor: list.length ? 'msg-' + list[0].id : '',
+              msgScrollTop: 0,
+            });
+          }, 50);
+        });
       }
     });
   },
@@ -619,6 +715,20 @@ const dateUtil = require('../../utils/date');
 
 function fmtVerdictTime(raw) {
   return dateUtil.fmtDate(raw, '');
+}
+
+/**
+ * 留言时间格式化（2026-12-05）
+ * ---------------------------------------------------------------------------
+ *   留言区要的是「离现在多久」而不是完整年月日时分秒：
+ *     今天 → "09:30"
+ *     昨天 → "昨天 09:30"
+ *     今年 → "12-05 09:30"
+ *     往年 → "2025-12-05 09:30"
+ *   —— 口径统一放在 utils/date.js 的 fmtSmart 里。
+ */
+function fmtSmart(raw) {
+  return dateUtil.fmtSmart(raw);
 }
 
 /* ---------------------------------------------------------------------------

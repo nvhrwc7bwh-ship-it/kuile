@@ -3,6 +3,7 @@
     "navigationStyle": "custom",
     "navigationBarTitleText": "我的",
     "usingComponents": {
-        "k-icon": "/components/icon/index"
+        "k-icon": "/components/icon/index",
+        "k-witnessList": "/components/k-witnessList/index"
     }
 }

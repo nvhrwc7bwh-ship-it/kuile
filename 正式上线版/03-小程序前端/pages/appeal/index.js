@@ -29,6 +29,8 @@
  *   —— 全部落到 /pages/objection（那儿能真填理由、真提交）。
  */
 const api = require('../../utils/api');
+/* ⚠️ 2026-12-05：日期口径统一走 utils/date.js */
+const dateUtil = require('../../utils/date');
 
 /* 五个申诉入口（demo 里是静态的五个 row tap） */
 const ENTRIES = [
@@ -126,9 +128,15 @@ function reasonText(code) {
   return map[code] || '其它理由';
 }
 
-/** 日期 → 「11-15」 */
+/** 日期 → 「11-15」
+ *  ⚠️ 2026-12-05：改用 utils/date.js 的 fmtSmart 统一口径。
+ *    原来这里只是把 "2026-11-15 09:30:00" 切前 10 位再切掉年份，
+ *    给出 "11-15" —— 看不出是今年的还是去年的。
+ *    现在按留言区的同一套口径：
+ *      今天 → "09:30"   昨天 → "昨天 09:30"
+ *      今年 → "11-15 09:30"   往年 → "2025-11-15 09:30"
+ */
 function formatDate(t) {
   if (!t) return '—';
-  const s = String(t);
-  return s.length >= 10 ? s.slice(5, 10) : s;
+  return dateUtil.fmtSmart(t);
 }

@@ -152,6 +152,7 @@
   /* ⚠️ 整块内容居中 */
   display: flex;
   flex-direction: column;
+  margin-bottom: 36rpx;
   align-items: center;
   text-align: center;
 }
@@ -710,52 +711,182 @@
  * 十、留言列表（半屏里）
  * ------------------------------------------------------------------------- */
 
+/* --------------------------------------------------------------------------
+ * 十、留言列表（半屏里）
+ * ---------------------------------------------------------------------------
+ * ⚠️ 2026-12-05 全面重排（参考小红书留言）：
+ *   · 每条留言 = 头像（左） + 内容列（右）
+ *   · 内容列里：名字 / 正文 / （日期 · 回复）
+ *   · 回复 = 缩进 72rpx 错开，同一套结构
+ *   · 名字和日期都退到背景（灰），正文最重 —— 内容才是主角
+ * ------------------------------------------------------------------------- */
+
 .msg-list {
   margin: 8rpx 0 20rpx;
 }
 
+/* ---- 一条留言：头像 + 内容列 ---- */
+
 .msg {
-  padding: 20rpx 0;
+  display: flex;
+  gap: 16rpx;
+  padding: 18rpx 0;
   border-bottom: 2rpx solid #F0EDE8;
 }
 
-.msg-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
+.msg:last-child {
+  border-bottom: none;
 }
 
-.msg-name {
-  font-size: 25rpx;
-  font-weight: 600;
-  color: #FF6B00;
+/* ---- 头像（56rpx 圆形）---- */
+
+.msg-ava {
+  flex: 0 0 56rpx;
+  width: 56rpx;
+  height: 56rpx;
+  border-radius: 28rpx;
+  overflow: hidden;
+  background: #F3EDE7;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
+
+.msg-ava-img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  border-radius: 28rpx;
+}
+
+/* 没有头像 → 昵称首字占位 */
+.msg-ava-initial {
+  font-size: 24rpx;
+  font-weight: 700;
+  color: #FFFFFF;
+  line-height: 1;
+}
+
+/* ---- 右边那一列 ---- */
+
+.msg-main {
+  flex: 1;
+  min-width: 0;
+}
+
+/* ---- 名字（中灰，略重于日期）---- */
+
+.msg-name {
+  display: block;
+  font-size: 26rpx;
+  font-weight: 600;
+  color: #4A423B;
+  line-height: 1.35;
+}
+
+/* ---- 正文（这组里最重 —— 内容才是主角）---- */
 
 .msg-text {
   display: block;
-  font-size: 27rpx;
-  margin-top: 8rpx;
-  line-height: 1.55;
-}
-
-.msg-reply {
-  margin-top: 12rpx;
-  padding: 16rpx 20rpx;
-  background: #F5F2EE;
-  border-radius: 16rpx;
   font-size: 25rpx;
+  color: #1C1613;
+  margin-top: 6rpx;
+  line-height: 1.6;
+  /* ⚠️ 长留言自然换行，不折叠（按产品口径）——
+     但要能正常断长词/长串，不然会撑破容器 */
+  word-break: break-word;
 }
 
-.msg-reply-name {
-  color: #FF6B00;
-  font-weight: 600;
+/* ---- 底部一行：日期 + 回复 ---- */
+
+.msg-foot {
+  display: flex;
+  align-items: center;
+  /* 日期和「回复」之间的距离 —— 不挨着，但也不远 */
+  gap: 24rpx;
+  margin-top: 10rpx;
+}
+
+.msg-at {
+  font-size: 21rpx;
+  font-weight: 400;
+  color: #B3A79A;
 }
 
 .msg-act {
-  font-size: 23rpx;
+  font-size: 21rpx;
   color: #857A6F;
-  margin-top: 10rpx;
 }
+
+/* ---- 回复（缩进 72rpx 错开）---- */
+
+.msg-reply {
+  display: flex;
+  gap: 14rpx;
+  margin-top: 14rpx;
+  padding: 14rpx 16rpx;
+  background: #FAF7F4;
+  border-radius: 16rpx;
+  /* ⚠️ 缩进 = 头像宽 56 + 间距 16 —— 让回复跟【正文】对齐，
+     视觉上是「挂在正文下面」而不是「跟留言平级」。 */
+  margin-left: 72rpx;
+}
+
+/* 回复里的小头像 */
+.msg-ava-sm {
+  flex: 0 0 48rpx;
+  width: 48rpx;
+  height: 48rpx;
+  border-radius: 24rpx;
+}
+
+.msg-ava-sm .msg-ava-img {
+  border-radius: 24rpx;
+}
+
+.msg-ava-initial-sm {
+  font-size: 21rpx;
+}
+
+/* 回复的「名字 + 发起人徽标」一行 */
+.msg-reply-head {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+}
+
+.msg-reply-name {
+  font-size: 24rpx;
+  font-weight: 600;
+  color: #4A423B;
+}
+
+/* 「发起人」徽标 —— 小胶囊，浅橙底橙字 */
+.msg-badge {
+  padding: 1rpx 10rpx;
+  border-radius: 8rpx;
+  background: #FFF1E4;
+  color: #C85A00;
+  font-size: 20rpx;
+  font-weight: 600;
+  line-height: 1.6;
+}
+
+.msg-reply-text {
+  display: block;
+  font-size: 23rpx;
+  color: #4A423B;
+  margin-top: 4rpx;
+  line-height: 1.6;
+  word-break: break-word;
+}
+
+.msg-at-reply {
+  display: block;
+  margin-top: 6rpx;
+}
+
+/* ---- 输入区 ---- */
 
 .msg-input {
   display: flex;
@@ -765,12 +896,50 @@
 
 .m-input {
   flex: 1;
-  height: 72rpx;
+  min-width: 0;
+  height: 64rpx;
   border: 2rpx solid #F0E8E0;
-  border-radius: 36rpx;
+  border-radius: 32rpx;
   padding: 0 28rpx;
   font-size: 26rpx;
   background: #FFFFFF;
+}
+
+/* --------------------------------------------------------------------------
+ * 留言发送按钮（强制小尺寸）
+ * ---------------------------------------------------------------------------
+ * 【为什么必须在这里写死】
+ *   1. 微信原生 <button> 的 UA 样式里有三条会跟小尺寸打架：
+ *        button:not([size='mini']) { min-height: 40px; }   ← 直接顶高
+ *        button { padding-left:14px; padding-right:14px; } ← 撑宽
+ *        button { line-height: 2.555556; }                ← 行高撑高
+ *      .btn-xs 只设了 height，UA 的 min-height 会把它顶回去，
+ *      所以必须显式写 min-height。
+ *   2. <button> 在 flex 容器里默认是 flex-shrink:1 但没有 flex-grow，
+ *      宽度本该是内容宽 —— 但 UA 的 margin:auto + padding 会撑大。
+ *      这里用 flex: 0 0 auto 把宽度锁回「内容宽 + 自己给的 padding」。
+ *   3. button::after 会画一圈半透明描边（小程序的伪元素），
+ *      在深色背景上看着比实际大一圈 —— 去掉它。
+ * ------------------------------------------------------------------------- */
+
+.msg-input .btn,
+.msg-input button {
+  flex: 0 0 auto;
+  width: auto;
+  min-width: 0;
+  height: 56rpx;
+  min-height: 56rpx;
+  line-height: 56rpx;
+  padding: 0 22rpx;
+  font-size: 24rpx;
+  border-radius: 28rpx;
+  /* 覆盖 UA 的 margin-left/right: auto */
+  margin: 0;
+}
+
+.msg-input .btn::after,
+.msg-input button::after {
+  border: none;
 }
 
 /* --------------------------------------------------------------------------
@@ -784,7 +953,12 @@
   bottom: 0;
   left: 0;
   background: rgba(0, 0, 0, 0.45);
-  z-index: 100;
+  /* ⚠️【必须比 k-sheet 大】（2026-12-05）
+   *   k-sheet 的遮罩是 z-index: 1000，
+   *   而回复弹层原来是 100 —— 比留言半屏【低】，
+   *   结果就是「回复这条留言」被留言半屏盖住，点不到、也输不进去。
+   *   现在提到 1100，压在留言半屏之上。 */
+  z-index: 1100;
   display: flex;
   align-items: flex-end;
 }
@@ -805,6 +979,25 @@
 
 .reply-box .textarea {
   margin-bottom: 20rpx;
+}
+
+/* 回复弹层的「发送」按钮 —— 跟留言半屏那个一样收小
+   （否则它是全尺寸 .btn = 96rpx，比输入框还高） */
+.reply-box .btn {
+  flex: 0 0 auto;
+  width: auto;
+  min-width: 0;
+  height: 56rpx;
+  min-height: 56rpx;
+  line-height: 56rpx;
+  padding: 0 22rpx;
+  font-size: 24rpx;
+  border-radius: 28rpx;
+  margin: 0;
+}
+
+.reply-box .btn::after {
+  border: none;
 }
 
 /* --------------------------------------------------------------------------

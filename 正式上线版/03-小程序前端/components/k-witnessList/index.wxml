@@ -1,0 +1,69 @@
+<!--
+  我见证过的 Flag（半屏）
+  ⚠️【为什么是半屏 + 可滚动】
+    见证过的局可能很多（几十个），一屏放不下。
+    scrollable="1" → 头部固定、内容进 <scroll-view> 滚、标题不会滚走，
+    手势也不会穿透到底下的页面。
+
+  ⚠️【为什么分两组】
+    「进行中」= 还能点进去跟进（可能有节点等我判定）
+    「已结束」= 历史存档
+    —— 混在一起的话，进行中的会被已结束的挤到下面去。
+-->
+<k-sheet visible="{{visible}}"
+         title="我见证过的 Flag"
+         sub="共 {{total}} 个"
+         scrollable="1"
+         bind:close="onClose">
+
+  <!-- 空态：一次都没见证过 -->
+  <view class="empty" wx:if="{{total === 0}}">
+    还没见证过任何 Flag
+  </view>
+
+  <block wx:else>
+    <!-- ============ 进行中 ============ -->
+    <view class="wl-sec" wx:if="{{activeList.length > 0}}">
+      <view class="section-head">
+        <text class="section-title">进行中</text>
+        <text class="section-sub">{{activeList.length}} 个</text>
+      </view>
+      <view class="list">
+        <view class="row tap" wx:for="{{activeList}}" wx:key="flagId"
+              data-id="{{item.flagId}}" bindtap="goFlag">
+          <view class="row-ava">
+            <image wx:if="{{item.ownerAvatar}}" class="wl-ava" src="{{item.ownerAvatar}}" mode="aspectFill"></image>
+            <view wx:else class="avatar avatar-sm">{{item.ownerInitial}}</view>
+          </view>
+          <view class="row-main">
+            <text class="row-title">{{item.ownerName}} · {{item.title}}</text>
+            <text class="row-sub">{{item.progText}}</text>
+          </view>
+          <text class="status-pill {{item.pillCls}}">{{item.statusText}}</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- ============ 已结束 ============ -->
+    <view class="wl-sec" wx:if="{{endedList.length > 0}}">
+      <view class="section-head">
+        <text class="section-title">已结束</text>
+        <text class="section-sub">{{endedList.length}} 个</text>
+      </view>
+      <view class="list">
+        <view class="row tap" wx:for="{{endedList}}" wx:key="flagId"
+              data-id="{{item.flagId}}" bindtap="goFlag">
+          <view class="row-ava">
+            <image wx:if="{{item.ownerAvatar}}" class="wl-ava" src="{{item.ownerAvatar}}" mode="aspectFill"></image>
+            <view wx:else class="avatar avatar-sm">{{item.ownerInitial}}</view>
+          </view>
+          <view class="row-main">
+            <text class="row-title">{{item.ownerName}} · {{item.title}}</text>
+            <text class="row-sub">{{item.progText}}</text>
+          </view>
+          <text class="status-pill {{item.pillCls}}">{{item.statusText}}</text>
+        </view>
+      </view>
+    </view>
+  </block>
+</k-sheet>

@@ -23,6 +23,8 @@
  *   「加入时间」是 created_at，同样不是用户能碰的字段。
  */
 const api = require('../../utils/api');
+const wechatUser = require('../../utils/wechatUser');
+const date = require('../../utils/date');
 
 /* 性别可选值（demo: ME.genders） */
 const GENDERS = ['男', '女', '保密'];
@@ -39,6 +41,15 @@ Page({
   data: {
     loading: true,
     userCode: '',
+    /* ---------------- 昵称（新增）----------------
+     * ⚠️ 用 type="nickname" —— 用户点输入框会弹出「使用微信昵称」气泡，
+     *    点一下就把真实微信昵称填进来（不用自己敲）。
+     *    微信 2021 年后不再允许小程序直接读昵称，这是唯一合规通道。
+     *
+     * 【默认值从哪来】
+     *   后端返回的 p.nickname —— 新用户是「新朋友」，
+     *   老用户是他自己之前设过的名字。 */
+    nickname: '',
     age: '',
     gender: '',
     province: '',
@@ -71,11 +82,14 @@ Page({
       that.setData({
         loading: false,
         userCode: p.userCode || '—',
+        /* 昵称 —— 后端返回的可能还是默认的「新朋友」 */
+        nickname: p.nickname || '',
         age: p.age === null || p.age === undefined ? '' : String(p.age),
         gender: p.gender || '',
         province: p.province || '',
         bio: p.bio || '',
-        joinedAt: p.joinedAt || '—',
+        /* 加入时间 —— 「2026-12-4」这种写法（月补零、日不补零） */
+        joinedAt: date.fmtYmD(p.joinedAt) || '—',
         /* 头像（新增）—— 服务器上存的头像地址 */
         avatarUrl: p.avatar || '',
       });
@@ -85,6 +99,16 @@ Page({
   },
 
   /* ---------------- 表单事件 ---------------- */
+
+  /** 昵称输入 */
+  onNicknameInput(e) {
+    this.setData({ nickname: e.detail.value || '' });
+  },
+
+  /** 昵称输入框失焦 —— 清洗一下（去空白、超长截断） */
+  onNicknameBlur(e) {
+    this.setData({ nickname: wechatUser.cleanNickname(e.detail.value) });
+  },
 
   onAgeInput(e) {
     this.setData({ age: e.detail.value });
@@ -167,32 +191,7 @@ Page({
         if (!path) return;
 
         that.setData({ uploadingAvatar: true, showAvatarPicker: false });
-
-        /* ② 上传到 COS */
-        api.uploadAvatar(path)
-          .then(function (res) {
-            const url = res && res.url;
-            if (!url) throw new Error('没拿到图片地址');
-
-            /* ③ 立刻存进 user 表 */
-            return api.put('/api/auth/profile', { avatarUrl: url }).then(function (r2) {
-              if (!r2 || r2.code !== 0) {
-                throw new Error((r2 && r2.msg) || '保存头像失败');
-              }
-              that.setData({ avatarUrl: url });
-              wx.showToast({ title: '头像已更新', icon: 'success' });
-            });
-          })
-          .catch(function (err) {
-            wx.showToast({
-              title: (err && err.message) || '头像上传失败',
-              icon: 'none',
-              duration: 2400,
-            });
-          })
-          .then(function () {
-            that.setData({ uploadingAvatar: false });
-          });
+        that.saveAvatarToCos(path);
       },
       fail: function () {
         /* 用户取消了选择 —— 不做任何事 */
@@ -201,26 +200,44 @@ Page({
   },
 
   /**
-   * 清除头像（恢复成昵称首字）
+   * 把本地图片传到 COS，再写进 user 表
    * ---------------------------------------------------------------------------
-   *   传空串给后端 → user.avatar_url 置空 → 资料卡回落到首字占位。
-   *   ⚠️ COS 上的旧文件不删（用户自己说的：COS 我自己删）。
+   *   流程：
+   *     ① 选图 → 拿到本地临时路径
+   *     ② POST /api/upload/avatar 传到 COS，拿回 URL
+   *     ③ PUT /api/auth/profile 把 URL 写进 user.avatar_url
+   *     —— 立刻存，不等「保存」按钮，理由是：
+   *        头像是一个独立动作，用户选完就期望已经生效了；
+   *        如果只存在页面里，用户直接返回就白选了。
+   *
+   *   【后端零改动】
+   *     · POST /api/upload/avatar  → src/routes/upload.js 已存在
+   *     · PUT  /api/auth/profile   → 已接受 avatarUrl 字段
+   *     · 读回                  → profileService.buildProfileCard 已返回 avatar
    */
-  clearAvatar() {
-    if (this.data.uploadingAvatar) return;
-
+  saveAvatarToCos(path) {
     const that = this;
-    this.setData({ uploadingAvatar: true });
 
-    api.put('/api/auth/profile', { avatarUrl: '' })
+    api.uploadAvatar(path)
       .then(function (res) {
-        if (res && res.code === 0) {
-          that.setData({ avatarUrl: '' });
-          wx.showToast({ title: '头像已清除', icon: 'none' });
-        }
+        const url = res && res.url;
+        if (!url) throw new Error('没拿到图片地址');
+
+        /* 立刻存进 user 表 */
+        return api.put('/api/auth/profile', { avatarUrl: url }).then(function (r2) {
+          if (!r2 || r2.code !== 0) {
+            throw new Error((r2 && r2.msg) || '保存头像失败');
+          }
+          that.setData({ avatarUrl: url });
+          wx.showToast({ title: '头像已更新', icon: 'success' });
+        });
       })
-      .catch(function () {
-        /* 失败就什么都不做 —— 保持原样 */
+      .catch(function (err) {
+        wx.showToast({
+          title: (err && err.message) || '头像上传失败',
+          icon: 'none',
+          duration: 2400,
+        });
       })
       .then(function () {
         that.setData({ uploadingAvatar: false });
@@ -233,6 +250,11 @@ Page({
     const that = this;
     const age = this.data.age;
     const body = {
+      /* 昵称 —— 清洗过（去空白、截断 32 字）
+       * ⚠️ 传空串表示「用户把昵称清空了」→ 后端会存空串。
+       *    这种情况不如保持原来的值（后端对 undefined 才会保留原值），
+       *    所以空串要转成 undefined。 */
+      nickname: wechatUser.cleanNickname(this.data.nickname) || undefined,
       age: age === '' ? '' : Number(age),
       gender: this.data.gender,
       province: this.data.province,

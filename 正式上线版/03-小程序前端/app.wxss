@@ -1099,9 +1099,11 @@ page {
 
 .btn.sm,.btn-sm {
   height:72rpx;
+  min-height:72rpx;
   padding:0 30rpx;
   font-size:27rpx;
   border-radius:20rpx;
+  line-height:72rpx;
 }
 
 .btn-sm {
@@ -1122,17 +1124,21 @@ page {
   position:relative;
   overflow:hidden;
   height:72rpx;
+  min-height:72rpx;
   padding:0 30rpx;
   font-size:27rpx;
   border-radius:20rpx;
+  line-height:72rpx;
 }
 
 .btn.xs,.btn-xs {
   height:60rpx;
+  min-height:60rpx;
   padding:0 24rpx;
   font-size:25rpx;
   border-radius:18rpx;
   font-weight:550;
+  line-height:60rpx;
 }
 
 .btn-xs {
@@ -1153,10 +1159,12 @@ page {
   position:relative;
   overflow:hidden;
   height:60rpx;
+  min-height:60rpx;
   padding:0 24rpx;
   font-size:25rpx;
   border-radius:18rpx;
   font-weight:550;
+  line-height:60rpx;
 }
 
 .btn.subscribed,.btn-subscribed {
@@ -9160,6 +9168,12 @@ swiper-item {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  /* ⚠️【2026-12-05】跟 k-picker 的 .k-picker-text 是同一个问题：
+   *   不显式写死 line-height 的话，文字会继承 page 的 line-height: 1.5，
+   *   文字盒高度 = 字号 × 1.5（比字号高出一截），
+   *   flex 的 align-items:center 是按这个盒子居中的 —— 视觉上就偏一点点。
+   *   这里单行文字，line-height: 1 是安全的。 */
+  line-height: 1;
 }
 
 /* 没选时的占位文字 —— 灰一点 */

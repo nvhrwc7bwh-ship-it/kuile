@@ -32,7 +32,6 @@
  */
 const api = require('../../utils/api');
 const store = require('../../utils/store');
-const wechatUser = require('../../utils/wechatUser');
 const beta = require('../../utils/beta');
 
 /* ---------------------------------------------------------------------------
@@ -72,17 +71,6 @@ Page({
     /* 正在登录中 —— 防止重复点击 */
     logging: false,
 
-    /* ---------------- 微信头像昵称 ----------------
-     * ⚠️ 微信 2021 年后不再允许直接读取昵称头像，
-     *    必须用户主动点按钮触发（open-type="chooseAvatar" / type="nickname"）。
-     *    这两个都是【可选】的 —— 不填也能登录，
-     *    后端会给默认昵称「新朋友」+ 首字头像占位。 */
-    nickname: '',
-    /* 选好的头像临时路径（登录时一起传上去） */
-    avatarUrl: '',
-    /* 头像上传中 —— 防止重复点 */
-    uploadingAvatar: false,
-
     /* ---------------- 测试账号（内测用）---------------- */
     /* 后端测试通道没开时置 false，整个面板不显示 */
     testAvailable: false,
@@ -121,39 +109,25 @@ Page({
     wx.navigateTo({ url: '/pages/privacy/index' });
   },
 
-  /* ---------------- 微信头像昵称 ---------------- */
-
-  /**
-   * 选了微信头像
-   * ---------------------------------------------------------------------------
-   *   open-type="chooseAvatar" 的回调。
-   *   拿到的是【临时路径】，这里先存着 —— 等点「微信一键登录」时
-   *   一起上传到 COS 拿永久 URL，再连同昵称一起发给后端。
-   */
-  onChooseAvatar(e) {
-    const path = (e.detail && e.detail.avatarUrl) || '';
-    if (!path) return;
-    this.setData({ avatarUrl: path });
-  },
-
-  /** 昵称输入 */
-  onNicknameInput(e) {
-    this.setData({ nickname: e.detail.value || '' });
-  },
-
-  /** 昵称输入框失焦 —— 清洗一下（去空白、超长截断） */
-  onNicknameBlur(e) {
-    const clean = wechatUser.cleanNickname(e.detail.value);
-    this.setData({ nickname: clean });
-  },
-
   /* ---------------- 微信登录 ---------------- */
 
   /**
    * 微信一键登录
    *   → api.login() 内部调 wx.login 拿 code → 发给服务器换 token
-   *   → 如果用户选了头像，顺手先传到 COS 拿永久 URL
    *   → 成功后进首页（reLaunch，清掉登录页）
+   *
+   * ⚠️【为什么不传昵称头像】
+   *   微信从 2021 年起不再允许小程序直接读取昵称头像 ——
+   *   必须用户主动点 open-type="chooseAvatar" 按钮
+   *   或在 type="nickname" 输入框里点「使用微信昵称」气泡才能拿到。
+   *
+   *   之前是把这两个控件放在登录页（登录前填），
+   *   等于「不填资料就不让进」—— 门槛太高，会挡掉一大半新用户。
+   *
+   *   现在改成：登录页只有一个按钮，一键进；
+   *   昵称头像不在本页管，用户自己在「我的」页改。
+   *
+   *   后端对没传昵称头像的用户给默认昵称「新朋友」+ 首字头像占位。
    */
   onLogin() {
     if (!this.data.agreed) {
@@ -165,18 +139,7 @@ Page({
 
     const that = this;
 
-    /* ① 先把头像传上 COS —— 拿到永久 URL
-     * ⚠️ 选中的头像是【临时路径】，小程序退出就没了，
-     *    直接发给后端等于没存。 */
-    this.uploadAvatarIfNeeded()
-      .then(function (avatarUrl) {
-        /* ② 带着昵称头像去登录 */
-        const profile = {};
-        const nickname = wechatUser.cleanNickname(that.data.nickname);
-        if (nickname) profile.nickname = nickname;
-        if (avatarUrl) profile.avatarUrl = avatarUrl;
-        return api.login(profile);
-      })
+    api.login()
       .then(function (res) {
         if (!res || res.code !== 0) {
           throw new Error((res && res.msg) || '登录失败');
@@ -190,36 +153,6 @@ Page({
           icon: 'none',
           duration: 2200,
         });
-      });
-  },
-
-  /**
-   * 把选好的头像传到 COS，换永久 URL
-   * ---------------------------------------------------------------------------
-   *   没选头像 → 直接 resolve(null)，不阻塞登录。
-   *   选了但上传失败 → 也 resolve(null)（不因为头像传不上去就登不了录），
-   *   只是这次登录的头像是默认的。
-   *
-   * @returns {Promise<string|null>} COS 上的头像 URL
-   */
-  uploadAvatarIfNeeded() {
-    const path = this.data.avatarUrl;
-    if (!path) return Promise.resolve(null);
-
-    const that = this;
-    this.setData({ uploadingAvatar: true });
-
-    return api.uploadAvatar(path)
-      .then(function (res) {
-        return (res && res.url) || null;
-      })
-      .catch(function () {
-        /* 头像传不上去不算登录失败 —— 继续登录，用默认头像 */
-        return null;
-      })
-      .then(function (url) {
-        that.setData({ uploadingAvatar: false });
-        return url;
       });
   },
 

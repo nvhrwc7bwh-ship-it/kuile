@@ -545,7 +545,7 @@ function wxmlToHtml(src, mock) {
         if (cls.length) attrParts.push('class="' + cls.join(' ') + '"');
 
         Object.keys(attrs).forEach(k => {
-          if (k === 'class' || k.startsWith('wx:')) return;
+          if (k === 'class' || k === 'slot' || k.startsWith('wx:')) return;
           let val = attrs[k];
           /* 属性值里也可能有 {{ }} */
           val = val.replace(/\{\{([^}]*)\}\}/g, (m, ex) => toText(evalValue(ex, mock)));
@@ -555,7 +555,18 @@ function wxmlToHtml(src, mock) {
         });
 
         const attrHtml = attrParts.length ? ' ' + attrParts.join(' ') : '';
-        out += '<' + htmlTag + attrHtml + (isVoid ? ' /' : '') + '>';
+        /* ⚠️ slot="footer" 之类的命名插槽
+         *   小程序里 slot 是给【组件的父级】用的：
+         *   <k-sheet><view slot="footer">…</view></k-sheet>
+         *   这个 view 会进组件的 <slot name="footer">，
+         *   渲染在【面板底部】（留言半屏的输入框就靠它固定在底部）。
+         *
+         *   预览器渲染成普通 HTML，没有插槽概念 ——
+         *   所以这里给带 slot 的元素套一层 data-slot 标记，
+         *   k-sheet 的渲染器再把它摘出来放到 footer 位置。
+         *   不套的话，footer 的内容会跟正文混在一起，预览里看不出来。 */
+        const slotAttr = attrs.slot ? ' data-slot="' + attrs.slot + '"' : '';
+        out += '<' + htmlTag + attrHtml + slotAttr + (isVoid ? ' /' : '') + '>';
       }
 
       if (!isVoid) {
@@ -845,6 +856,75 @@ function attrStr(attrs, name, mock) {
   return String(v);
 }
 
+/**
+ * HTML 转义
+ * ---------------------------------------------------------------------------
+ *   昵称、签名这些是用户自己输入的，可能带 < > & " ，
+ *   直接塞进 HTML 会破坏结构（甚至被当成标签执行）。
+ *   预览器要【原样显示】用户输入，所以必须转义。
+ */
+function escapeHtml(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+/* ---------------------------------------------------------------------------
+ * 摘出命名插槽的内容
+ * ---------------------------------------------------------------------------
+ *   小程序里 <view slot="footer">…</view> 作为 k-sheet 的子节点，
+ *   内容会进组件的 <slot name="footer"> —— 也就是【面板底部】。
+ *
+ *   预览器渲染成普通 HTML，没有插槽概念。
+ *   所以这里用「带 data-slot 属性的元素」当标记，
+ *   把它的【整块 HTML（含子元素）】摘出来，
+ *   剩下的部分才是「正文」。
+ *
+ *   返回：{ matched: 插槽内容, rest: 正文 }
+ * ------------------------------------------------------------------------- */
+function extractSlot(html, slotName) {
+  const marker = 'data-slot="' + slotName + '"';
+  const idx = html.indexOf(marker);
+  if (idx < 0) return { matched: '', rest: html };
+
+  /* 往前找这个元素的开始标签 */
+  const start = html.lastIndexOf('<', idx);
+  if (start < 0) return { matched: '', rest: html };
+
+  /* 找配对的结束标签 —— 从 start 开始数 <div>/</div> 的平衡 */
+  const tagName = (html.slice(start).match(/^<([\w-]+)/) || [])[1];
+  if (!tagName) return { matched: '', rest: html };
+
+  const openRe = new RegExp('<' + tagName + '(?=[\\s>])', 'g');
+  const closeRe = new RegExp('</' + tagName + '>', 'g');
+  let depth = 0;
+  let end = -1;
+  let pos = start;
+  while (pos < html.length) {
+    openRe.lastIndex = pos;
+    closeRe.lastIndex = pos;
+    const o = openRe.exec(html);
+    const c = closeRe.exec(html);
+    if (!c) break;
+    if (o && o.index < c.index) {
+      depth++;
+      pos = o.index + o[0].length;
+    } else {
+      depth--;
+      pos = c.index + c[0].length;
+      if (depth === 0) { end = pos; break; }
+    }
+  }
+  if (end < 0) return { matched: '', rest: html };
+
+  const matched = html.slice(start, end);
+  const rest = html.slice(0, start) + html.slice(end);
+  return { matched: matched, rest: rest };
+}
+
 /** 渲染自定义组件
  * ---------------------------------------------------------------------------
  * 【为什么不能只输出一个占位】
@@ -864,6 +944,77 @@ function renderCustomComponent(tagName, attrs, mock, innerHtml) {
       return `<span class="preview-icon preview-icon-missing" style="width:${size}px;height:${size}px;"></span>`;
     }
     return `<img class="preview-icon" src="${src}" style="width:${size}px;height:${size}px;" alt="" />`;
+  }
+
+  /* --- k-sheet：底部半屏抽屉 ---
+   * 【为什么现在才渲染它】
+   *   以前留言区在 k-sheet 里，但预览器不解析组件内部，
+   *   预览里只有一个「k-sheet」的占位文字 —— 改排版根本没地方看。
+   *   现在把 k-sheet 的最终视觉模拟出来（含 badge 标题形态），
+   *   留言区改完能直接在浏览器里肉眼验收。
+   *
+   * 【⚠️ .sheet-body 必须【嵌在 .sheet-mask 里面】——
+   *   .sheet-mask 是 display:flex + align-items:flex-end，
+   *   只有嵌进去才会被压到屏幕底部。
+   *   写成兄弟节点的话会变成普通流式布局（预览里就飘在页面中间）。 */
+  if (tagName === 'k-sheet') {
+    if (attrs.visible === 'false' || attrs.visible === undefined) return '';
+
+    const title = attrStr(attrs, 'title', mock);
+    const sub = attrStr(attrs, 'sub', mock);
+    const badge = attrStr(attrs, 'badge', mock);
+    const badgeIcon = attrStr(attrs, 'badge-icon', mock) || 'list';
+    const scrollable = attrStr(attrs, 'scrollable', mock) === '1';
+
+    /* 标题行：badge 模式（数字 + 图标）优先于普通标题 */
+    let headInner;
+    if (badge !== '') {
+      const icon = iconSrc(badgeIcon, '#B3A79A');
+      headInner =
+        '<div class="sheet-title-row">' +
+          '<div class="sheet-badge-row">' +
+            '<span class="sheet-badge-n">' + escapeHtml(badge) + '</span>' +
+            (icon ? '<img class="preview-icon" src="' + icon + '" style="width:15px;height:15px;" alt="" />' : '') +
+          '</div>' +
+        '</div>';
+    } else {
+      headInner = '<div class="sheet-title-row"><span class="sheet-title">' + escapeHtml(title) + '</span></div>';
+    }
+    if (sub) headInner += '<div class="sheet-sub">' + escapeHtml(sub) + '</div>';
+
+    /* ⚠️ 把 footer 插槽的内容【摘出来】（2026-12-05）
+     *   小程序里 <view slot="footer"> 会进组件的 <slot name="footer">，
+     *   渲染在【面板底部】—— 留言半屏的输入框就靠它固定在底部。
+     *   预览器没有插槽概念，得手动摘出来放到对应的位置，
+     *   否则 footer 内容会跟正文混在滚动区里，看不出「固定在底部」的效果。 */
+    const split = extractSlot(innerHtml || '', 'footer');
+    const footerInner = split.matched;
+    const mainInner = split.rest;
+
+    const bodyClass = scrollable ? 'sheet-body sheet-body-scroll' : 'sheet-body';
+    const bodyInner = scrollable
+      /* ⚠️ 小程序的 <scroll-view> 自带滚动能力，
+       *   预览里它被映射成普通 <div> —— 普通 div 默认 overflow:visible，
+       *   内容溢出去而不是滚动（scrollTop 设了也没反应）。
+       *   所以这里手动补 overflow-y:auto，让预览里的滚动行为跟真机一致。 */
+      ? '<div class="sheet-scroll" style="overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;">' + mainInner + '</div>'
+      : mainInner;
+
+    /* 底部固定区 —— 只有可滚动模式才有 */
+    const footerBlock = (scrollable && footerInner)
+      ? '<div class="sheet-footer">' + footerInner + '</div>'
+      : '';
+
+    return '<div class="sheet-mask">' +
+      '<div class="' + bodyClass + '">' +
+        '<div class="sheet-handle"></div>' +
+        '<div class="sheet-head">' + headInner +
+          '<div class="sheet-close"><span class="sheet-close-x">✕</span></div>' +
+        '</div>' +
+        bodyInner +
+        footerBlock +
+      '</div>' +
+    '</div>';
   }
 
   /* --- k-dialog：居中弹窗 --- */
@@ -933,7 +1084,165 @@ function renderCustomComponent(tagName, attrs, mock, innerHtml) {
     return '<div class="seg' + clsAttr + '">' + btns + '</div>';
   }
 
+  /* --- k-wechat-profile：微信昵称头像资料卡（底部半屏）---
+   * 【为什么要单独渲染】
+   *   这是个【复合组件】（内部还有 k-sheet 半屏 + input + button），
+   *   预览器不解析组件内部，所以这里把它的最终视觉直接模拟出来，
+   *   才能在浏览器里肉眼验收「弹窗长什么样、字段排得对不对」。
+   */
+  if (tagName === 'k-wechat-profile') {
+    if (attrs.visible === 'false' || attrs.visible === undefined) return '';
+    const nick = attrStr(attrs, 'initial-nickname', mock);
+    const avatar = attrStr(attrs, 'initial-avatar-url', mock);
+    const required = attrStr(attrs, 'required', mock) === 'true';
+
+    /* 头像：有图显示图，没图显示加号占位 */
+    const avatarInner = avatar
+      ? '<img class="wp-avatar-img" src="' + avatar + '" alt="" />'
+      : '<span class="preview-icon" style="width:20px;height:20px;"></span>';
+
+    /* 昵称：有值显示值，没值显示 placeholder */
+    const nickText = nick
+      ? escapeHtml(nick)
+      : '<span class="wp-ph">点一下，可用微信昵称</span>';
+    /* 必填模式没有「以后再说」 */
+    const skipBtn = required
+      ? ''
+      : '<button class="btn btn-ghost wp-btn">以后再说</button>';
+
+    return '<div class="preview-sheet-wrap">' +
+      /* ⚠️ .sheet-body 必须【嵌在 .sheet-mask 里面】——
+         .sheet-mask 是 display:flex + align-items:flex-end，
+         只有嵌进去才会被压到屏幕底部。
+         写成兄弟节点的话会变成普通流式布局（预览里就飘在页面中间）。 */
+      '<div class="sheet-mask">' +
+        '<div class="sheet-body">' +
+          '<div class="sheet-handle"></div>' +
+          '<div class="sheet-head">' +
+            '<div><div class="sheet-title">完善你的资料</div>' +
+            '<div class="sheet-sub">取个昵称、挑张头像，围观的人才认得出你</div></div>' +
+          '</div>' +
+          '<div class="wp-body">' +
+            '<div class="wp-field"><div class="wp-label">昵称</div>' +
+              '<div class="wp-nickname">' + nickText + '</div></div>' +
+            '<div class="wp-field"><div class="wp-label">头像</div>' +
+              '<div class="wp-avatar-row">' +
+                '<div class="wp-avatar-btn">' + avatarInner + '</div>' +
+                '<div class="wp-avatar-hint">点头像，从微信里挑一张</div>' +
+              '</div></div>' +
+            '<div class="wp-acts">' + skipBtn +
+              '<button class="btn wp-btn' + (required ? ' wp-btn-main' : '') + '">保存</button>' +
+            '</div>' +
+          '</div>' +
+        '</div>' +
+      '</div></div>';
+  }
+
+  /* --- k-witnessList：我见证过的 Flag（半屏）---
+   * 【为什么要单独渲染】
+   *   这是个【复合组件】（内部是 k-sheet 半屏 + 分组列表），
+   *   预览器不解析组件内部 —— 不单独渲染的话，
+   *   预览里只会出现一个「k-witnessList」的占位文字，
+   *   根本看不出半屏长什么样、分组对不对。
+   *
+   *   数据来自 mock 的 witnessGroups（跟真实页面一样的结构）。
+   */
+  if (tagName === 'k-witnessList') {
+    if (attrs.visible === 'false' || attrs.visible === undefined) return '';
+    const groups = attrValue(attrs, 'groups', mock) || [];
+    return renderWitnessList(groups);
+  }
+
   return `<span class="preview-custom">${tagName}</span>`;
+}
+
+/* ---------------------------------------------------------------------------
+ * k-witnessList 的预览渲染
+ * ---------------------------------------------------------------------------
+ *   复用真实组件的口径（进行中 = prep/running/settling），
+ *   这样预览里看到的分组跟真机一致。
+ * ------------------------------------------------------------------------- */
+const WL_ACTIVE = ['prep', 'running', 'settling'];
+
+const WL_PILL = {
+  prep: 'status-pill-soon',
+  running: 'status-pill-live',
+  settling: 'status-pill-soon',
+  success: 'status-pill-live',
+  failed: 'status-pill-done',
+  cancelled: 'status-pill-done',
+};
+
+function renderWitnessList(groups) {
+  const active = [];
+  const ended = [];
+  (groups || []).forEach(function (g) {
+    const owner = g.owner || {};
+    const name = owner.name || '某人';
+    const title = g.title || '';
+    const shortTitle = title.length > 14 ? title.slice(0, 14) + '…' : title;
+    const item = {
+      flagId: g.flagId,
+      name: name,
+      initial: name ? name[0] : '?',
+      avatar: owner.avatar || '',
+      title: shortTitle,
+      progText: (Number(g.checkedDays) || 0) + '/' + (Number(g.totalDays) || Number(g.days) || 0) + ' 天',
+      statusText: g.statusText || g.status || '',
+      pillCls: WL_PILL[g.status] || 'status-pill-done',
+    };
+    if (WL_ACTIVE.indexOf(g.status) >= 0) active.push(item);
+    else ended.push(item);
+  });
+
+  function rows(list) {
+    return list.map(function (it) {
+      const ava = it.avatar
+        ? '<img class="wl-ava" src="' + escapeHtml(it.avatar) + '" alt="" />'
+        : '<div class="avatar avatar-sm">' + escapeHtml(it.initial) + '</div>';
+      return '<div class="row tap">' +
+        '<div class="row-ava">' + ava + '</div>' +
+        '<div class="row-main">' +
+          '<div class="row-title">' + escapeHtml(it.name + ' · ' + it.title) + '</div>' +
+          '<div class="row-sub">' + escapeHtml(it.progText) + '</div>' +
+        '</div>' +
+        '<div class="status-pill ' + it.pillCls + '">' + escapeHtml(it.statusText) + '</div>' +
+      '</div>';
+    }).join('');
+  }
+
+  function section(title, list) {
+    if (!list.length) return '';
+    return '<div class="wl-sec">' +
+      '<div class="section-head">' +
+        '<div class="section-title">' + title + '</div>' +
+        '<div class="section-sub">' + list.length + ' 个</div>' +
+      '</div>' +
+      '<div class="list">' + rows(list) + '</div>' +
+    '</div>';
+  }
+
+  const total = active.length + ended.length;
+  let body;
+  if (!total) {
+    body = '<div class="empty">还没见证过任何 Flag</div>';
+  } else {
+    body = section('进行中', active) + section('已结束', ended);
+  }
+
+  /* ⚠️ .sheet-body 必须【嵌在 .sheet-mask 里面】——
+     .sheet-mask 是 display:flex + align-items:flex-end，
+     只有嵌进去才会被压到屏幕底部。 */
+  return '<div class="sheet-mask">' +
+    '<div class="sheet-body sheet-body-scroll">' +
+      '<div class="sheet-handle"></div>' +
+      '<div class="sheet-head">' +
+        '<div class="sheet-title">我见证过的 Flag</div>' +
+        '<div class="sheet-sub">共 ' + total + ' 个</div>' +
+      '</div>' +
+      '<div class="sheet-scroll">' + body + '</div>' +
+    '</div>' +
+  '</div>';
 }
 
 /* 打勾图标（对齐 demo 的 ICON.check） */
@@ -1433,6 +1742,21 @@ const MOCKS = {
     breakWarn: '',
     loading: false,
     showAbout: false,
+    /* 「我见证的 Flag」区块（2026-12-05 首页改成只显示进行中的）
+     * ⚠️ 这里故意【混一个已结束的】——
+     *    验证首页的过滤逻辑：已结束的局【不应该】出现在这一段里。
+     *    （真实页面是在 buildWitnessData 里按 status 过滤的，
+     *      预览器不执行页面 JS，所以这里直接给过滤后的结果。） */
+    witnessList: [
+      { id: 'flg_w1', ownerName: '周予安', ownerInitial: '周', ownerAvatar: '', title: '30 天把体脂压到 15%', progText: '18/30 天', sub: '你已判定 1/3 步 · 下一个节点还没到', subPending: false, statusText: '进行中', pillCls: 'status-pill-live' },
+      { id: 'flg_w2', ownerName: '苏念', ownerInitial: '苏', ownerAvatar: '', title: '14 天喝够 28 瓶水', progText: '9/14 天', sub: '待你判定 · 中期称重', subPending: true, statusText: '进行中', pillCls: 'status-pill-live' },
+    ],
+    witnessCount: 2,
+    witnessEmpty: false,
+    /* 微信资料卡（登录后弹一次）—— 预览时开着，好验收视觉 */
+    showWechatProfile: true,
+    wechatNickname: '林小满',
+    wechatAvatarUrl: '正式上线版/03-小程序前端/images/brand-dog.png',
   },
   /* ==================================================================
    * 打卡页（Phase 2）
@@ -1553,9 +1877,88 @@ const MOCKS = {
         { userId: 'u3', name: '老陈', status: 'accepted' },
         { userId: 'u4', name: '阿饼', status: 'invited' },
       ],
+      /* ⚠️ 2026-12-05：留言改成新结构（头像 + 名字 + 正文 + 日期/回复）
+       *   预览数据要跟真实接口的形状一致 —— 新增 atText / initial / avatar。 */
       messages: [
-        { id: 'm1', content: '第 10 天的那个状态很稳，继续保持', nickname: '监督席', reply: null, createdAt: '1 小时前' },
-        { id: 'm2', content: '别急，慢慢来', nickname: '周野', reply: { content: '谢谢，周野哥', isOwner: true, at: '昨天' }, createdAt: '昨天' },
+        {
+          id: 'm1',
+          content: '第 10 天的那个状态很稳，继续保持',
+          nickname: '苏晓',
+          avatar: '',
+          initial: '苏',
+          atText: '09:30',
+          reply: null,
+          createdAt: '2026-12-05 09:30:00',
+        },
+        {
+          id: 'm2',
+          content: '别急，慢慢来',
+          nickname: '周野',
+          avatar: '',
+          initial: '周',
+          atText: '昨天 21:15',
+          reply: {
+            content: '谢谢周野哥，我会盯住的',
+            isOwner: true,
+            at: '2026-12-04 21:20:00',
+            atText: '昨天 21:20',
+            nickname: '发起人小立',
+            initial: '发',
+            avatar: '',
+          },
+          createdAt: '2026-12-04 21:15:00',
+        },
+        {
+          id: 'm3',
+          content: '押金我盯着呢，到点一起监督',
+          nickname: '老陈',
+          avatar: '',
+          initial: '老',
+          atText: '12-02 08:40',
+          reply: null,
+          createdAt: '2026-12-02 08:40:00',
+        },
+        /* ⚠️ 多加几条 —— 留言多了才能看出「滚动时标题和输入框不动」 */
+        {
+          id: 'm4',
+          content: '今天称了，掉了 0.6kg，稳住',
+          nickname: '阿饼',
+          avatar: '',
+          initial: '阿',
+          atText: '12-01 07:55',
+          reply: null,
+          createdAt: '2026-12-01 07:55:00',
+        },
+        {
+          id: 'm5',
+          content: '这周节奏很稳，继续保持',
+          nickname: '南风',
+          avatar: '',
+          initial: '南',
+          atText: '11-30 19:20',
+          reply: null,
+          createdAt: '2026-11-30 19:20:00',
+        },
+        {
+          id: 'm6',
+          content: '照片收到了，看着精神多了',
+          nickname: '林小满',
+          avatar: '',
+          initial: '林',
+          atText: '11-28 12:05',
+          reply: null,
+          createdAt: '2026-11-28 12:05:00',
+        },
+        {
+          id: 'm7',
+          content: '加油，最后几天了',
+          nickname: '王大锤',
+          avatar: '',
+          initial: '王',
+          atText: '11-26 08:30',
+          reply: null,
+          createdAt: '2026-11-26 08:30:00',
+        },
       ],
       checkins: [],
     },
@@ -1579,7 +1982,9 @@ const MOCKS = {
     showReplyBox: false,
     showWitnessList: false,
     showVerdict: false,
-    showMsg: false,
+    /* ⚠️ 2026-12-05：默认打开留言半屏 —— 这次改的就是留言区，
+     *   预览得能一眼看到效果（标题「数字 + 三横线」+ 新排版）。 */
+    showMsg: true,
     verdictNode: null,
     loading: false,
   },
@@ -1629,7 +2034,16 @@ const MOCKS = {
         { userId: 'u5', name: '南风', status: 'accepted' },
       ],
       messages: [
-        { id: 'm1', content: '这周的节奏很稳，继续', nickname: '监督席', reply: null, createdAt: '1 小时前' },
+        {
+          id: 'm1',
+          content: '这周的节奏很稳，继续',
+          nickname: '苏晓',
+          avatar: '',
+          initial: '苏',
+          atText: '09:30',
+          reply: null,
+          createdAt: '2026-12-05 09:30:00',
+        },
       ],
       checkins: [],
     },
@@ -1928,6 +2342,9 @@ const MOCKS = {
       id: 'usr_me',
       name: '林小满',
       initial: '林',
+      /* ⚠️ demo 里没有 avatar.svg —— 用小程序的柴犬图当头像占位
+       * （路径是相对仓库根的，preview 的 <base> 已经指过去了） */
+      avatar: '正式上线版/03-小程序前端/images/brand-dog.png',
       userCode: 'A7K3M9',
       gender: '男',
       age: 29,
@@ -1969,6 +2386,46 @@ const MOCKS = {
     followingCount: 13,
     supervisedCount: 6,
     loading: false,
+    /* 微信资料卡（点头像/名字会弹）—— 预览时开着，好验收视觉 */
+    showWechatProfile: true,
+    /* 「我见证过的 Flag」半屏（2026-12-05 新增）
+     * ⚠️ 结构跟真实接口 /api/witness/tasks 的 data.list 一致：
+     *    { flagId, owner:{name,avatar}, title, checkedDays, totalDays, status, statusText }
+     * —— 一半在进行中、一半已结束，好验收分组。 */
+    witnessGroups: [
+      { flagId: 'flg_w1', owner: { name: '周予安', avatar: '' }, title: '30 天把体脂压到 15%', checkedDays: 18, totalDays: 30, status: 'running', statusText: '进行中' },
+      { flagId: 'flg_w2', owner: { name: '苏念', avatar: '' }, title: '14 天喝够 28 瓶水', checkedDays: 9, totalDays: 14, status: 'running', statusText: '进行中' },
+      { flagId: 'flg_w3', owner: { name: '陈屿', avatar: '' }, title: '7 天晨跑 5 公里', checkedDays: 1, totalDays: 7, status: 'prep', statusText: '筹备中' },
+      { flagId: 'flg_w4', owner: { name: '林鹿', avatar: '' }, title: '21 天不吃精制糖', checkedDays: 21, totalDays: 21, status: 'success', statusText: '挣了' },
+      { flagId: 'flg_w5', owner: { name: '许知远', avatar: '' }, title: '30 天每天走 1 万步', checkedDays: 12, totalDays: 30, status: 'failed', statusText: '亏了' },
+    ],
+    /* 半屏是否打开 —— 预览时默认打开，好验收视觉 */
+    showWitnessList: true,
+  },
+
+  /* ==================================================================
+   * 编辑资料（pages/editProfile）
+   * ------------------------------------------------------------------
+   * 【为什么要有这个预览】
+   *   2026-12-04：昵称字段从登录页搬到了这里 ——
+   *   登录页只剩「微信一键登录」一个按钮，
+   *   昵称头像统一在「我的 → 编辑资料」里改。
+   *   所以这个页面的视觉必须单独验收。
+   * ================================================================== */
+  editProfile: {
+    loading: false,
+    userCode: 'B3F8T2',
+    nickname: '林小满',
+    avatarUrl: 'demo/assets/avatar.svg',
+    showAvatarPicker: false,
+    uploadingAvatar: false,
+    age: '28',
+    gender: '男',
+    province: '广东',
+    bio: '90 天，把体重压到 65kg。',
+    joinedAt: '2026-11-2',
+    genders: ['男', '女', '保密'],
+    provinces: ['北京', '上海', '广东'],
   },
 
   /* ==================================================================
@@ -2164,35 +2621,45 @@ const MOCKS = {
   },
 
   /* ==================================================================
-   * 登录页 · 微信头像昵称
+   * 登录页
    * ------------------------------------------------------------------
-   * 【为什么要两个 mock】
-   *   登录卡片里新加了一行「头像 + 昵称」——
-   *     ① 还没选：头像位置是个加号占位
-   *     ② 选好了：显示头像和昵称
-   *   只给一个 mock 的话，占位态根本没被肉眼验收过，
-   *   而「空占位」和「有内容」的视觉差别正是这次要看的。
+   * 【⚠️ 2026-12-04：头像 + 昵称那一行已从登录页移走】
+   *   登录页现在只剩「协议勾选 + 微信一键登录 + 一行提示」，
+   *   昵称头像挪到「我的 → 编辑资料」里去改。
+   *   所以 mock 里不再有 nickname / avatarUrl / uploadingAvatar。
+   *
+   * 【testAvailable 设成 true】
+   *   为了能在浏览器预览里看到「测试账号」面板长什么样
+   *   （它现在默认开着，见 utils/beta.js 的 SHOW_TEST_PANEL）。
    * ================================================================== */
   'login': {
     agreed: true,
     logging: false,
-    nickname: '',
-    avatarUrl: '',
-    uploadingAvatar: false,
-    testAvailable: false,
-    testAccounts: [],
+    testAvailable: true,
+    testAccounts: [
+      { id: 'usr_test_01', label: '01 user-01 · 信用 60', nickname: 'user-01', creditScore: 60, creditTier: '普通', isNewUser: false },
+      { id: 'usr_test_02', label: '02 user-02 · 信用 60', nickname: 'user-02', creditScore: 60, creditTier: '普通', isNewUser: false },
+      { id: 'usr_test_03', label: '03 user-03 · 信用 85', nickname: 'user-03', creditScore: 85, creditTier: '优秀', isNewUser: false },
+    ],
     testIndex: 0,
-    testSelected: null,
+    testSelected: {
+      id: 'usr_test_03',
+      label: '03 user-03 · 信用 85',
+      nickname: 'user-03',
+      creditScore: 85,
+      creditTier: '优秀',
+      isNewUser: false,
+    },
     testLogging: false,
   },
   'login-filled': {
     agreed: true,
     logging: false,
-    nickname: '林小满',
-    avatarUrl: 'demo/assets/avatar.svg',
-    uploadingAvatar: false,
-    testAvailable: false,
-    testAccounts: [],
+    testAvailable: true,
+    testAccounts: [
+      { id: 'usr_test_01', label: '01 user-01 · 信用 60', nickname: 'user-01', creditScore: 60, creditTier: '普通', isNewUser: false },
+      { id: 'usr_test_02', label: '02 user-02 · 信用 60', nickname: 'user-02', creditScore: 60, creditTier: '普通', isNewUser: false },
+    ],
     testIndex: 0,
     testSelected: null,
     testLogging: false,

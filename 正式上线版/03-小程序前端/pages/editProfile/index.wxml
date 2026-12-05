@@ -31,60 +31,85 @@
   <view class="pad">
     <view class="card edit-profile-card">
 
-      <!-- ⓪ 头像（新增）—— 真上传：选图传 COS，存进 user 表 -->
-      <view class="field edit-avatar-field">
-        <text class="field-label">头像</text>
-        <view class="edit-avatar-row">
-          <view class="edit-avatar-box" bindtap="openAvatarPicker">
-            <image wx:if="{{avatarUrl}}"
-                   class="edit-avatar-img"
-                   src="{{avatarUrl}}"
-                   mode="aspectFill" />
-            <text wx:else class="edit-avatar-ph">选头像</text>
-          </view>
-          <view class="edit-avatar-ops">
-            <button class="btn btn-ghost btn-sm edit-avatar-btn"
-                    bindtap="chooseAvatar" hover-class="btn-hover"
-                    disabled="{{uploadingAvatar}}">选择图片</button>
-            <button wx:if="{{avatarUrl}}"
-                    class="btn btn-ghost btn-sm edit-avatar-btn edit-avatar-btn-plain"
-                    bindtap="clearAvatar" hover-class="btn-hover"
-                    disabled="{{uploadingAvatar}}">清除</button>
-          </view>
+    <!-- ⓪ 头像（新增）—— 真上传：选图传 COS，存进 user 表 -->
+    <view class="field edit-avatar-field">
+      <text class="field-label">头像</text>
+      <view class="edit-avatar-row">
+        <view class="edit-avatar-box" bindtap="openAvatarPicker">
+          <image wx:if="{{avatarUrl}}"
+                 class="edit-avatar-img"
+                 src="{{avatarUrl}}"
+                 mode="aspectFill" />
+          <text wx:else class="edit-avatar-ph">选头像</text>
+        </view>
+        <view class="edit-avatar-ops">
+          <button class="btn btn-ghost btn-sm edit-avatar-btn"
+                  bindtap="chooseAvatar" hover-class="btn-hover"
+                  disabled="{{uploadingAvatar}}">选择图片</button>
         </view>
       </view>
+    </view>
+
+    <!-- ⓪ 昵称（新增）——
+         ⚠️【为什么用 type="nickname"】
+           微信 2021 年后不再允许小程序直接读昵称头像，
+           但 <input type="nickname"> 是官方保留的通道 ——
+           用户点一下输入框，微信会弹「使用微信昵称」的建议气泡，
+           点一下就把真实微信昵称填进来了。
+         ⚠️【默认值】
+           后端返回的 p.nickname —— 新用户是「新朋友」，
+           老用户就是他自己之前设过的名字。
+           这里直接把后端返回的值填进去，用户看到的就是「当前昵称」，
+           改一改再保存即可。
+         ⚠️【为什么下面不写说明文案】
+           「点输入框会弹出『使用微信昵称』」这种提示，
+           用户点一下就看到了 —— 提前写出来反而像在教用户操作，
+           还占一行高度。
+           —— 所以这里只留输入框，不留 hint。 -->
+    <view class="field edit-nick-field">
+      <text class="field-label">昵称</text>
+      <input class="input edit-input" type="nickname"
+             placeholder="点一下，可用微信昵称"
+             placeholder-class="ph"
+             value="{{nickname}}"
+             maxlength="32"
+             bindinput="onNicknameInput"
+             bindblur="onNicknameBlur" />
+    </view>
 
       <!-- ① ID号：不给改 -->
       <view class="field">
         <text class="field-label">ID号</text>
-        <input class="input" value="{{userCode}}" disabled />
+        <input class="input edit-input" value="{{userCode}}" disabled />
       </view>
 
       <!-- ② 年龄 -->
       <view class="field">
         <text class="field-label">年龄</text>
-        <input class="input" type="number" max="100" placeholder="你的年龄"
+        <input class="input edit-input" type="number" max="100" placeholder="你的年龄"
                value="{{age}}" bindinput="onAgeInput" />
       </view>
 
-      <!-- ③ 性别：select → k-picker -->
-      <view class="field">
-        <text class="field-label">性别</text>
-        <k-picker value="{{gender}}" range="{{genders}}"
-                  placeholder="请选择" bind:change="onGenderChange" />
-      </view>
+      <!-- ③ 性别：select → k-picker
+           ⚠️【不要在外面再套一层 .field】
+             k-picker 组件内部【自带】.field（.k-picker-field），
+             外面再套一层就成了 .field 套 .field ——
+             margin-bottom 会叠成 72rpx，两项之间空一大片。
+             所以这里直接用 k-picker，不套 .field，
+             标签交给组件自己的 label 属性。 -->
+      <k-picker label="性别"
+                value="{{gender}}" range="{{genders}}"
+                placeholder="请选择" bind:change="onGenderChange" />
 
-      <!-- ④ 所在省份：select → k-picker -->
-      <view class="field">
-        <text class="field-label">所在省份</text>
-        <k-picker value="{{province}}" range="{{provinces}}"
-                  placeholder="请选择" bind:change="onProvinceChange" />
-      </view>
+      <!-- ④ 所在省份：select → k-picker（同上，不套 .field） -->
+      <k-picker label="所在省份"
+                value="{{province}}" range="{{provinces}}"
+                placeholder="请选择" bind:change="onProvinceChange" />
 
       <!-- ⑤ 个性签名 -->
       <view class="field">
         <text class="field-label">个性签名</text>
-        <textarea class="textarea" maxlength="40" placeholder="一句话介绍你自己"
+        <textarea class="textarea edit-textarea" maxlength="40" placeholder="一句话介绍你自己"
                   value="{{bio}}" bindinput="onBioInput"></textarea>
         <text class="field-hint">最多 40 字 —— 这句话会出现在你的资料页。</text>
       </view>
@@ -92,7 +117,7 @@
       <!-- ⑥ 加入时间：不给改 -->
       <view class="field">
         <text class="field-label">加入时间</text>
-        <input class="input" value="{{joinedAt}}" disabled />
+        <input class="input edit-input" value="{{joinedAt}}" disabled />
       </view>
     </view>
   </view>

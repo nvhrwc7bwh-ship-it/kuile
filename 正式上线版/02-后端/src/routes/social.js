@@ -167,6 +167,7 @@ router.get('/flags/:id/messages', requireAuth, async (req, res, next) => {
   try {
     const rows = await db.query(
       `SELECT m.id, m.content, m.is_anonymous, m.reply_content, m.reply_at, m.is_owner_reply,
+              m.reply_user_id, m.reply_nickname, m.reply_avatar,
               m.created_at, m.user_id, u.nickname, u.avatar_url
          FROM message m JOIN user u ON u.id = m.user_id
         WHERE m.flag_id = ? ORDER BY m.created_at DESC LIMIT 100`,
@@ -176,14 +177,22 @@ router.get('/flags/:id/messages', requireAuth, async (req, res, next) => {
       list: rows.map(m => ({
         id: m.id,
         content: m.content,
-        anonymous: !!m.is_anonymous,
-        nickname: m.is_anonymous ? '监督席' : m.nickname,
-        avatar: m.is_anonymous ? '' : m.avatar_url,
+        /* ⚠️ 2026-12-05：取消匿名 —— 昵称头像全部公开。
+         *   原来这里会把匿名留言的昵称换成「监督席」、头像换成空串。
+         *   产品口径改成「都公开」，所以直接返回真实的昵称头像。
+         *   （历史匿名留言的 is_anonymous 仍是 1，但不再影响展示 —— 一样公开。） */
+        anonymous: false,
+        nickname: m.nickname,
+        avatar: m.avatar_url,
         userId: m.user_id,
         reply: m.reply_content ? {
           content: m.reply_content,
           isOwner: !!m.is_owner_reply,
           at: m.reply_at,
+          /* ⚠️ 2026-12-05 新增：回复人是谁 */
+          userId: m.reply_user_id || '',
+          nickname: m.reply_nickname || '',
+          avatar: m.reply_avatar || '',
         } : null,
         createdAt: m.created_at,
       })),
@@ -227,9 +236,32 @@ router.post('/messages/:id/reply', requireAuth, async (req, res, next) => {
     const f = await db.queryOne('SELECT user_id FROM flag WHERE id = ?', [msg.flag_id]);
     const isOwner = f && f.user_id === req.userId;
 
+    /* ⚠️ 2026-12-05：把【回复人是谁】一起存下来。
+     *   原来只存了 is_owner_reply（是不是发起人回的），
+     *   但「是谁回的」没存 —— 留言半屏要显示回复人的头像和名字，
+     *   前端根本无从知道是谁。
+     *   昵称和头像存【快照】而不是去 JOIN user 表 ——
+     *   跟 message 表里留言人昵称一个思路：
+     *   用户改了昵称头像，老回复里显示的还是当时的名字。
+     */
+    const replyUser = await db.queryOne(
+      'SELECT id, nickname, avatar_url FROM user WHERE id = ?',
+      [req.userId]
+    );
+
     await db.execute(
-      `UPDATE message SET reply_content = ?, reply_at = NOW(), is_owner_reply = ? WHERE id = ?`,
-      [String(content).trim().slice(0, 300), isOwner ? 1 : 0, msg.id]
+      `UPDATE message
+          SET reply_content = ?, reply_at = NOW(), is_owner_reply = ?,
+              reply_user_id = ?, reply_nickname = ?, reply_avatar = ?
+        WHERE id = ?`,
+      [
+        String(content).trim().slice(0, 300),
+        isOwner ? 1 : 0,
+        req.userId,
+        (replyUser && replyUser.nickname ? replyUser.nickname : '').slice(0, 64),
+        (replyUser && replyUser.avatar_url ? replyUser.avatar_url : '').slice(0, 512),
+        msg.id,
+      ]
     );
     /* 回复也算一次互动 —— 影响见证席申请门槛（累计口径） */
     await addInteraction(req.userId);

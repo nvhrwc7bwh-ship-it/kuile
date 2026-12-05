@@ -26,42 +26,23 @@
       <text class="em-b" catchtap="goPrivacy">《隐私政策》</text>
     </k-check>
 
-    <!-- ============ 微信资料（头像 + 昵称）============
-         ⚠️【为什么头像昵称要放在登录按钮【上面】】
+    <!-- ============ 微信登录按钮 ============
+         ⚠️【为什么这里只有这一个按钮，没有头像昵称输入】
            微信从 2021 年起不再允许小程序直接读取用户昵称头像 ——
-           必须由用户【主动点击按钮】触发授权。
-           所以顺序是：
-             ① 用户先点头像选一张（open-type="chooseAvatar"）
-             ② 再在昵称框输入 / 点微信昵称气泡（type="nickname"）
-             ③ 最后点「微信一键登录」—— 带着昵称头像一起登录
-           —— 这两个控件【不强制】填，留空也能登录
-             （后端会给默认昵称「新朋友」，头像用首字占位）。
-         -->
-    <view class="login-profile">
-      <!-- 头像：点击弹微信官方头像选择器 -->
-      <button class="lp-avatar-btn"
-              open-type="chooseAvatar"
-              bindchooseavatar="onChooseAvatar">
-        <image class="lp-avatar-img" src="{{avatarUrl}}" mode="aspectFill" wx:if="{{avatarUrl}}"></image>
-        <view class="lp-avatar-ph" wx:else>
-          <k-icon name="plus" color="#B3A79A" size="32" />
-        </view>
-      </button>
+           必须由用户【主动点击】open-type="chooseAvatar" 按钮
+           或在 type="nickname" 输入框里点「使用微信昵称」气泡才能拿到。
 
-      <!-- 昵称：type="nickname" 会显示「使用微信昵称」建议气泡 -->
-      <view class="lp-fields">
-        <input class="lp-nickname"
-               type="nickname"
-               placeholder="输入昵称"
-               placeholder-class="lp-ph"
-               value="{{nickname}}"
-               bindinput="onNicknameInput"
-               bindblur="onNicknameBlur" />
-        <text class="lp-hint">可用微信昵称，或自己起一个</text>
-      </view>
-    </view>
+           所以「登录时顺便收头像昵称」这条路走不通 ——
+           非要在登录页放这两个控件，就得让用户【先填资料才能登录】，
+           门槛太高，会挡掉一大半新用户。
 
-    <!-- 微信登录面板 -->
+           【现在的做法】
+             · 登录页：只有「微信一键登录」一个按钮，一键进小程序
+             · 昵称头像：不在本页管 —— 用户在「我的」页自己改
+
+           后端对没传昵称头像的用户会给默认昵称「新朋友」+ 首字头像占位，
+           所以「我的」页不会显示成空白。
+    -->
     <view class="login-panes">
       <view class="login-pane on">
         <button class="btn wx block {{agreed ? '' : 'disabled'}}"
@@ -77,18 +58,27 @@
   <!-- ==========================================================================
        测试账号切换面板（内测用）
        ==========================================================================
-       【放哪儿】
+    【放哪儿】
          只在登录页 —— 广场、首页、我的 页都没有这个入口。
-       【为什么要有】
-         小程序还没接微信登录，没法用真实微信身份登录。
+    【为什么要有】
+         「侧业务」要用多角色验证：发起人、见证席、围观群众，
+         各自看到的界面和可做的操作都不一样。
          所以预先在数据库建了 50 个测试账号（01号~50号，昵称 user-01 ~ user-50），
          这里选一个号就能进去，把整套业务流程真实跑一遍。
-       【这些号的待遇】
+         —— 切换起来比「退出登录 → 换个微信号重新进」快得多。
+    【这些号的待遇】
          和真实用户【完全一样】—— 没有免支付、没有特殊拦截，
          该付押金就付押金，该扣信用分就扣信用分。
-       【上线前删除】
-         删掉这一整段 + index.js 里的测试相关方法 + index.wxss 里的 .test-* 样式
-       ========================================================================== -->
+    【和真实微信登录的关系】
+         两条路完全独立，互不影响：
+           · 真实登录 → utils/api.js 的 login() 走 wx.login 换 openid
+           · 测试登录 → 靠 ?测试账号编号=xxx 参数换身份
+         走真实登录时会把测试编号清掉（见 utils/api.js 的注释），
+         不会串号。
+    【上线前删除】
+         把 utils/beta.js 的 SHOW_TEST_PANEL 改成 false 即可
+         （后端 .env 的 TEST_MODE 也改成 false，再清库里的测试账号）
+    ========================================================================== -->
   <view class="test-box" wx:if="{{testAvailable}}">
     <view class="test-head">
       <text class="test-tag">内测</text>
@@ -104,9 +94,7 @@
             value="{{testIndex}}"
             bindchange="onTestAccountChange">
       <view class="test-select">
-        <text class="test-select-text {{testSelected ? '' : 'test-ph'}}">
-          {{testSelected ? testSelected.label : '选择测试账号 01号 ~ 50号'}}
-        </text>
+        <text class="test-select-text {{testSelected ? '' : 'test-ph'}}">{{testSelected ? testSelected.label : '选择测试账号 01号 ~ 50号'}}</text>
         <k-icon name="chevR" color="#B3A79A" size="24" />
       </view>
     </picker>

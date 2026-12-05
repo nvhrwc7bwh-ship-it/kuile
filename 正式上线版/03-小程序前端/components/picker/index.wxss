@@ -22,6 +22,28 @@
   border-radius: 24rpx;
   font-size: 30rpx;
   color: #1C1613;
+  /* ⚠️【2026-12-05】文字上下没居中
+   *
+   * 【根因（两处，缺一不可）】
+   *   ① 文字 <text> 继承了 page 的 line-height: 1.5 ——
+   *      30rpx × 1.5 = 45rpx，比它该有的 30rpx 高了 15rpx。
+   *      flex 的 align-items:center 是按这个【盒子】居中的，
+   *      盒子偏大，视觉中心就跟着偏。
+   *      → 已在 .k-picker-text 里写死 line-height: 1 修掉。
+   *
+   *   ② 本框自己的 padding 是上下各 22rpx（不是 0）——
+   *      在 flex 里，padding 撑高的是【盒子】，
+   *      内容区仍然是「上下各 22rpx 减去边框」的高度，
+   *      文字盒在这个内容区里居中 —— 这部分其实是对的。
+   *      但本框没有锁死 height，实际高度 = 内容高 + 44rpx padding + 6rpx 边框，
+   *      比同页面的 .input（88rpx）高一截，框框参差不齐。
+   *      → 在 editProfile 页用 .edit-profile-card .k-picker-box 覆盖成 88rpx。
+   *
+   * 【为什么 line-height 修在组件里而不是页面里】
+   *   line-height 是文字自身的行高，【属于组件内部的排版】——
+   *   放到组件自己的 wxss 里，任何页面用 k-picker 都自动是对的，
+   *   不用每个页面各写一遍覆盖（写多了还会打架）。
+   */
 }
 
 .k-picker-text {
@@ -31,6 +53,28 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  /* ⚠️【2026-12-05】文字上下没居中 —— 这里必须显式写死 line-height
+   *
+   * 【症状】
+   *   「性别」「所在省份」的文字没有上下居中，
+   *   看着比框心略高一点点（真机才看得出来，预览是准的）。
+   *
+   * 【根因】
+   *   小程序里 page 的 line-height 是 1.5（见 app.wxss），
+   *   这个值会被 <text> 继承下来 —— 字号 30rpx × 1.5 = 45rpx。
+   *   而 .k-picker-box 的高度只有 88rpx，
+   *   flex 的 align-items:center 是按「盒子 45rpx」居中的，
+   *   盒子本身 45rpx 比它该有的高度多了 1rpx，
+   *   再加上 CJK 字形本身的基线偏移，
+   *   视觉上就偏了。
+   *
+   * 【解法】
+   *   line-height: 1 —— 让文字盒高度 == 字号高度，
+   *   flex 居中就精确了。
+   *   （1.5 → 1 是安全的：这里是单行文字，不会换行，
+   *     多行场景本来也不该用这个类。）
+   */
+  line-height: 1;
 }
 
 /* 未选择时的占位文案 */

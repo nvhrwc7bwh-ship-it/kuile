@@ -1,0 +1,50 @@
+<!-- 微信昵称 + 头像 · 底部半屏 -->
+<k-sheet visible="{{visible}}" title="完善你的资料" sub="取个昵称、挑张头像，围观的人才认得出你"
+         bind:close="skip">
+
+  <view class="wp-body">
+
+    <!-- 昵称：type="nickname" → 点一下弹「使用微信昵称」气泡 -->
+    <view class="wp-field">
+      <text class="wp-label">昵称</text>
+      <input class="wp-nickname"
+             type="nickname"
+             placeholder="点一下，可用微信昵称"
+             placeholder-class="wp-ph"
+             value="{{nicknameText}}"
+             maxlength="32"
+             bindinput="onNicknameInput"
+             bindblur="onNicknameBlur" />
+    </view>
+
+    <!-- 头像：open-type="chooseAvatar" → 微信官方头像选择器 -->
+    <view class="wp-field">
+      <text class="wp-label">头像</text>
+      <view class="wp-avatar-row">
+        <button class="wp-avatar-btn"
+                open-type="chooseAvatar"
+                bindchooseavatar="onChooseAvatar">
+          <image wx:if="{{pickedPath}}" class="wp-avatar-img" src="{{pickedPath}}" mode="aspectFill" />
+          <image wx:elif="{{initialAvatarUrl}}" class="wp-avatar-img" src="{{initialAvatarUrl}}" mode="aspectFill" />
+          <view wx:else class="wp-avatar-ph">
+            <k-icon name="plus" color="#B3A79A" size="40" />
+          </view>
+        </button>
+        <text class="wp-avatar-hint">点头像，从微信里挑一张</text>
+      </view>
+    </view>
+
+    <!-- 底部按钮 -->
+    <view class="wp-acts">
+      <button wx:if="{{!required}}"
+              class="btn btn-ghost wp-btn"
+              bindtap="skip">以后再说</button>
+      <button class="btn wp-btn {{required ? 'wp-btn-main' : ''}}"
+              disabled="{{saving || uploading}}"
+              bindtap="save">
+        {{saving ? '保存中…' : (uploading ? '上传中…' : '保存')}}
+      </button>
+    </view>
+
+  </view>
+</k-sheet>

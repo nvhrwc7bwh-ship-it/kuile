@@ -1,5 +1,7 @@
 {
   "component": true,
-  "usingComponents": {},
+  "usingComponents": {
+    "k-icon": "/components/icon/index"
+  },
   "styleIsolation": "apply-shared"
 }

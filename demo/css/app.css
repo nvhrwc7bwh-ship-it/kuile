@@ -756,8 +756,13 @@ svg:not([width]){width:16px;height:16px;}
 .btn.warn{background:var(--amber);color:#3D2400;box-shadow:0 2px 10px rgba(217,148,19,.24);}
 .btn.dark{background:var(--ink);box-shadow:0 2px 10px rgba(26,22,19,.2);}
 .btn[disabled]{background:var(--surface-3);color:var(--ink-4);box-shadow:none;pointer-events:none;}
-.btn.sm{height:36px;padding:0 15px;font-size:13.5px;border-radius:10px;}
-.btn.xs{height:30px;padding:0 12px;font-size:12.5px;border-radius:9px;font-weight:550;}
+.btn.sm{height:36px;min-height:36px;padding:0 15px;font-size:13.5px;border-radius:10px;line-height:36px;}
+/* ⚠️ min-height 不能省（2026-12-05）
+   微信原生 <button> 的 UA 样式里有 `button:not([size='mini']){min-height:40px}` ——
+   只写 height 的话，UA 的 min-height 会把按钮顶回 40px，
+   「小按钮」在小程序里就变成了 40px 高的大按钮。
+   同理 line-height 也要写死 —— UA 默认是 2.55555556，会把文字行高撑大。 */
+.btn.xs{height:30px;min-height:30px;padding:0 12px;font-size:12.5px;border-radius:9px;font-weight:550;line-height:30px;}
 /* 已订阅状态（2026-11-22 用户口径：订阅后按钮变成「已订阅」）
    ⚠️ 用「已完成」的绿而不是灰 —— 灰会像禁用态，让人以为不能点了。 */
 .btn.subscribed{background:var(--mint-tint);color:#0A7A51;box-shadow:none;}
@@ -2194,7 +2199,13 @@ img.avatar{display:block;}
 .credit-v-tier.lv-normal{background:var(--amber-tint);color:#A97108;}
 .credit-v-tier.lv-limited{background:var(--rose-tint);color:#B03B40;}
 .credit-v-tier.lv-excellent{background:var(--brand-tint);color:var(--brand);}
-.credit-lv{display:inline-flex;align-items:center;gap:6px;margin-top:9px;padding:4px 14px;border-radius:100px;font-size:13px;font-weight:650;background:var(--surface-3);color:var(--ink-3);}
+/* ⚠️ 2026-12-05：补 margin-bottom:9px
+ *   —— 原来这条只写在【生成出来的】app.wxss 里（手改的），
+ *      每次 npm run build 都会被冲掉。
+ *      现在补到源文件里，build 之后不会再丢。
+ *   为什么要这一条：等级胶囊（.credit-lv）下面是刻度条（.credit-scale），
+ *      两者贴太紧会挤在一起。 */
+.credit-lv{display:inline-flex;align-items:center;gap:6px;margin-top:9px;margin-bottom:9px;padding:4px 14px;border-radius:100px;font-size:13px;font-weight:650;background:var(--surface-3);color:var(--ink-3);}
 .lv-excellent{background:var(--brand-tint);color:var(--brand);}
 .lv-great{background:var(--mint-tint);color:#0A7C52;}
 .lv-good{background:var(--sky-tint);color:#35648F;}

@@ -39,17 +39,19 @@
     <!-- ============ ① 资料卡 ============ -->
     <view class="card me-card">
       <view class="me-top">
-        <!-- 头像：点一下进「更换头像」入口（demo: .me-ava-cam 小相机徽标） -->
-        <view class="me-ava" bindtap="pickAvatar">
-          <!-- 头像（新增）：服务器上有头像就显示图，没有就显示原来的首字 -->
+        <!-- 头像：只展示，不提供点击入口
+             ⚠️ 2026-12-05：原来的小相机徽标 + 点头像跳「编辑资料」删掉了。
+                右上角已经有铅笔按钮（goEditProfile）能进编辑资料页，
+                头像上再挂一个入口是重复的 —— 两个入口指同一个地方，
+                用户会以为这两个是不同的功能。
+                头像现在是纯展示元素。 -->
+        <view class="me-ava">
+          <!-- 头像：服务器上有头像就显示图，没有就显示原来的首字 -->
           <image wx:if="{{user.avatar}}"
                  class="avatar avatar-xl avatar-ring me-ava-img"
                  src="{{user.avatar}}"
                  mode="aspectFill" />
           <view wx:else class="avatar avatar-xl avatar-ring">{{user.initial}}</view>
-          <view class="me-ava-cam">
-            <k-icon name="pencil" color="#FFFFFF" size="18" />
-          </view>
         </view>
 
         <view class="me-info">
@@ -78,7 +80,15 @@
           <text class="me-stat-v">{{user.followerCount || 0}}</text>
           <text class="me-stat-l">关注我</text>
         </view>
-        <view class="me-stat">
+        <!-- ⚠️「我见证过」这一格【可以点开】（2026-12-05）
+             点开是一个可滚动的半屏，列出我见证过的所有 Flag，
+             分「进行中 / 已结束」两组，点每一行进那个 Flag 的详情。
+
+             ⚠️【Ta 的主页】上那一格【不给点开】——
+             那一格的口径是「Ta 当过见证席的局数」，那些局是别人立的，
+             点开就会暴露「谁当了谁的见证席」这个关系。
+             所以两个页面虽然长得一样，但这一格的行为不同。 -->
+        <view class="me-stat tap" bindtap="openWitnessList">
           <text class="me-stat-v">{{user.witnessCount || 0}}</text>
           <text class="me-stat-l">我见证过</text>
         </view>
@@ -297,4 +307,13 @@
 
   <!-- 加载中 -->
   <view class="loading-text" wx:if="{{loading}}">加载中…</view>
+
+  <!-- ============ 我见证过的 Flag（半屏 · 可滚动）============
+       ⚠️ 2026-12-05 新增。
+          入口是上面资料卡的第三格「我见证过」。
+          数据来自本页已有的 /api/witness/tasks（data.witnessGroups），
+          组件自己不再发请求。 -->
+  <k-witnessList visible="{{showWitnessList}}"
+                 groups="{{witnessGroups}}"
+                 bind:close="closeWitnessList" />
 </view>

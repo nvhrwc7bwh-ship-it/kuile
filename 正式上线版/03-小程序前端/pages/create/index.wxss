@@ -59,3 +59,43 @@
   font-weight: 600;
   opacity: 0.85;
 }
+
+/* --------------------------------------------------------------------------
+ * 四、输入框（只作用于本页）
+ * --------------------------------------------------------------------------
+ * 【为什么要覆盖全局 .input】
+ *   全局 .input 只给了 padding，没有 height / line-height ——
+ *   小程序原生 <input> 的 UA 样式是 height:1.4em; line-height:1.4，
+ *   上下 padding 挤进内容盒以后，文字行高不够，
+ *   placeholder（和输入的文字）上下两端被切掉。
+ *
+ *   ⚠️ 同 pages/index/index.wxss 里记的 <button> 教训：
+ *      原生标签的 UA 样式会顶掉自定义样式，
+ *      光调 padding 没用 —— 必须显式写 height + line-height 才说了算。
+ *
+ * 【为什么用 height + padding:0，而不是保留上下 padding】
+ *   上下留白由 height 撑开、文字靠 line-height 垂直居中，
+ *   这样行高跟高度严格一致，字不会被切。
+ * --------------------------------------------------------------------- */
+.create-input {
+  /* 覆盖 UA 的 height:1.4em */
+  height: 92rpx;
+  /* 行高等于高度 —— 文字垂直居中，字形完整 */
+  line-height: 92rpx;
+  /* 上下不再靠 padding，垂直留白交给 height */
+  padding: 0 24rpx;
+  font-size: 28rpx;
+}
+
+/* 体重两栏（.wiz-2col）每栏只有 ~150px 宽，
+   「起始 (kg) *」这种标签要缩字号才放得下、才不会被切 */
+.wiz-2col .field-label {
+  font-size: 24rpx;
+  gap: 6rpx;
+}
+
+/* 占位符：比正文小一号，颜色沿用全局 .ph 的浅灰 */
+.create-ph {
+  font-size: 26rpx;
+  color: #B3A79A;
+}

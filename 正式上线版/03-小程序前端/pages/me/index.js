@@ -37,6 +37,15 @@ Page({
     witnessPending: 0,
     followingCount: 0,
     supervisedCount: 0,
+    /* ---- 我见证过的 Flag（半屏）----
+     * ⚠️【数据从哪来】
+     *   witnessGroups = GET /api/witness/tasks 的 data.list（原样存下来）。
+     *   这一页【本来就在请求】这个接口（load() 里的 res[2]），
+     *   组件再请求一次就是重复请求 + 打开半屏时先白一下再出内容。
+     *   所以直接把已有的 list 传给组件，组件只负责分组渲染。 */
+    witnessGroups: [],
+    /* 半屏是否打开 */
+    showWitnessList: false,
     /* 「更多功能」折叠区默认收起（demo: fold() 的默认状态） */
     moreOpen: false,
     loading: true,
@@ -73,6 +82,8 @@ Page({
         /* 见证席：局数 + 待判定的节点数 */
         witnessCount: w && w.summary ? w.summary.flags : 0,
         witnessPending: w && w.summary ? w.summary.pending : 0,
+        /* 「我见证过」半屏的数据源（组件自己不再请求）*/
+        witnessGroups: w && w.list ? w.list : [],
         followingCount: fo.length,
         loading: false,
       });
@@ -111,6 +122,27 @@ Page({
   },
 
   /* ---------------- 跳转 ---------------- */
+
+  /**
+   * 打开「我见证过的 Flag」半屏
+   * ---------------------------------------------------------------------------
+   * ⚠️【只在这一页能打开】
+   *   「Ta 的主页」上那一格「我见证过」是【纯数字，不可点】——
+   *   原因见 components/k-witnessList/index.js 顶部的隐私说明：
+   *   那一格的口径是「Ta 当过见证席的局数」，而那些局是【别人】的局，
+   *   点开就会暴露「谁当了谁的见证席」这个关系。
+   *
+   *   数据不用重新拉 —— load() 里已经把 /api/witness/tasks 的 list
+   *   存进 data.witnessGroups 了。
+   */
+  openWitnessList() {
+    this.setData({ showWitnessList: true });
+  },
+
+  /** 关闭「我见证过的 Flag」半屏 */
+  closeWitnessList() {
+    this.setData({ showWitnessList: false });
+  },
 
   goCreate() {
     wx.navigateTo({ url: '/pages/create/index' });
@@ -173,13 +205,6 @@ Page({
    */
   goAdmin() {
     wx.navigateTo({ url: '/pages/admin/index' });
-  },
-
-  /** 点头像 → 更换头像的入口（demo: .me-ava-cam 小相机徽标） */
-  pickAvatar() {
-    /* 头像上传已经做好了（编辑资料页里选图 → 传 COS → 存进 user 表），
-     * 所以这里直接跳到「编辑资料」页去选，不再是假按钮了。 */
-    wx.navigateTo({ url: '/pages/editProfile/index' });
   },
 
   goAgreement() {

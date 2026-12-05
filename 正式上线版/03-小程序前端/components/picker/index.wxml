@@ -13,9 +13,7 @@
           disabled="{{disabled}}"
           bindchange="onPickChange">
     <view class="k-picker-box {{disabled ? 'k-picker-disabled' : ''}}">
-      <text class="k-picker-text {{display ? '' : 'k-picker-ph'}}">
-        {{display || placeholder}}
-      </text>
+      <text class="k-picker-text {{display ? '' : 'k-picker-ph'}}">{{display || placeholder}}</text>
       <k-icon name="chevR" color="#B3A79A" size="24" />
     </view>
   </picker>

@@ -1,16 +1,59 @@
 <!-- 底部半屏抽屉 -->
+<!--
+  ⚠️【两种模式】
+    普通模式（默认）：整个抽屉一起滚（overflow-y: auto）
+    可滚动模式（scrollable="1"）：头部固定 / 内容进 <scroll-view> 滚 / 底部 slot 固定
+
+  ⚠️【为什么用 isScroll 而不是 scrollable】
+    scrollable 传进来可能是字符串 "1" / "0"，
+    而字符串 "0" 在 JS 里是 truthy —— 直接 wx:if="{{scrollable}}"
+    会让 scrollable="0" 也照样滚动。
+    组件里已经把它归一化成布尔值 isScroll，这里只用 isScroll。
+-->
 <view class="sheet-mask" wx:if="{{visible}}" bindtap="onMaskTap">
-  <view class="sheet-body" catchtap="noop">
+  <view class="sheet-body {{isScroll ? 'sheet-body-scroll' : ''}}" catchtap="noop">
     <view class="sheet-handle"></view>
 
-    <view class="sheet-head" wx:if="{{title}}">
-      <text class="sheet-title">{{title}}</text>
+    <view class="sheet-head" wx:if="{{title || badge !== ''}}">
+      <!-- 标题行
+           ⚠️ 2026-12-05：加了 badge（数字 + 图标）当标题的形态。
+              留言半屏用「12 ≡」当标题 —— 数字用 .sheet-title 的样式，
+              图标跟在数字右边（淡色），不用另外起一个小角标。 -->
+      <view class="sheet-title-row">
+        <!-- badge 模式：数字（跟标题一样大）+ 右侧图标 -->
+        <view class="sheet-badge-row" wx:if="{{badge !== ''}}">
+          <text class="sheet-badge-n">{{badge}}</text>
+          <k-icon name="{{badgeIcon}}" color="#B3A79A" size="30" />
+        </view>
+        <!-- 普通模式：标题文字 -->
+        <text class="sheet-title" wx:else>{{title}}</text>
+      </view>
       <text class="sheet-sub" wx:if="{{sub}}">{{sub}}</text>
       <view class="sheet-close" bindtap="onCloseTap">
         <text class="sheet-close-x">✕</text>
       </view>
     </view>
 
-    <slot></slot>
+    <!-- 可滚动模式：内容进 scroll-view（手势不会穿透到底下的页面）
+         ⚠️ scroll-top / scroll-into-view 让页面能程序化滚动
+            （发送留言后滚到最新那条，就是靠 scroll-into-view） -->
+    <scroll-view wx:if="{{isScroll}}"
+                 class="sheet-scroll"
+                 scroll-y="true"
+                 enhanced
+                 show-scrollbar="{{false}}"
+                 scroll-top="{{scrollTop}}"
+                 scroll-into-view="{{scrollIntoView}}">
+      <slot></slot>
+    </scroll-view>
+
+    <!-- 普通模式：保持原样（现有所有调用方都不受影响） -->
+    <slot wx:else></slot>
+
+    <!-- 底部固定区（只在可滚动模式下有意义）
+         ⚠️ 留言半屏的输入框要一直留在底部，不能跟着列表滚走 -->
+    <view wx:if="{{isScroll}}" class="sheet-footer">
+      <slot name="footer"></slot>
+    </view>
   </view>
 </view>
