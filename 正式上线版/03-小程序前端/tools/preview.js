@@ -1759,6 +1759,37 @@ const MOCKS = {
     wechatAvatarUrl: '正式上线版/03-小程序前端/images/brand-dog.png',
   },
   /* ==================================================================
+   * 首页 ·【空态 + 有待判定】（2026-12-05 新增）
+   * ------------------------------------------------------------------
+   * 【为什么专门加这一个 mock】
+   *   用户反馈：「已经有了待判定的节点，但是首页没有弹出原来待判定的窗口和按钮」。
+   *
+   *   根因：首页那张「N 个判定等你点」的卡，条件写成了
+   *        `mainFlag && taskCount > 0`
+   *   而 mainFlag = 【我自己】发起、且还在进行中的局。
+   *
+   *   所以这个 mock 就是那个 bug 的【现场重现】：
+   *     · mainFlag = null      ← 我自己的局都结算完了（首页走空态）
+   *     · taskCount = 1        ← 但我还在见证别人的局，那一局等着我判定
+   *   → 修复后：空态首页【照样要显示】那张待办卡。
+   *
+   *   —— 没有这个 mock，就没法一眼看出「空态下那张卡在不在」。
+   * ================================================================== */
+  'index-empty-verdict': {
+    mainFlag: null,
+    loading: false,
+    showAbout: false,
+    /* 待办：1 个判定等着我点 */
+    taskCount: 1,
+    taskRemainText: '最近一个还剩 6 小时',
+    /* 我见证的 Flag（进行中的那一局）*/
+    witnessList: [
+      { id: 'flg_w2', ownerName: '苏念', ownerInitial: '苏', ownerAvatar: '', title: '14 天喝够 28 瓶水', progText: '9/14 天', sub: '待你判定 · 中期称重', subPending: true, statusText: '进行中', pillCls: 'status-pill-live' },
+    ],
+    witnessCount: 1,
+    witnessEmpty: false,
+  },
+  /* ==================================================================
    * 打卡页（Phase 2）
    * ------------------------------------------------------------------
    * 【为什么要拆成 2 个 mock】
@@ -2508,7 +2539,13 @@ const MOCKS = {
       { key: 'action', label: '判定·邀请', n: 2 },
     ],
     list: [
-      { id: 'n5', key: 'n5', title: '轮到你判定：中期称重', body: '「婚礼前瘦到能穿回那件西装」第 10 天，还剩 6 小时', tsText: '3 分钟前', icon: 'gavel', unread: true, done: false, act: 'judge', actLabel: '去判定', go: 'witness', goId: 'flg_a' },
+      /* ⚠️ 2026-12-05 用户口径：
+       *   「通知是提示有判定就行了，不需要在通知里给一个『去判定』的按钮，
+       *     这个按钮应该放首页。」
+       *   —— 所以这条的 act 是空的（页面上不渲染按钮），
+       *     但整条通知还是可点的（go='witness'），点它照样进判定页。
+       *   —— 后端 notificationService.pendingVerdictNotifs 也是这么发的。 */
+      { id: 'n5', key: 'n5', title: '轮到你判定：中期称重', body: '「婚礼前瘦到能穿回那件西装」第 10 天，还剩 6 小时', tsText: '3 分钟前', icon: 'gavel', unread: true, done: false, act: '', actLabel: '', go: 'witness', goId: 'flg_a' },
       { id: 'n1', key: 'n1', title: '周野 请你当见证席', body: '「90 天，把体脂率压到 18% 以内」还差 2 位见证席', tsText: '5 分钟前', icon: 'users', unread: true, done: false, act: 'replyInvite', actLabel: '接受', go: '', goId: '' },
     ],
     objections: [],

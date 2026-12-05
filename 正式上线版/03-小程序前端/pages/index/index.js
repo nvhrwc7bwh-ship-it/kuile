@@ -381,7 +381,13 @@ function buildWitnessData(res) {
     witnessList: list,
     witnessCount: list.length,
     witnessEmpty: list.length === 0,
-    /* 「N 个判定等你点」*/
+    /* 「N 个判定等你点」
+     * ⚠️ 2026-12-05：这个数【跟 mainFlag 无关】
+     *   它说的是「我作为见证席，有几局轮到我判定」，
+     *   跟我自己有没有进行中的局是两件事。
+     *   （之前首页那张卡的条件写成 `mainFlag && taskCount > 0`，
+     *     结果「我自己的局都结算完了、但我还在见证别人的局」时，
+     *     通知里有待判定、首页却没有入口 —— 已修。）*/
     taskCount: pendings.length,
     /* 「最近一个还剩 6 小时」*/
     taskRemainText: remainText ? '最近一个' + remainText : '',

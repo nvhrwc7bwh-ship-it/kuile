@@ -65,13 +65,21 @@
             </view>
           </view>
 
-          <!-- 动作按钮（只在「要我行动」时有） -->
+          <!-- 动作按钮（只在「要我行动」时有）
+               ⚠️ 2026-12-05 用户口径：
+                  「通知是提示有判定就行了，不需要在通知里给一个『去判定』的按钮，
+                    这个按钮应该放首页。」
+                  —— 所以「待你判定」那类的 act 已经是空了，
+                     通知页这里只还会出现「接受 / 拒绝」（见证席邀请）。
+               ⚠️ 下面的 expired 灰字加了 `&& item.actLabel` ——
+                  「待你判定」过期后 actLabel 也是空的，
+                  不加这个条件会渲染出一个空白的灰块。 -->
           <view class="notif-acts" wx:if="{{item.act}}">
             <text class="notif-act ghost" wx:if="{{item.act === 'replyInvite'}}"
                   data-id="{{item.id}}" catchtap="declineInvite">拒绝</text>
             <text class="notif-act" data-id="{{item.id}}" catchtap="doAction">{{item.actLabel}}</text>
           </view>
-          <text class="notif-act expired" wx:if="{{item.expired}}">{{item.actLabel}}</text>
+          <text class="notif-act expired" wx:if="{{item.expired && item.actLabel}}">{{item.actLabel}}</text>
 
           <view class="notif-dot" wx:if="{{item.unread}}"></view>
         </view>

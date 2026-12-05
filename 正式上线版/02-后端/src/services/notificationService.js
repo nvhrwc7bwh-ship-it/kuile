@@ -380,8 +380,31 @@ async function pendingVerdictNotifs(userId) {
         ts: deadlineAt.getTime(),
         tsText: expired ? '窗口已关闭' : ('还剩 ' + remainText(deadlineAt.getTime())),
         unread: true,
-        act: expired ? '' : 'goVerdict',
-        actLabel: expired ? '已过期' : '去判定',
+        /* ⚠️ 2026-12-05 用户口径：
+         *   「通知是提示有判定就行了，不需要在通知里给一个『去判定』的按钮，
+         *     这个按钮应该放首页。」
+         *
+         *   所以 act 置空 —— 通知页不再出现那个按钮。
+         *   但【整条通知还是可点的】（go 仍然是 witness），
+         *   点通知本身照样能进到那一局的判定页 ——
+         *   按钮只是「不再单独占一个视觉位」，不是把入口堵死。
+         *
+         *   为什么这样更好：
+         *   · 首页那张「N 个判定等你点」卡才是【主入口】——
+         *     它带倒计时、带全局的待办数量，一眼能看到「有几件事等我」
+         *   · 通知里每条都挂一个按钮 → 一屏下来全是重复的「去判定」，
+         *     反而把「有件事要做」这个信号稀释了
+         *   · 而「去判定」按钮放在首页，是【一个入口管所有待办】，
+         *     不需要每条通知都自己带一个
+         *
+         *   ⚠️ 顺带修掉一个老问题：
+         *   原来 expired 的时候 act='' 但 actLabel='已过期'，
+         *   而前端是 `wx:if="{{item.act}}"` 才渲染按钮、
+         *   `wx:if="{{item.expired}}"` 单独渲染一个灰字 ——
+         *   两套逻辑。现在 act 恒空，expired 那条灰字也没了，
+         *   过期了就显示「窗口已关闭」，干干净净。 */
+        act: '',
+        actLabel: '',
         expired,
         done: false,
         go: expired ? '' : 'witness',
