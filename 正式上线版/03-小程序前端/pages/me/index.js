@@ -19,6 +19,7 @@
  */
 const api = require('../../utils/api');
 const store = require('../../utils/store');
+const beta = require('../../utils/beta');
 
 Page({
   data: {
@@ -48,6 +49,19 @@ Page({
     showWitnessList: false,
     /* 「更多功能」折叠区默认收起（demo: fold() 的默认状态） */
     moreOpen: false,
+    /* ⚠️ 2026-12-05【切换账号】按钮要不要显示（内部工具）
+     *   口径：前端的 beta.SHOW_TEST_PANEL 开关。
+     *   —— 那个开关就是「要不要把内测面板展示给用户看」的展示开关，
+     *      内测期间是 true（按钮显示），对外发布前改成 false（按钮消失）。
+     *   —— 这里【不再额外发一个请求去问后端】：
+     *      万一后端 TEST_MODE 关了但前端开关还开着，
+     *      点进去会看到「测试通道未开启」的提示页 —— 不会出错，
+     *      而且省掉一个接口请求（这一页每次 onShow 都会 load）。
+     *   ⚠️ 上线前删除：本字段 + beta 的 require + goSwitchAccount 方法
+     *                    + pages/me/index.wxml 里那个按钮
+     *                    + pages/switchAccount/ 整个目录
+     *                    + app.json 里 "pages/switchAccount/index" 那一行 */
+    showSwitchAccount: beta.SHOW_TEST_PANEL,
     loading: true,
   },
 
@@ -195,6 +209,27 @@ Page({
    */
   goLogout() {
     wx.navigateTo({ url: '/pages/logout/index' });
+  },
+
+  /**
+   * 切换账号（内部工具）→ 跳到独立页面
+   * ---------------------------------------------------------------------------
+   *   ⚠️ 上线前删掉这个方法 + pages/switchAccount/ 整个目录
+   *      + app.json 里那一行 + index.wxml 里那个按钮。
+   *      删完之后「我的」页所有功能照常运行，一点影响都没有。
+   *
+   *   【它不影响任何业务逻辑】
+   *     押金、信用分、状态机、结算、鉴权 —— 一个字节都没改。
+   *     它只是把本地记的「测试账号编号」换成另一个，
+   *     然后调【已经存在的】POST /api/test/login 换一个登录态。
+   *
+   *   ⚠️【为什么这里【不判断】测试通道开没开】
+   *     判断放在 showSwitchAccount（onLoad 时查一次），
+   *     按钮整个 wx:if 掉 —— 通道没开就根本不显示这个入口，
+   *     用户连点都点不到。
+   */
+  goSwitchAccount() {
+    wx.navigateTo({ url: '/pages/switchAccount/index' });
   },
 
   /**

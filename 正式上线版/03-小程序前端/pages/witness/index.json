@@ -1,5 +1,9 @@
 {
-    "navigationBarTitleText":  "见证席",
-    "navigationStyle":  "custom",
-    "enablePullDownRefresh":  true
+    "navigationBarTitleText": "见证席",
+    "navigationStyle": "custom",
+    "enablePullDownRefresh": true,
+    "usingComponents": {
+        "k-icon": "/components/icon/index",
+        "k-seg": "/components/seg/index"
+    }
 }

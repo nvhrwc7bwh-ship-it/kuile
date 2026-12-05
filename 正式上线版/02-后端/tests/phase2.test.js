@@ -235,10 +235,24 @@ async function main() {
     assert.ok(/key:\s*'recruit'/.test(squareJs), '缺少「招募中」视图');
   });
 
-  await test('广场页的三组筛选条件都在（状态 / 周期 / 见证席强度）', () => {
-    assert.ok(/key:\s*'status'/.test(squareJs), '缺少「状态」筛选');
-    assert.ok(/key:\s*'days'/.test(squareJs), '缺少「周期」筛选');
-    assert.ok(/key:\s*'tier'/.test(squareJs), '缺少「见证席强度」筛选');
+  /* ⚠️ 2026-12-05 口径反转：广场的【筛选功能已下线】（用户口径）
+   *   「广场上的筛选功能，不需要了，删了吧，只保留搜索功能。」
+   *
+   *   所以这里【反过来断言】：
+   *     ① 三个视图（推荐 / 关注的人 / 招募中）必须还在
+   *     ② 三组筛选（状态 / 周期 / 见证席强度）必须【已经不在】了
+   *     ③ 搜索入口必须还在
+   *
+   *   【为什么后端不用改】
+   *   GET /api/flags 的 status / days / tier 参数【全都还在】——
+   *   它们是后端本来就有的，不是为了这个筛选功能新加的。
+   *   前端不再传 = 后端走它默认的「不过滤」分支。
+   */
+  await test('广场页的筛选功能已下线（不再有三组筛选，但搜索还在）', () => {
+    assert.ok(!/key:\s*'status'/.test(squareJs), '「状态」筛选还没删掉');
+    assert.ok(!/key:\s*'days'/.test(squareJs), '「周期」筛选还没删掉');
+    assert.ok(!/key:\s*'tier'/.test(squareJs), '「见证席强度」筛选还没删掉');
+    assert.ok(/goSearch/.test(squareJs), '搜索入口被误删了');
   });
 
   await test('双列瀑布流用 flex 实现（小程序不支持 Grid）', () => {

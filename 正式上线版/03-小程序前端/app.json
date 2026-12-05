@@ -35,6 +35,7 @@
     "pages/safeStop/index",
     "pages/depositAgreement/index",
     "pages/logout/index",
+    "pages/switchAccount/index",
     "pages/admin/index"
   ],
   "window": {

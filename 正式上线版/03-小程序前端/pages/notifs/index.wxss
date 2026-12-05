@@ -73,3 +73,60 @@
   vertical-align: middle;
   margin-left: 6rpx;
 }
+
+/* ---------------------------------------------------------------------------
+ * 六、分栏按钮：清掉小程序 button 的原生样式
+ * ---------------------------------------------------------------------------
+ * 【用户口径 · 2026-12-05】
+ *   「通知页面『全部』『判定邀请』这行的样式，
+ *     改成跟广场的『推荐、关注、招募中』的样式一样，
+ *     没点到的时候，是没有白色的。」
+ *
+ * 【为什么通知页跟广场页长得不一样】
+ *   广场页用的是 <k-seg> 组件 —— 组件自己的 wxss
+ *   （components/seg/index.wxss）里有这几条：
+ *     .seg-item      { margin:0; border:none; background:transparent; }
+ *     .seg-item::after { border:none; }
+ *   —— 它把小程序 <button> 的【原生边框和原生底色】清掉了，
+ *      所以未选中的按钮是【完全透明】的，只有选中态是白药丸。
+ *
+ *   通知页是自己手写的裸 <button>（因为要往里塞未读数徽标 .seg-n，
+ *   k-seg 组件只支持纯文字标签）——
+ *   没做这个清理，于是每个按钮都带着小程序的原生底色
+ *   （真机是 #F7F7F7 的浅灰，preview 里是 rgb(240,240,240)），
+ *   看起来就【像没选中的也是白的】，跟广场页对不上。
+ *
+ * 【这次改什么】
+ *   ① .notif-seg button  → 去掉原生边框 / 底色 / 默认外边距
+ *      （未选中 = 完全透明，跟广场页一致）
+ *   ② .notif-seg button::after → 去掉小程序 button 的伪元素边框
+ *   ③ .notif-seg button.on → 显式写白色药丸
+ *      （tokens 的 .seg button.on 已经写了，这里再写一遍是【兜底】——
+ *        权重更高，确保「选中的那个」一定是白底，
+ *        不会被 ① 的 transparent 盖掉）
+ *   ④ 字号 26rpx → 跟广场页的 .sq-seg button 完全一致
+ *
+ * 【⚠️ 只改这一页】
+ *   全部写在 pages/notifs/index.wxss 里，
+ *   全局的 .seg / .sq-seg / tokens 一个字节都没动。
+ * ------------------------------------------------------------------------- */
+
+.notif-seg button {
+  margin: 0;
+  border: none;
+  background: transparent;
+  text-align: center;
+  /* 字号跟广场页的 .sq-seg button 对齐（26rpx） */
+  font-size: 26rpx;
+}
+
+.notif-seg button::after {
+  border: none;
+}
+
+/* 选中态：白药丸（与 tokens 的 .seg button.on 一致，这里兜底） */
+.notif-seg button.on {
+  background: #FFFFFF;
+  color: #1C1613;
+  box-shadow: 0 2rpx 4rpx rgba(74,52,32,.04), 0 4rpx 16rpx rgba(74,52,32,.05);
+}

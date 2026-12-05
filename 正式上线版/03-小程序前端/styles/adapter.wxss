@@ -72,10 +72,40 @@ swiper-item {
  *     app.js 统一拦截 Page()，给每个页面注入 statusBarHeight（px）
  *     各页面写：<view class="status-bar" style="height:{{statusBarHeight}}px">
  *   —— 行内 style 会覆盖这里的 height。
- *   这里的 env() 只作为「行内 style 还没生效时」的兜底。 */
+ *   这里的 env() 只作为「行内 style 还没生效时」的兜底。
+ *
+ * ⚠️【2026-12-05：这里加了 sticky —— 堵住「内容从状态栏底下穿过去」】
+ *   【原来这里只是个【空占位】，会带来一个全局性的视觉 bug】
+ *     .status-bar 在文档流里排在 .navbar 前面 —— 一滚动它就跟着内容滚走了，
+ *     于是屏幕最顶上那条 0~statusBarHeight 的区域【没人覆盖】，
+ *     正文内容就从那条缝里穿过去（在时钟/电量底下滚），
+ *     同时 .navbar 因为 top:statusBarHeight 而停在下面 44px，
+ *     看着就像「一个浮在屏幕上的标签」，上面还空着一块。
+ *
+ *   【修法：让它自己也吸顶，并盖上不透明背景】
+ *     · position: sticky; top: 0
+ *       —— 它本来就是文档流第一个元素，flow 位置恒为 0，
+ *          所以 sticky 之后会【永远钉在 0~statusBarHeight】，
+ *          正好把那条缝封死。
+ *     · background: #FAF7F4
+ *       —— 跟页面底色（page 的 background）一致，
+ *          跟下面那条 .navbar 连成【一整块实心顶栏】，看不出接缝。
+ *     · z-index: 11
+ *       —— 必须【比 .navbar 的 10 大】：
+ *          .navbar 用的是 top: statusBarHeight（它要停在状态栏下面躲胶囊），
+ *          两者靠 z-index 排序时状态栏要在上面，
+ *          正文滚过去时才能被它挡住，而不是从它上面钻出来。
+ *
+ *   【⚠️ 这样改不用动任何页面的 wxml】
+ *     .navbar 的 top: statusBarHeight 【一个字都没改】，
+ *     胶囊避让逻辑（margin-right: capsuleGap）也完全不受影响。 */
 .status-bar {
   height: env(safe-area-inset-top);
   min-height: 20rpx;
+  position: sticky;
+  top: 0;
+  z-index: 11;
+  background: #FAF7F4;
 }
 
 /* --------------------------------------------------------------------------

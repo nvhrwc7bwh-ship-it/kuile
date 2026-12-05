@@ -301,6 +301,35 @@
           </view>
           <k-icon name="chevR" color="#B3A79A" size="26" />
         </view>
+        <!-- ⚠️ 2026-12-05【切换账号】（内部工具 · 上线前删掉）
+             —— 管理员自己用的快速切号入口，方便验证多角色流程
+                （发起人 / 见证席 / 围观群众）。
+             —— 位置：放在「退出当前账号」下面。
+             —— ⚠️【它不影响任何业务逻辑】
+                  押金、信用分、状态机、结算、鉴权 —— 一个字节都没改。
+                  它只是把本地记的「测试账号编号」换成另一个，
+                  然后调【已经存在的】POST /api/test/login 换一个登录态。
+             —— ⚠️【上线前删除清单】
+                  ① pages/switchAccount/ 整个目录
+                  ② app.json 里 "pages/switchAccount/index" 那一行
+                  ③ 本页这个按钮（这一整段）
+                  ④ pages/me/index.js 里的 goSwitchAccount 方法
+                     + showSwitchAccount 字段
+                  ⑤ pages/me/index.js 顶部的
+                     `const beta = require('../../utils/beta');`
+             —— 【为什么整个按钮都包在 wx:if 里】
+                  后端测试通道没开（TEST_MODE=false）时，
+                  按钮根本不显示 —— 正式环境里用户看不到这个入口。 -->
+        <view class="row tap" wx:if="{{showSwitchAccount}}" bindtap="goSwitchAccount">
+          <view class="row-icon">
+            <k-icon name="refresh" color="#FF6B00" size="28" />
+          </view>
+          <view class="row-main">
+            <text class="row-title">切换账号</text>
+            <text class="row-sub">内测工具 · 快速切换测试账号</text>
+          </view>
+          <k-icon name="chevR" color="#B3A79A" size="26" />
+        </view>
       </view>
     </view>
   </block>

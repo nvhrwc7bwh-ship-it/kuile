@@ -1300,6 +1300,12 @@ const MOCKS = {
    * ================================================================== */
   'square': {
     view: 'rec',
+    /* ⚠️ 2026-12-05：广场页的头部（标题栏 + 标签行）现在是【吸顶】的，
+       top 由 statusBarHeight 决定。
+       预览里这个值是空的 → style="top:px" 是个无效值，
+       浏览器就当成 top:auto，吸顶效果看不出来。
+       这里给一个典型 iPhone 值（44px），好验收吸顶对不对。 */
+    statusBarHeight: 44,
     views: [
       { key: 'rec', label: '推荐' },
       { key: 'follow', label: '关注的人' },
@@ -1464,50 +1470,16 @@ const MOCKS = {
     loading: false,
     loadingMore: false,
     hasMore: false,
-    showFilter: false,
-    filterGroups: [
-      {
-        key: 'status',
-        title: '状态',
-        options: [
-          { val: 'all', label: '全部', on: true },
-          { val: 'running', label: '进行中', on: false },
-          { val: 'ending', label: '即将结算', on: false },
-          { val: 'broken', label: '已断卡', on: false },
-          { val: 'ended', label: '已结束', on: false },
-        ],
-      },
-      {
-        key: 'days',
-        title: '周期',
-        options: [
-          { val: 'all', label: '全部', on: true },
-          { val: '7', label: '7 天', on: false },
-          { val: '14', label: '14 天', on: false },
-          { val: '30', label: '30 天', on: false },
-          { val: '90', label: '90 天', on: false },
-        ],
-      },
-      {
-        key: 'tier',
-        title: '见证席强度',
-        options: [
-          { val: 'all', label: '全部', on: true },
-          { val: 'T0', label: 'T0', on: false },
-          { val: 'T1', label: 'T1', on: false },
-          { val: 'T2', label: 'T2', on: false },
-          { val: 'T3', label: 'T3', on: false },
-        ],
-      },
-    ],
-    filter: { status: 'all', days: 'all', tier: 'all' },
-    filterLabel: '',
-    filterCount: 0,
+    /* ⚠️ 2026-12-05：筛选删了，showFilter / filterGroups / filter /
+       filterLabel / filterCount 这几个字段连同下面那个
+       「square-filter」的 mock 一起删掉。 */
     now: 0,
   },
   /* 广场 · 关注的人（卡片上有「已关注」角标） */
   'square-follow': {
     view: 'follow',
+    /* ⚠️ 2026-12-05：见上面 square 的 mock —— 吸顶需要 statusBarHeight */
+    statusBarHeight: 44,
     views: [
       { key: 'rec', label: '推荐' },
       { key: 'follow', label: '关注的人' },
@@ -1580,71 +1552,14 @@ const MOCKS = {
     loading: false,
     loadingMore: false,
     hasMore: false,
-    showFilter: false,
-    filterGroups: [],
-    filter: { status: 'all', days: 'all', tier: 'all' },
-    filterLabel: '',
-    filterCount: 0,
-    now: 0,
-  },
-  /* 广场 · 筛选抽屉打开的样子 */
-  'square-filter': {
-    view: 'rec',
-    views: [
-      { key: 'rec', label: '推荐' },
-      { key: 'follow', label: '关注的人' },
-      { key: 'recruit', label: '招募中' },
-    ],
-    list: [],
-    total: 128,
-    page: 1,
-    loading: false,
-    loadingMore: false,
-    hasMore: false,
-    showFilter: true,
-    filterGroups: [
-      {
-        key: 'status',
-        title: '状态',
-        options: [
-          { val: 'all', label: '全部', on: false },
-          { val: 'running', label: '进行中', on: true },
-          { val: 'ending', label: '即将结算', on: false },
-          { val: 'broken', label: '已断卡', on: false },
-          { val: 'ended', label: '已结束', on: false },
-        ],
-      },
-      {
-        key: 'days',
-        title: '周期',
-        options: [
-          { val: 'all', label: '全部', on: true },
-          { val: '7', label: '7 天', on: false },
-          { val: '14', label: '14 天', on: false },
-          { val: '30', label: '30 天', on: false },
-          { val: '90', label: '90 天', on: false },
-        ],
-      },
-      {
-        key: 'tier',
-        title: '见证席强度',
-        options: [
-          { val: 'all', label: '全部', on: true },
-          { val: 'T0', label: 'T0', on: false },
-          { val: 'T1', label: 'T1', on: false },
-          { val: 'T2', label: 'T2', on: false },
-          { val: 'T3', label: 'T3', on: false },
-        ],
-      },
-    ],
-    filter: { status: 'running', days: 'all', tier: 'all' },
-    filterLabel: '进行中',
-    filterCount: 1,
+    /* ⚠️ 2026-12-05：筛选删了（见上面 square 的 mock） */
     now: 0,
   },
   /* 广场 · 招募中（一列横条） */
   'square-recruit': {
     view: 'recruit',
+    /* ⚠️ 2026-12-05：见上面 square 的 mock —— 吸顶需要 statusBarHeight */
+    statusBarHeight: 44,
     views: [
       { key: 'rec', label: '推荐' },
       { key: 'follow', label: '关注的人' },
@@ -1693,11 +1608,7 @@ const MOCKS = {
     loading: false,
     loadingMore: false,
     hasMore: false,
-    showFilter: false,
-    filterGroups: [],
-    filter: { status: 'all', days: 'all', tier: 'all' },
-    filterLabel: '',
-    filterCount: 0,
+    /* ⚠️ 2026-12-05：筛选删了（见上面 square 的 mock） */
     now: 0,
   },
   /* 空态 */
@@ -2354,9 +2265,9 @@ const MOCKS = {
     ],
     poolSortDesc: '互动次数多的优先',
     poolList: [
-      { userId: 'usr_c', name: '苏晓', avatar: '', creditScore: 92, witnessRate: 0.96, witnessRatePct: 96, witnessDone: 24, interactionCount: 138 },
-      { userId: 'usr_d', name: '老陈', avatar: '', creditScore: 78, witnessRate: 0.83, witnessRatePct: 83, witnessDone: 11, interactionCount: 64 },
-      { userId: 'usr_e', name: '阿饼', avatar: '', creditScore: 65, witnessRate: 0.71, witnessRatePct: 71, witnessDone: 7, interactionCount: 31 },
+      { userId: 'usr_c', name: '苏晓', avatar: '', creditScore: 92, witnessRate: 0.96, witnessRatePct: 96, witnessDone: 24, interactionCount: 138, inviteDisabled: false, inviteBtnText: '邀请' },
+      { userId: 'usr_d', name: '老陈', avatar: '', creditScore: 78, witnessRate: 0.83, witnessRatePct: 83, witnessDone: 11, interactionCount: 64, inviteDisabled: true, inviteBtnText: '待接受' },
+      { userId: 'usr_e', name: '阿饼', avatar: '', creditScore: 65, witnessRate: 0.71, witnessRatePct: 71, witnessDone: 7, interactionCount: 31, inviteDisabled: false, inviteBtnText: '邀请' },
     ],
     showPick: false,
     pickDecision: '',
@@ -2364,6 +2275,33 @@ const MOCKS = {
     submitting: false,
     showApply: false,
     applyText: '',
+  },
+
+  /* ==================================================================
+   * 见证席候选池（独立页 pages/witnessPool）
+   * ------------------------------------------------------------------
+   * 【为什么要单独造】
+   *   候选池有两套实现：
+   *     · pages/witness  的 mode=pool 模式（从首页「找人当见证席」进）
+   *     · pages/witnessPool 独立页（从见证席收益页进）
+   *   两套的排序控件和「邀请」按钮长得不一样，必须分别肉眼验收。
+   * ================================================================== */
+  witnessPool: {
+    loading: false,
+    flagId: 'flg_a',
+    sort: 'relation',
+    sorts: [
+      { key: 'relation', label: '关联度', desc: '互动次数多的优先' },
+      { key: 'credit', label: '信用分', desc: '信用分从高到低' },
+      { key: 'rate', label: '成立率', desc: '见证席成立率从高到低' },
+    ],
+    sortDesc: '互动次数多的优先',
+    list: [
+      { userId: 'usr_c', name: '苏晓', avatar: '', initial: '苏', creditScore: 92, rate: 96, witnessDone: 24, interactionCount: 138, relationText: '互动 138 次', relationCls: 'tag-mint', inviteDisabled: false, inviteBtnText: '邀请' },
+      { userId: 'usr_d', name: '老陈', avatar: '', initial: '老', creditScore: 78, rate: 83, witnessDone: 11, interactionCount: 64, relationText: '互动 64 次', relationCls: 'tag-mint', inviteDisabled: true, inviteBtnText: '待接受' },
+      { userId: 'usr_e', name: '阿饼', avatar: '', initial: '阿', creditScore: 65, rate: 71, witnessDone: 7, interactionCount: 31, relationText: '', relationCls: 'tag-mint', inviteDisabled: false, inviteBtnText: '邀请' },
+    ],
+    showRule: false,
   },
 
   /* ==================================================================
@@ -2422,6 +2360,10 @@ const MOCKS = {
     followingCount: 13,
     supervisedCount: 6,
     loading: false,
+    /* ⚠️ 2026-12-05【切换账号】按钮（内部工具）
+     *   真实页面里它由 beta.SHOW_TEST_PANEL 决定 ——
+     *   预览时直接给 true，好验收这个按钮长什么样。 */
+    showSwitchAccount: true,
     /* 微信资料卡（点头像/名字会弹）—— 预览时开着，好验收视觉 */
     showWechatProfile: true,
     /* 「我见证过的 Flag」半屏（2026-12-05 新增）
@@ -2706,6 +2648,26 @@ const MOCKS = {
     testSelected: null,
     testLogging: false,
   },
+
+  /* ==================================================================
+   * 切换账号（pages/switchAccount）
+   * ------------------------------------------------------------------
+   * 【这是内部工具页，上线前删掉】
+   *   跟登录页那个「测试账号」面板是同一套东西，
+   *   只是从「我的」页也能进，不用先退出登录。
+   * ================================================================== */
+  'switchAccount': {
+    loading: false,
+    testAvailable: true,
+    testAccounts: [
+      { id: 'usr_test_01', label: '01 user-01 · 信用 54', nickname: 'user-01', creditScore: 54, creditTier: '普通', isNewUser: false },
+      { id: 'usr_test_02', label: '02 user-02 · 信用 45', nickname: 'user-02', creditScore: 45, creditTier: '普通', isNewUser: false },
+      { id: 'usr_test_03', label: '03 user-03 · 信用 57', nickname: 'user-03', creditScore: 57, creditTier: '普通', isNewUser: false },
+    ],
+    testIndex: 0,
+    testSelected: { id: 'usr_test_01', label: '01 user-01 · 信用 54', nickname: 'user-01', creditScore: 54, creditTier: '普通', isNewUser: false },
+    testLogging: false,
+  },
 };
 
 /* -------------------------------------------------------------------------- */
@@ -2950,7 +2912,16 @@ function main() {
     background: #FAF7F4;
     min-height: 100vh;
     box-shadow: 0 8px 30px rgba(0,0,0,.12);
-    overflow: hidden;
+    /* ⚠️ 2026-12-05【这里原来有 overflow:hidden —— 已删】
+     *   overflow:hidden 会让【子孙元素的 position:sticky 失效】——
+     *   浏览器把 overflow:hidden 的元素当成滚动容器，
+     *   sticky 就变成「相对这个容器吸顶」，而不是相对视口。
+     *   结果就是广场页那个吸顶的头部（标题栏 + 标签行）
+     *   在预览里【根本不动】，看着像功能没生效。
+     *   真机上小程序没有这个限制，所以这是【纯预览问题】。
+     *   —— 删掉 overflow:hidden 后圆角会露出来，
+     *      用 border-radius + overflow 移到内层 .preview-body 不划算，
+     *      干脆只保留圆角不裁剪（预览是给眼睛看的，不是给产品看的）。 */
   }
   .preview-bar {
     padding: 8px 12px;

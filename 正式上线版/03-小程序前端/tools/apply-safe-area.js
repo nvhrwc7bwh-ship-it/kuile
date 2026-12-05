@@ -46,20 +46,34 @@ const PAGES_DIR = path.resolve(__dirname, '..', 'pages');
  * ⚠️ 标签可能跨行（> 换行 </view>），
  *    所以统一只匹配到【开标签】的 class 为止，
  *    在开标签后面插入 style —— 后面原有的属性（bindtap 等）全部保留。
+ *
+ * ⚠️【幂等是怎么做的 —— 2026-12-05 修的】
+ *   以前这段脚本【不是幂等的】：
+ *   它只认 class，不看已有的 style 属性，
+ *   于是每跑一次就把 style="top:{{statusBarHeight}}px"
+ *   【再贴一遍】，最后变成：
+ *     <view class="navbar" style="top:xx" style="top:xx">
+ *   —— 一堆重复的 style 属性（小程序会报属性重复的警告，
+ *     HTML 预览里后一个会盖掉前一个，看起来【好像没事】，
+ *     所以一直没被发现）。
+ *
+ *   现在改成：【只在这个开标签里【还没有】对应的 style 时才插】。
+ *   用正则的负向前瞻 (?![^>]*\bstyle=) 实现 ——
+ *   「从 class= 往后到 > 之前，不许再出现 style=」。
  * ------------------------------------------------------------------------- */
 
 /** ① 状态栏占位 */
-const STATUS_BAR_FROM = /<view\s+class="status-bar"/g;
+const STATUS_BAR_FROM = /<view\s+class="status-bar"(?![^>]*\bstyle=)/g;
 const STATUS_BAR_TO = '<view class="status-bar" style="height:{{statusBarHeight}}px"';
 
 /** ② 导航栏 sticky 停靠点（navbar / navbar navbar-big 等变体） */
-const NAVBAR_FROM = /<view\s+class="navbar(\s[^"]*)?"/g;
+const NAVBAR_FROM = /<view\s+class="navbar(\s[^"]*)?"(?![^>]*\bstyle=)/g;
 const NAVBAR_TO = function (m, attrs) {
   return '<view class="navbar' + (attrs || '') + '" style="top:{{statusBarHeight}}px"';
 };
 
 /** ③ 右侧按钮区避让胶囊 */
-const NAV_ACTION_FROM = /<view\s+class="navbar-action"/g;
+const NAV_ACTION_FROM = /<view\s+class="navbar-action"(?![^>]*\bstyle=)/g;
 const NAV_ACTION_TO = '<view class="navbar-action" style="margin-right:{{capsuleGap}}px"';
 
 /* ---------------------------------------------------------------------------
@@ -99,6 +113,14 @@ function main() {
        *   attrs 以空格开头      → navbar navbar-big，要改
        *   attrs 以其它字符开头  → navbar-action 之类，跳过 */
       if (attrs && !/^\s/.test(attrs)) return m;
+      /* ⚠️ 2026-12-05【例外：.sq-nav —— 广场页的「不吸顶标题栏」】
+       *   广场页把「标题栏 + 标签行」合进了外层 .sq-head 容器，
+       *   由外层负责 sticky（top = 状态栏高度）。
+       *   里面的 .sq-nav 用 position:relative —— 如果这里再给它注入
+       *   style="top:{{statusBarHeight}}px"，它就会【整体往下挪一段】，
+       *   标题栏和标签行之间裂开一条缝。
+       *   所以带 sq-nav 的这一行要跳过。 */
+      if (/\bsq-nav\b/.test(attrs || '')) return m;
       counts.nav += 1;
       return NAVBAR_TO(m, attrs);
     });

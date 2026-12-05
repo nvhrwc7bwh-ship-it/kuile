@@ -133,11 +133,17 @@
           <text class="section-sub">{{poolSortDesc}}</text>
         </view>
 
-        <view class="seg">
-          <button wx:for="{{poolSorts}}" wx:key="key"
-                  class="{{poolSort === item.key ? 'on' : ''}}"
-                  bindtap="setPoolSort" data-key="{{item.key}}">{{item.label}}</button>
-        </view>
+        <!-- ⚠️ 2026-12-05【排序控件换成 <k-seg>】
+             原来这里是一串裸 <button>（class="{{poolSort === item.key ? 'on' : ''}}"），
+             小程序 <button> 自带灰底 + 边框（#F8F8F8 + ::after 描边），
+             所以没选中的「信用分 / 成立率」是灰的、还有一圈边框，
+             跟广场的「推荐 / 关注的人 / 招募中」完全不是一个样子。
+
+             现在直接用 <k-seg>（跟广场同一个组件）：
+             未选中 = 透明（透出灰药丸底 #F0E9E1），选中 = 白色药丸。
+             ⚠️ .seg-item 的样式由 components/seg/index.wxss 提供，
+                这里不用再写任何 .seg 相关的样式。 -->
+        <k-seg items="{{poolSorts}}" value="{{poolSort}}" bind:change="onPoolSortChange" />
 
         <view class="list">
           <view class="row" wx:for="{{poolList}}" wx:key="userId">
@@ -149,9 +155,14 @@
             <view class="row-acts" wx:if="{{flagId}}">
               <!-- ⚠️ 2026-12-04：按钮四态（跟 pages/witnessPool 一致）
                    已是见证席 / 待接受 / 已报名 → 置灰；邀请 → 可点 -->
-              <button class="btn btn-plain btn-sm" wx:if="{{item.inviteDisabled}}" disabled>{{item.inviteBtnText}}</button>
-              <button class="btn btn-plain btn-sm" wx:else
-                      bindtap="inviteFromPool" data-uid="{{item.userId}}">{{item.inviteBtnText}}</button>
+              <!-- ⚠️ 2026-12-05：改用 <view> + .pool-invite
+                   尺寸对齐首页「1 个判定等你点」那张卡的「去处理」按钮
+                   （pages/index/index.wxss 的 .task-btn）。
+                   用 <view> 而不是 <button>：小程序的 button 自带 UA 样式
+                   （line-height:1.55555），跟页面 CSS 打架会把字切掉一截。 -->
+              <view class="pool-invite pool-invite-off" wx:if="{{item.inviteDisabled}}">{{item.inviteBtnText}}</view>
+              <view class="pool-invite" wx:else
+                    bindtap="inviteFromPool" data-uid="{{item.userId}}">{{item.inviteBtnText}}</view>
             </view>
           </view>
         </view>

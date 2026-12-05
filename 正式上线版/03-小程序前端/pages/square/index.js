@@ -18,6 +18,26 @@
  * 【筛选是半屏抽屉，不是独立页面】
  *   筛选是【调节动作】不是【目的地】——
  *   独立页面会让用户以为「进了另一个地方」，回退还得再点一次。
+ *
+ * ⚠️【2026-12-05：筛选功能【删掉了】】
+ *   用户口径：「广场上的筛选功能，不需要了，删了吧，只保留搜索功能。」
+ *
+ *   【删的是什么】
+ *     · 导航栏上的漏斗按钮（+ 它角标上的条件数）
+ *     · 半屏筛选抽屉（状态 / 周期 / 见证席强度 三组 chips）
+ *     · 筛选状态条（"进行中 · 30 天" 那一行）
+ *     · 空态里的「清除筛选」按钮
+ *
+ *   【后端 / 接口 / 数据库：一个字节都没改】
+ *     GET /api/flags 的 status / days / tier 参数全都还在，
+ *     前端只是【不再传了】——
+ *     不传 = 后端走它本来就设计好的「不过滤」分支，行为完全正常。
+ *     （这三个参数是后端本来就有的，不是为了筛选新加的，
+ *       所以删前端不需要动后端任何一行。）
+ *
+ *   【为什么删】
+ *     筛选要开抽屉、选条件、关抽屉 —— 而广场的核心体验是【刷推荐流】。
+ *     命中率不高的筛选器，反而把推荐流这个核心功能挤掉了。
  */
 const api = require('../../utils/api');
 
@@ -27,52 +47,6 @@ const VIEWS = [
   { key: 'follow', label: '关注的人' },
   { key: 'recruit', label: '招募中' },
 ];
-
-/** 筛选条件（demo: filterPanel 里的三组 chips） */
-const FILTER_GROUPS = [
-  {
-    key: 'status',
-    title: '状态',
-    options: [
-      { val: 'all', label: '全部' },
-      { val: 'running', label: '进行中' },
-      { val: 'ending', label: '即将结算' },
-      { val: 'broken', label: '已断卡' },
-      { val: 'ended', label: '已结束' },
-    ],
-  },
-  {
-    key: 'days',
-    title: '周期',
-    options: [
-      { val: 'all', label: '全部' },
-      { val: '7', label: '7 天' },
-      { val: '14', label: '14 天' },
-      { val: '30', label: '30 天' },
-      { val: '90', label: '90 天' },
-    ],
-  },
-  {
-    key: 'tier',
-    title: '见证席强度',
-    options: [
-      { val: 'all', label: '全部' },
-      { val: 'T0', label: 'T0' },
-      { val: 'T1', label: 'T1' },
-      { val: 'T2', label: 'T2' },
-      { val: 'T3', label: 'T3' },
-    ],
-  },
-];
-
-/** demo 的状态映射 → 数据库 status 枚举 */
-const STATUS_MAP = {
-  all: '',
-  running: 'running,prep,settling',
-  ending: 'settling',
-  broken: 'failed',
-  ended: 'success,failed',
-};
 
 /** demo 的状态 → 卡片上的状态标签样式（对齐 demo 的 statusPill） */
 const STATUS_PILL = {
@@ -94,37 +68,13 @@ const STATUS_TEXT = {
 };
 
 /**
- * 给每个 chip 预计算「选中没选中」
- * ---------------------------------------------------------------------------
- * 【为什么不直接写 filter[grp.key] === opt.val】
- *   ① WXML 里 `filter[grp.key]` 这种「对象动态取值」在预览器的表达式
- *      求值器里不支持，嵌套下标会被当成 undefined —— 预览里 chip 全是灰的。
- *   ② 就算预览支持，动态下标在小程序里也是每次渲染都要重新求值。
- *   所以在 JS 里算好 `on: true/false`，WXML 直接用。
- *
- * ⚠️【为什么这个函数必须在模块顶层，不能写成 Page 的方法】
- *   Page({ data: {...} }) 里的 data 是在【文件被 require 的那一刻】求值的。
- *   那时 `this` 还是 CommonJS 的模块上下文，**不是页面实例** ——
- *   页面方法要等 Page() 内部构造完实例后才挂上去。
- *   所以在 data 里写 `this.decorateFilterGroups(...)` 会直接抛
- *   「this.decorateFilterGroups is not a function」，
- *   页面在【注册阶段】就崩了 —— 白屏，连 onLoad 都进不去。
- *
- *   同理，模块级函数里也不能用 this.data（页面还不存在），
- *   所以它必须是【纯函数】：只吃 filter、只吐结果。
+ * ⚠️ 2026-12-05【原来这里有个 decorateFilterGroups(filter)】
+ *   —— 给筛选抽屉的每个 chip 预计算「选中没选中」。
+ *   —— 筛选功能删掉了，这个函数一起删。
+ *   （它必须放在模块顶层，不能写成 Page 的方法 ——
+ *     Page({ data: {...} }) 的 data 是在文件被 require 的那一刻求值的，
+ *     那时 this 还是模块上下文，不是页面实例。）
  */
-function decorateFilterGroups(filter) {
-  return FILTER_GROUPS.map(grp => ({
-    key: grp.key,
-    title: grp.title,
-    options: grp.options.map(opt => ({
-      val: opt.val,
-      label: opt.label,
-      on: filter[grp.key] === opt.val,
-    })),
-  }));
-}
-
 Page({
   data: {
     /* ---- 视图 ---- */
@@ -140,11 +90,14 @@ Page({
     hasMore: true,
 
     /* ---- 筛选 ---- */
-    showFilter: false,
-    filterGroups: decorateFilterGroups({ status: 'all', days: 'all', tier: 'all' }),
-    filter: { status: 'all', days: 'all', tier: 'all' },
-    filterLabel: '',
-    filterCount: 0,
+    /* ⚠️ 2026-12-05：筛选删了，这一组字段（showFilter / filterGroups /
+       filter / filterLabel / filterCount）全部删掉。
+       —— showFilter   控制筛选抽屉的显示
+       —— filterGroups 抽屉里那三组 chips
+       —— filter       当前生效的条件
+       —— filterLabel  条件条上的文案（"进行中 · 30 天"）
+       —— filterCount  导航栏漏斗角标上的数字 */
+
     /* ---- 招募倒计时 ---- */
     now: 0,
   },
@@ -181,10 +134,15 @@ Page({
     const page = more ? (this.data.page || 1) + 1 : 1;
     this.setData(more ? { loadingMore: true } : { loading: true });
 
-    const f = this.data.filter;
-
     /* ---- 组装查询参数 ----
-     * ⚠️【为什么不能直接写 `status: STATUS_MAP[f.status] || undefined`】
+     * ⚠️ 2026-12-05【筛选删了，所以这里不再传 status / days / tier】
+     *   以前是按筛选条件拼的：
+     *     const st = STATUS_MAP[f.status];
+     *     if (st) params.status = st;
+     *     if (f.days !== 'all') params.days = f.days;
+     *     if (f.tier !== 'all') params.tier = f.tier;
+     *
+     *   ⚠️【为什么不写成 `status: undefined` 了事】
      *   wx.request 序列化 GET 参数时用的是
      *     encodeURIComponent(key) + '=' + encodeURIComponent(value)
      *   而 encodeURIComponent(undefined) 的结果是字符串 'undefined'（不是空）——
@@ -192,8 +150,8 @@ Page({
      *   再拿它去拼 WHERE f.status IN ('undefined') —— 永远 0 行，
      *   广场于是永远是空的（实测症状，跟 Flag 数量无关）。
      *
-     *   所以这里【只往 params 里塞真正要传的键】：
-     *   不传 → 后端走它本来就设计好的默认分支（不加任何过滤条件）。
+     *   现在【一个都不传】：后端走它本来就设计好的默认分支
+     *   （不加任何过滤条件）—— 行为完全正常。
      *   接口契约（路径 / 参数名 / 响应结构）一个字都没变。
      */
     const params = {
@@ -201,10 +159,6 @@ Page({
       page: page,
       size: 20,
     };
-    const st = STATUS_MAP[f.status];
-    if (st) params.status = st;
-    if (f.days !== 'all') params.days = f.days;
-    if (f.tier !== 'all') params.tier = f.tier;
 
     return api.get('/api/flags', params).then(function (res) {
       if (!res || res.code !== 0) {
@@ -305,69 +259,6 @@ Page({
     this.loadList();
   },
 
-  /** 打开筛选抽屉 */
-  openFilter() {
-    this.setData({ showFilter: true });
-  },
-
-  closeFilter() {
-    this.setData({ showFilter: false });
-  },
-
-  /** 选一个筛选条件（点了就生效，不用等「确定」） */
-  pickFilter(e) {
-    const key = e.currentTarget.dataset.key;
-    const val = e.currentTarget.dataset.val;
-    if (!key) return;
-    const filter = Object.assign({}, this.data.filter);
-    filter[key] = val;
-    this.setData({ filter: filter, filterGroups: decorateFilterGroups(filter) });
-    this.applyFilter();
-  },
-
-  /** 清除条件 */
-  clearFilter() {
-    const filter = { status: 'all', days: 'all', tier: 'all' };
-    this.setData({ filter: filter, filterGroups: decorateFilterGroups(filter) });
-    this.applyFilter();
-  },
-
-  /** 应用筛选（重新拉列表 + 刷新条件标签） */
-  applyFilter() {
-    this.setData({
-      filterLabel: this.buildFilterLabel(),
-      filterCount: this.countFilter(),
-      list: [],
-      page: 1,
-      hasMore: true,
-    });
-    this.loadList();
-  },
-
-  /** 条件可读描述（demo: squareFilterLabel） */
-  buildFilterLabel() {
-    const f = this.data.filter;
-    const bits = [];
-    const stMap = {
-      running: '进行中', ending: '即将结算',
-      broken: '已断卡', ended: '已结束',
-    };
-    if (f.status !== 'all') bits.push(stMap[f.status] || f.status);
-    if (f.days !== 'all') bits.push(f.days + ' 天');
-    if (f.tier !== 'all') bits.push(f.tier);
-    return bits.join(' · ');
-  },
-
-  /** 生效中的条件条数（导航栏图标上的小角标） */
-  countFilter() {
-    const f = this.data.filter;
-    let n = 0;
-    if (f.status !== 'all') n++;
-    if (f.days !== 'all') n++;
-    if (f.tier !== 'all') n++;
-    return n;
-  },
-
   /* ---------------- 点赞 / 监督 ---------------- */
 
   toggleLike(e) {
@@ -424,7 +315,4 @@ Page({
   goSearch() {
     wx.navigateTo({ url: '/pages/userSearch/index' });
   },
-
-  /** 空函数 —— 阻止弹层内点击冒泡 */
-  noop() {},
 });

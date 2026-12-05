@@ -1,0 +1,86 @@
+<!-- ============================================================================
+     切换账号（内部工具 · 上线前删掉整个 pages/switchAccount/ 目录）
+     ============================================================================
+     ⚠️【这个页面是干什么的】
+       选一个预置的测试账号，立刻切过去 —— 用来验证多角色流程
+       （发起人 / 见证席 / 围观群众）。
+
+     ⚠️【它不影响任何业务逻辑】
+       押金、信用分、状态机、结算、鉴权 —— 一个字节都没改。
+       它只是把「测试账号编号」换成另一个，然后调【已经存在的】
+       POST /api/test/login 换一个登录态 —— 跟登录页那个面板同一条路径。
+     ============================================================================ -->
+<view class="page sa-page">
+
+  <view class="status-bar" style="height:{{statusBarHeight}}px"></view>
+
+  <!-- 导航栏 -->
+  <view class="navbar" style="top:{{statusBarHeight}}px">
+    <view class="navbar-back" bindtap="onBack">
+      <k-icon name="chevL" color="#1C1613" size="30" />
+    </view>
+    <text class="navbar-title">切换账号</text>
+    <view class="navbar-action" style="margin-right:{{capsuleGap}}px"></view>
+  </view>
+
+  <!-- 加载中 -->
+  <view class="loading-text" wx:if="{{loading}}">加载中…</view>
+
+  <!-- ============ 测试账号选择面板 ============
+       ⚠️ 复用登录页那套 .test-* 样式（app.wxss 里）——
+          视觉口径一致：一看就知道是「开发时的小开关」，
+          不是产品功能。
+
+       ⚠️【为什么这个面板不在 .pad 里面】
+          .test-box 自己就带了 `margin: 32rpx 36rpx 0`（左右各 36rpx）——
+          它在登录页是直接放在页面里的。
+          再套一层 .pad（padding 左右各 36rpx）就会变成左右各 72rpx，
+          面板会比页面其他内容窄一截 —— 所以这里【不套 .pad】。 -->
+  <view class="test-box" wx:if="{{testAvailable}}">
+    <view class="test-head">
+      <text class="test-tag">内测</text>
+      <text class="test-title">测试账号</text>
+      <text class="test-hint">选一个号立即切换，行为与真实用户一致</text>
+    </view>
+
+    <!-- 下拉选择：用小程序原生 picker -->
+    <picker class="test-picker"
+            mode="selector"
+            range="{{testAccounts}}"
+            range-key="label"
+            value="{{testIndex}}"
+            bindchange="onTestAccountChange">
+      <view class="test-select">
+        <text class="test-select-text {{testSelected ? '' : 'test-ph'}}">{{testSelected ? testSelected.label : '选择测试账号 01号 ~ 50号'}}</text>
+        <k-icon name="chevR" color="#B3A79A" size="24" />
+      </view>
+    </picker>
+
+    <!-- 选中后的详情 + 操作 -->
+    <view class="test-detail" wx:if="{{testSelected}}">
+      <view class="test-info">
+        <text class="test-info-name">{{testSelected.nickname}}</text>
+        <text class="test-info-meta">信用分 {{testSelected.creditScore}} · {{testSelected.creditTier}}</text>
+        <text class="test-info-meta" wx:if="{{testSelected.isNewUser}}">新人（首个 7/14 天 Flag 免费）</text>
+        <text class="test-info-meta" wx:else>需付押金</text>
+      </view>
+
+      <view class="test-acts">
+        <button class="btn btn-primary btn-sm test-btn"
+                disabled="{{testLogging}}"
+                bindtap="onTestLogin">
+          {{testLogging ? '切换中…' : '切换到此账号'}}
+        </button>
+      </view>
+    </view>
+  </view>
+
+  <!-- 测试通道没开 -->
+  <view class="pad" wx:if="{{!loading && !testAvailable}}">
+    <view class="card sa-tip">
+      <text class="sa-tip-title">测试通道未开启</text>
+      <text class="sa-tip-sub">请在后端 .env 里设 TEST_MODE=true，并确认库里已跑过 seed-test-users.js</text>
+    </view>
+  </view>
+
+</view>

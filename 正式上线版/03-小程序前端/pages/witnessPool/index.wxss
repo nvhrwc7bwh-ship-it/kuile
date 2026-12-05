@@ -42,3 +42,59 @@
   margin-left: -36rpx;
   margin-right: -36rpx;
 }
+
+/* --------------------------------------------------------------------------
+ * 「邀请」按钮（.pool-invite）
+ * ------------------------------------------------------------------------
+ * 【尺寸口径：对齐首页「1 个判定等你点」那张卡的「去处理」按钮】
+ *   也就是 pages/index/index.wxss 里的 .task-btn：
+ *       padding: 8rpx 22rpx
+ *       height: auto
+ *       font-size: 24rpx
+ *       line-height: 1.4
+ *       border-radius: 16rpx
+ *   两个按钮并排出现在同一个 App 里，尺寸必须一致。
+ *
+ * 【为什么不能只改宽度】
+ *   tokens 的 .btn-sm 是【死高度 72rpx + line-height:72rpx】，
+ *   只把 padding 收窄的话，按钮还是又高又宽 —— 看着还是大。
+ *   所以高度也要一起改成【内容自适应】。
+ *
+ * 【⚠️ 为什么这里用 <view> 而不是 <button>】
+ *   小程序的 <button> 自带一套 UA 样式（line-height:1.55555 / 默认 padding），
+ *   跟页面 CSS 打架，字会被切掉一截 ——
+ *   首页的 .task-btn 就是因为这个才改用 <view> 的
+ *   （详见 pages/index/index.wxss 里 .task-btn 的注释）。
+ *
+ * ⚠️【本页的按钮是 .row 的直接子元素，不在 .row-acts 里】
+ *   所以这里不需要（也不该）写 `.row-acts .pool-invite` ——
+ *   tokens 的 `.row-acts .btn { min-width:128rpx }` 在本页根本不命中。
+ *   （pages/witness 的候选池模式才是 .row-acts 里的，那里要提高权重。）
+ *
+ * ⚠️ 按钮四态文案长度不一样（「邀请」/「待接受」/「已报名」/「已是见证席」），
+ *    这里【不锁死宽度】，让它们各自按内容撑开 —— 否则「已是见证席」会被挤换行。
+ * --------------------------------------------------------------------- */
+.pool-invite {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  min-width: 0;
+  padding: 8rpx 22rpx;
+  height: auto;
+  font-size: 24rpx;
+  font-weight: 600;
+  line-height: 1.4;
+  border-radius: 16rpx;
+  white-space: nowrap;
+  /* 底色跟 .btn-plain 一致（中性灰底），两边候选池页面保持一致 */
+  background: #F0E9E1;
+  color: #1C1613;
+}
+
+/* 置灰态（已是见证席 / 待接受 / 已报名）——
+   底色跟 .btn-plain 一致，但文字淡一点，表示不可点 */
+.pool-invite-off {
+  background: #F0E9E1;
+  color: #B3A79A;
+}

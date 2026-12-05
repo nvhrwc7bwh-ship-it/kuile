@@ -2,29 +2,71 @@
 
   <view class="status-bar" style="height:{{statusBarHeight}}px"></view>
 
-  <!-- ============ 导航栏（demo: navBig('广场') + 搜索按钮 + 筛选按钮）============ -->
-  <view class="navbar navbar-big" style="top:{{statusBarHeight}}px">
-    <text class="navbar-brand">广场</text>
-    <view class="navbar-action navbar-action-multi" style="margin-right:{{capsuleGap}}px">
-      <!-- 搜索用户：搜 ID / 昵称找人（海报上印的 ID 就是靠这个入口找到人的） -->
-      <view class="nav-btn" bindtap="goSearch">
-        <k-icon name="search" color="#1C1613" size="30" />
-      </view>
-      <view class="nav-btn" bindtap="openFilter">
-        <k-icon name="filter" color="#1C1613" size="32" />
-        <view class="fp-badge" wx:if="{{filterCount > 0}}">{{filterCount}}</view>
+  <!-- ==================================================================
+       ⚠️ 2026-12-05【导航栏 + 标签行 = 一整块吸顶（冻结）】
+       ------------------------------------------------------------------
+       【用户口径】
+         「广场上的推荐、关注的人、招募中 —— 三个保留，
+           我的意思是冻结这一行，也就是下拉的时候别跟着动，方便用户看」
+
+       【为什么把它们【合进同一个吸顶容器】】
+         「广场」标题和「推荐/关注的人/招募中」标签是【一组东西】——
+         都是【看哪个列表】的开关。
+         分开吸顶会出现一个很难看的缝：
+           · 标题吸在 top，标签在下面 → 一滚动，标签就滑到标题【底下】，
+             两个会【错位叠在一起】（标题半透明，标签从下面钻出来）。
+           · 标签自己吸顶 → 它的 top 必须是「状态栏 + 标题栏高度」，
+             算错一点就会跟标题栏叠在一起。
+
+         合进同一个容器后，整块一起吸顶，天然不会错位：
+           · 容器 sticky，top = 状态栏高度
+           · 容器里面：标题栏 + 标签行
+           · 容器有背景色，底下的卡片滑过去时被挡住，不会透出来
+
+       【为什么标签行要自带背景色】
+         .sq-seg 的背景是 #F0E9E1（浅灰）——
+         如果只靠外层容器的背景色，标签之间的间隙会漏出下面的卡片。
+         所以标签行外面再包一层同色的底。
+
+       【⚠️ 背景色必须跟页面背景一致】
+         页面背景是 #FAF7F4，标签行是 #F0E9E1 ——
+         这两个色【不一样】是故意的：标签行是个「药丸」控件，
+         跟页面底色区分开，一眼能看出它是可点的切换器。
+       ================================================================== -->
+  <view class="sq-head" style="top:{{statusBarHeight}}px">
+
+    <!-- ============ 导航栏（demo: navBig('广场') + 搜索按钮）============
+         ⚠️ 2026-12-05：筛选按钮【删掉了】
+         —— 用户口径：「广场上的筛选功能，不需要了，删了吧，只保留搜索功能。」
+         —— 筛选是半屏抽屉（状态 / 周期 / 见证席强度 三组条件），
+            实际用起来命中率低，反而把「推荐流」这个核心功能挤掉了。
+         —— 后端 / 接口 / 数据库【一个字都没改】：
+            GET /api/flags 的 status / days / tier 参数全都还在，
+            只是前端不再传了（不传 = 后端走它默认的「不过滤」分支）。
+         —— ⚠️【上线前不需要清理什么】—— 因为这些参数是后端本来就有的，
+            不是为了这个筛选功能新加的。
+
+         ⚠️【这里用 .sq-nav 而不是 .navbar】
+           全局的 .navbar 自带 position:sticky ——
+           现在整块由外层 .sq-head 负责吸顶，
+           里面的 .navbar 如果还 sticky，就会在 .sq-head 内部又吸一次，
+           出现「两层吸顶」打架。
+           所以这里用 .sq-nav 把它改成普通定位（position:relative），
+           内部排版（.navbar-brand / .nav-btn 等）照旧复用。 -->
+    <view class="navbar navbar-big sq-nav">
+      <text class="navbar-brand">广场</text>
+      <view class="navbar-action navbar-action-multi" style="margin-right:{{capsuleGap}}px">
+        <!-- 搜索用户：搜 ID / 昵称找人（海报上印的 ID 就是靠这个入口找到人的） -->
+        <view class="nav-btn" bindtap="goSearch">
+          <k-icon name="search" color="#1C1613" size="30" />
+        </view>
       </view>
     </view>
-  </view>
 
-  <!-- ============ 三个内容视图（demo: seg.sq-seg）============ -->
-  <k-seg items="{{views}}" value="{{view}}" cls="sq-seg" bind:change="setView" />
-
-  <!-- ============ 筛选状态条（有条件时才出现）============ -->
-  <view class="sq-filterbar" wx:if="{{filterLabel}}">
-    <k-icon name="filter" color="#FF6B00" size="24" />
-    <text>{{filterLabel}}</text>
-    <text class="sq-filterbar-x" bindtap="clearFilter">清除</text>
+    <!-- ============ 三个内容视图（demo: seg.sq-seg）============ -->
+    <view class="sq-seg-wrap">
+      <k-seg items="{{views}}" value="{{view}}" cls="sq-seg" bind:change="setView" />
+    </view>
   </view>
 
   <!-- ============ 内容区 ============ -->
@@ -127,45 +169,21 @@
     </view>
   </block>
 
-  <!-- ============ 空态（demo: empty-hero）============ -->
+  <!-- ============ 空态（demo: empty-hero）============
+       ⚠️ 2026-12-05：筛选删了，所以空态里的「清除筛选」按钮也没了
+       —— 改成「回到推荐」。 -->
   <view class="empty-hero" wx:elif="{{!loading}}">
     <view class="empty-ico">
       <k-icon name="{{view === 'follow' ? 'users' : (view === 'recruit' ? 'clipboard' : 'filter')}}"
               color="#FFFFFF" size="56" />
     </view>
-    <text class="empty-t">{{view === 'follow' ? '你关注的人还没有在跑的局' : (view === 'recruit' ? '暂时没有在招见证席的局' : '没有符合条件的 Flag')}}</text>
-    <text class="empty-s">{{view === 'follow' ? '关注之后，他新开的局会出现在这里' : (view === 'recruit' ? '有局在招人的时候会出现在这里' : '换个条件试试，或者清除筛选')}}</text>
-    <button class="btn btn-primary block empty-cta" wx:if="{{filterLabel}}" bindtap="clearFilter">清除筛选</button>
-    <button class="btn btn-primary block empty-cta" wx:else bindtap="setView" data-view="rec">回到推荐</button>
+    <text class="empty-t">{{view === 'follow' ? '你关注的人还没有在跑的局' : (view === 'recruit' ? '暂时没有在招见证席的局' : '还没有人在跑 Flag')}}</text>
+    <text class="empty-s">{{view === 'follow' ? '关注之后，他新开的局会出现在这里' : (view === 'recruit' ? '有局在招人的时候会出现在这里' : '等别人立个局，这里就有内容了')}}</text>
+    <button class="btn btn-primary block empty-cta" bindtap="setView" data-view="rec">回到推荐</button>
   </view>
 
   <!-- ============ 加载中 ============ -->
   <view class="loading-text" wx:if="{{loading}}">加载中…</view>
   <view class="loading-text" wx:if="{{loadingMore}}">加载更多…</view>
-
-  <!-- ============ 筛选半屏抽屉 ============ -->
-  <view class="mask" wx:if="{{showFilter}}" bindtap="closeFilter">
-    <view class="sheet" catchtap="noop">
-      <view class="sheet-handle"></view>
-      <text class="sheet-title">筛选</text>
-
-      <view class="filter-panel">
-        <view class="fp-sec" wx:for="{{filterGroups}}" wx:key="key" wx:for-item="grp">
-          <text class="fp-t">{{grp.title}}</text>
-          <view class="chips">
-            <view class="chip {{opt.on ? 'on' : ''}}"
-                  wx:for="{{grp.options}}" wx:key="val" wx:for-item="opt"
-                  data-key="{{grp.key}}" data-val="{{opt.val}}"
-                  bindtap="pickFilter">{{opt.label}}</view>
-          </view>
-        </view>
-
-        <view class="fp-foot">
-          <button class="btn btn-ghost fp-clear" bindtap="clearFilter">清除条件</button>
-          <button class="btn btn-primary fp-cta" bindtap="closeFilter">查看 {{total}} 个 Flag</button>
-        </view>
-      </view>
-    </view>
-  </view>
 
 </view>

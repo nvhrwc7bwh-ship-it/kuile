@@ -261,8 +261,13 @@ Page({
     });
   },
 
-  setPoolSort(e) {
-    const key = e.currentTarget.dataset.key;
+  /* ⚠️ 2026-12-05：排序控件换成 <k-seg> 之后，事件源变了
+   *   <k-seg> 统一发 change，值在 e.detail.value 里。
+   *   （原来是自己手写的裸 <button>，用 dataset.key 取值。）
+   *   dataset.key 兜底保留，方便以后改回原生 button。 */
+  onPoolSortChange(e) {
+    const key = (e.detail && e.detail.value) ||
+      (e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.key);
     if (!key || key === this.data.poolSort) return;
     this.setData({ poolSort: key });
     this.loadPool();
