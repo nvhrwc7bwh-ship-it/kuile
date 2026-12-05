@@ -267,9 +267,14 @@ function nodeIndexOf(periodDays, dayIndex) {
  *   · judgeDeadline()     —— ISO 字符串（witness.js 用）
  *   · judgeDeadlineMs()   —— 毫秒时间戳（flags.js 用）
  *   · JUDGE_WINDOW_HOURS  —— 窗口小时数，两边共用
+ *
+ * ⚠️ 2026-12-05：起算点改成「打卡通过的那一刻」
+ *   上面这三个函数【按节点日】算，是老口径。
+ *   新口径见下面【一之三】的 judgeDeadlineByCheckin() ——
+ *   有打卡通过时间就用它算，没有（老数据）就退回节点日。
  * ========================================================================== */
 
-/** 判定窗口时长（小时）—— 节点日之后的 48 小时 */
+/** 判定窗口时长（小时）—— 从「打卡通过的那一刻」起算 */
 const JUDGE_WINDOW_HOURS = 48;
 
 /**
@@ -303,6 +308,87 @@ function judgeDeadlineMs(nodeDate) {
  */
 function isJudgeWindowClosed(nodeDate, now = Date.now()) {
   return judgeDeadlineMs(nodeDate) <= now;
+}
+
+/* ===========================================================================
+ * 一之三、判定窗口的【起算点】（2026-12-05 口径变更）
+ * ---------------------------------------------------------------------------
+ * 【口径变更】
+ *   原来：窗口从【节点日 00:00】起算 48 小时。
+ *   现在：窗口从【打卡通过的那一刻】起算 48 小时。
+ *
+ * 【为什么要改】
+ *   用户口径 2026-12-05：「48 小时应该以用户提交打卡成功开始算」。
+ *
+ *   老口径的实际后果：
+ *     · 第 1 天【晚上 11 点】打卡 → 窗口第 3 天 00:00 就关了 → 只剩 1 小时！
+ *     · 第 2 天才【补卡】          → 窗口还是第 3 天 00:00 关 → 只剩 24 小时
+ *   对见证席非常不公平 —— 晚上打卡的人几乎没时间判。
+ *
+ * 【⚠️ 为什么【不改动】judgeDeadline()】
+ *   judgeDeadline(nodeDate) 有 4 个调用点（witness.js 两处、
+ *   flags.js 两处），而且它是「按节点日」这个概念算的。
+ *   直接改它的语义 → 所有调用点都要跟着重新确认，风险大、容易漏。
+ *
+ *   所以这里【新增】一个函数，把「起算点」这件事收在一处：
+ *     judgeDeadlineByCheckin(打卡通过时间, 节点日)
+ *   —— 有打卡通过时间就用它算，没有就退回节点日（老数据兜底）。
+ *
+ * 【老数据兜底 —— 为什么必须退回而不是报错】
+ *   checkin.passed_at 是 2026-12-05 才加的列（migrations/009），
+ *   历史上通过的记录这一列是 NULL —— 那个时刻【根本没记】，
+ *   回填也回填不出。
+ *   —— 所以 NULL 时【必须退回按节点日算】，跟以前的行为完全一样。
+ *     这样历史数据显示一字不变，也不会突然冒出一堆待判定。
+ *
+ * 【时间戳怎么来】
+ *   checkin.passed_at 是 DATETIME（数据库时区），
+ *   MySQL 驱动默认返回 Date 对象 —— new Date(passed_at) 能直接用。
+ *   但为了稳（有的驱动会返回字符串），这里统一走 new Date(x).getTime()，
+ *   拿不到有效时间就退回节点日。
+ * ========================================================================== */
+
+/**
+ * 按「打卡通过时刻」算判定截止时间
+ * ---------------------------------------------------------------------------
+ * @param {Date|string|number|null} passedAt 打卡通过时刻（checkin.passed_at）
+ * @param {string} nodeDate 节点日（YYYY-MM-DD）—— 老数据兜底用
+ * @returns {string} ISO 时间
+ */
+function judgeDeadlineByCheckin(passedAt, nodeDate) {
+  const t = passedAt ? new Date(passedAt).getTime() : NaN;
+  if (!Number.isFinite(t)) {
+    /* 没有打卡通过时间（老数据 / 还没通过）→ 退回节点日 */
+    return judgeDeadline(nodeDate);
+  }
+  const d = new Date(t);
+  d.setUTCHours(d.getUTCHours() + JUDGE_WINDOW_HOURS);
+  return d.toISOString();
+}
+
+/**
+ * 按「打卡通过时刻」算判定截止时间（毫秒时间戳）
+ * @param {Date|string|number|null} passedAt 打卡通过时刻
+ * @param {string} nodeDate 节点日（YYYY-MM-DD）
+ * @returns {number} 毫秒时间戳
+ */
+function judgeDeadlineMsByCheckin(passedAt, nodeDate) {
+  const t = passedAt ? new Date(passedAt).getTime() : NaN;
+  if (!Number.isFinite(t)) {
+    return judgeDeadlineMs(nodeDate);
+  }
+  return t + JUDGE_WINDOW_HOURS * 3600000;
+}
+
+/**
+ * 判定窗口关了吗（按打卡通过时刻算）
+ * @param {Date|string|number|null} passedAt 打卡通过时刻
+ * @param {string} nodeDate 节点日（YYYY-MM-DD）
+ * @param {number} [now] 当前时间戳（默认 Date.now()）
+ * @returns {boolean} true = 窗口已关
+ */
+function isJudgeWindowClosedByCheckin(passedAt, nodeDate, now = Date.now()) {
+  return judgeDeadlineMsByCheckin(passedAt, nodeDate) <= now;
 }
 
 /* ===========================================================================
@@ -678,6 +764,11 @@ module.exports = {
   judgeDeadline,
   judgeDeadlineMs,
   isJudgeWindowClosed,
+  /* ⚠️ 2026-12-05：判定窗口起算点改成「打卡通过的那一刻」
+   *   （老数据 passed_at 为 NULL → 自动退回按节点日算，历史显示不变） */
+  judgeDeadlineByCheckin,
+  judgeDeadlineMsByCheckin,
+  isJudgeWindowClosedByCheckin,
 
   CHECKIN_WORDS,
   randomCheckinWord,

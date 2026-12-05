@@ -132,6 +132,130 @@ test('窗口已关：第 3 天之后 → closed = true', function () {
 });
 
 /* ===========================================================================
+ * 二之二、判定窗口的【起算点】= 打卡通过的那一刻（2026-12-05 口径变更）
+ * ---------------------------------------------------------------------------
+ * 【为什么要变】
+ *   原来窗口从「节点日 00:00」起算：
+ *     · 第 1 天【晚上 23:00】打卡 → 窗口第 3 天 00:00 关 → 只剩 1 小时！
+ *     · 第 2 天才【补卡】          → 窗口还是第 3 天 00:00 关 → 只剩 24 小时
+ *   对见证席不公平。用户口径 2026-12-05：
+ *   「48 小时应该以用户提交打卡成功开始算」。
+ *
+ * 【新规则】
+ *   有打卡通过时间（checkin.passed_at）→ 截止 = 打卡通过时刻 + 48 小时
+ *   没有（老数据，passed_at 是 NULL）→ 退回按节点日算（历史显示不变）
+ * ========================================================================== */
+group('二之二、窗口起算点 = 打卡通过的那一刻');
+
+test('R.judgeDeadlineByCheckin 存在', function () {
+  assert.strictEqual(typeof R.judgeDeadlineByCheckin, 'function');
+});
+
+test('R.judgeDeadlineMsByCheckin 存在', function () {
+  assert.strictEqual(typeof R.judgeDeadlineMsByCheckin, 'function');
+});
+
+test('R.isJudgeWindowClosedByCheckin 存在', function () {
+  assert.strictEqual(typeof R.isJudgeWindowClosedByCheckin, 'function');
+});
+
+test('有打卡通过时间 → 从那一刻起算 48 小时', function () {
+  const passed = Date.parse('2026-12-01T23:00:00Z');
+  assert.strictEqual(
+    R.judgeDeadlineMsByCheckin(passed, '2026-12-01'),
+    Date.parse('2026-12-03T23:00:00Z')
+  );
+});
+
+test('【关键场景】晚上 23:00 打卡 → 窗口满 48 小时，不是只剩 1 小时', function () {
+  const nodeDate = '2026-12-01';
+  const passed = Date.parse('2026-12-01T23:00:00Z');
+
+  /* 老口径：第 3 天 00:00 就关了 */
+  assert.strictEqual(
+    R.judgeDeadlineMs(nodeDate),
+    Date.parse('2026-12-03T00:00:00Z')
+  );
+  /* 新口径：第 3 天 23:00 才关 */
+  assert.strictEqual(
+    R.judgeDeadlineMsByCheckin(passed, nodeDate),
+    Date.parse('2026-12-03T23:00:00Z')
+  );
+
+  /* 在「第 3 天中午」这一刻：老口径已经关了，新口径还开着 */
+  const noon = Date.parse('2026-12-03T12:00:00Z');
+  assert.strictEqual(R.isJudgeWindowClosed(nodeDate, noon), true,
+    '老口径在这个时刻应该已经关了');
+  assert.strictEqual(R.isJudgeWindowClosedByCheckin(passed, nodeDate, noon), false,
+    '新口径在这个时刻应该还开着 —— 晚上打卡的人必须还有时间判');
+});
+
+test('补卡（第 2 天才打卡）→ 窗口也满 48 小时', function () {
+  const nodeDate = '2026-12-01';
+  const passed = Date.parse('2026-12-02T10:00:00Z');
+  assert.strictEqual(
+    R.judgeDeadlineMsByCheckin(passed, nodeDate),
+    Date.parse('2026-12-04T10:00:00Z')
+  );
+});
+
+test('老数据（passed_at = NULL）→ 退回按节点日算，跟以前一模一样', function () {
+  assert.strictEqual(
+    R.judgeDeadlineMsByCheckin(null, '2026-12-01'),
+    R.judgeDeadlineMs('2026-12-01')
+  );
+  assert.strictEqual(
+    R.judgeDeadlineMsByCheckin(undefined, '2026-12-01'),
+    R.judgeDeadlineMs('2026-12-01')
+  );
+});
+
+test('老数据：judgeDeadlineByCheckin（ISO 版）也退回节点日', function () {
+  assert.strictEqual(
+    R.judgeDeadlineByCheckin(null, '2026-12-01'),
+    R.judgeDeadline('2026-12-01')
+  );
+});
+
+test('老数据：isJudgeWindowClosedByCheckin 跟老函数结果一致', function () {
+  const t = Date.parse('2026-12-02T12:00:00Z');
+  assert.strictEqual(
+    R.isJudgeWindowClosedByCheckin(null, '2026-12-01', t),
+    R.isJudgeWindowClosed('2026-12-01', t)
+  );
+});
+
+test('ISO 版与毫秒版结果一致（有打卡通过时间时）', function () {
+  const passed = Date.parse('2026-12-01T15:30:00Z');
+  assert.strictEqual(
+    Date.parse(R.judgeDeadlineByCheckin(passed, '2026-12-01')),
+    R.judgeDeadlineMsByCheckin(passed, '2026-12-01')
+  );
+});
+
+test('时间戳可以是 Date 对象（MySQL 驱动默认返回 Date）', function () {
+  const d = new Date('2026-12-01T08:00:00Z');
+  assert.strictEqual(
+    R.judgeDeadlineMsByCheckin(d, '2026-12-01'),
+    Date.parse('2026-12-03T08:00:00Z')
+  );
+});
+
+test('时间戳可以是字符串（有的驱动返回字符串）', function () {
+  assert.strictEqual(
+    R.judgeDeadlineMsByCheckin('2026-12-01T08:00:00Z', '2026-12-01'),
+    Date.parse('2026-12-03T08:00:00Z')
+  );
+});
+
+test('非法时间 → 退回按节点日算（不能算成 NaN）', function () {
+  assert.strictEqual(
+    R.judgeDeadlineMsByCheckin('不是时间', '2026-12-01'),
+    R.judgeDeadlineMs('2026-12-01')
+  );
+});
+
+/* ===========================================================================
  * 三、节点日位置（各周期）
  * ======================================================================== */
 group('三、各周期的节点日');
@@ -395,9 +519,19 @@ test('「48 小时」这条规则只写在一处（不重复定义）', function
       if (!e.isFile() || !e.name.endsWith('.js')) return;
 
       const content = fs.readFileSync(p, 'utf8');
-      /* 找「把 48 写死成判定窗口」的地方 */
-      if (/JUDGE_WINDOW_HOURS\s*=\s*48/.test(content)
-        || /setUTCHours\(\s*d\.getUTCHours\(\)\s*\+\s*48/.test(content)) {
+      /* 找「把 48 写死成判定窗口」的地方
+       * ⚠️ 2026-12-05：补上了 `48 * 3600000` 这个写法 ——
+       *   notificationService.js 里原来自己算了一遍
+       *   （new Date(nodeDate + 'T00:00:00Z').getTime() + 48 * 3600000），
+       *   那是这条规则的【第三份副本】。
+       *   起算点改了之后它没跟着改 → 通知页显示的「还剩 X 小时」
+       *   跟见证席面板对不上。
+       *   —— 宁可多扫几个模式，也不能漏掉这种「手写 48」的副本。 */
+      const strip = content.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+      if (/JUDGE_WINDOW_HOURS\s*=\s*48/.test(strip)
+        || /setUTCHours\(\s*d\.getUTCHours\(\)\s*\+\s*48/.test(strip)
+        || /\+\s*48\s*\*\s*3600000/.test(strip)
+        || /\+\s*48\s*\*\s*60\s*\*\s*60\s*\*\s*1000/.test(strip)) {
         hits.push(path.relative(srcDir, p).replace(/\\/g, '/'));
       }
     });

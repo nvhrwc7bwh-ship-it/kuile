@@ -400,7 +400,7 @@ router.get('/my', requireAuth, async (req, res, next) => {
      * ⚠️ 一次查完所有局的打卡，内存里再按 flag_id + day_index 匹配 —— 避免 N+1。 */
     const allCheckins = rows.length
       ? await db.query(
-          `SELECT flag_id, day_index, status FROM checkin
+          `SELECT flag_id, day_index, status, passed_at FROM checkin
             WHERE flag_id IN (${rows.map(() => '?').join(',')})`,
           rows.map(f => f.id)
         )
@@ -415,6 +415,16 @@ router.get('/my', requireAuth, async (req, res, next) => {
       if (CHECKIN_OK_STATUS.indexOf(c.status) < 0) return;
       if (!checkedDaysByFlag.has(c.flag_id)) checkedDaysByFlag.set(c.flag_id, new Set());
       checkedDaysByFlag.get(c.flag_id).add(Number(c.day_index));
+    });
+
+    /* flag_id + day_index → 打卡通过时刻
+     * ⚠️ 2026-12-05：判定窗口的起算点改成「打卡通过的那一刻」。
+     *   这里把 passed_at 一起查出来，见证条算截止时间时要用。
+     *   老数据这一列是 NULL → 后面算截止时间会自动退回按节点日算。 */
+    const passedAtByFlagDay = new Map();
+    allCheckins.forEach(function (c) {
+      if (!c.passed_at) return;
+      passedAtByFlagDay.set(c.flag_id + '#' + Number(c.day_index), c.passed_at);
     });
 
     /* ---- 【只读补充】首页四格的「收到申请 / 待接受」----
@@ -628,7 +638,11 @@ router.get('/my', requireAuth, async (req, res, next) => {
             const nv = (verdictsByFlag.get(f.id) || [])
               .filter(v => Number(v.node_index) === idx + 1);
             const agg = R.aggregateVerdict(nv);
-            const windowOpen = !R.isJudgeWindowClosed(nodeDate);
+            /* ⚠️ 2026-12-05：窗口起算点改成「打卡通过的那一刻」
+             *   原来是从「节点日 00:00」起算 —— 晚上打卡的人只剩 1 小时。
+             *   passed_at 为 NULL（老数据）→ 自动退回按节点日算，历史不变。 */
+            const nodePassedAt = passedAtByFlagDay.get(f.id + '#' + nodeDay) || null;
+            const windowOpen = !R.isJudgeWindowClosedByCheckin(nodePassedAt, nodeDate);
 
             /* ⚠️ 必须【打卡了】才进入见证环节 ——
              *   没打卡就没有物证，见证席无凭可判，
@@ -654,6 +668,8 @@ router.get('/my', requireAuth, async (req, res, next) => {
               .filter(v => Number(v.node_index) === nodeIndex);
             const agg = R.aggregateVerdict(nv);
             const nodeDate = addDays(f.start_date, period.nodeDays[pickedIdx] - 1);
+            /* ⚠️ 2026-12-05：起算点 = 打卡通过的那一刻（老数据退回节点日）*/
+            const witnessPassedAt = passedAtByFlagDay.get(f.id + '#' + period.nodeDays[pickedIdx]) || null;
             todayWitness = {
               /* 节点名（首次打卡 / 中期称重 / …）*/
               nodeName: nodeNames[pickedIdx],
@@ -667,13 +683,13 @@ router.get('/my', requireAuth, async (req, res, next) => {
               doubt: agg.doubt,
               cheat: agg.cheatVotes,
               /* 判定窗口截止（毫秒时间戳）*/
-              deadlineAt: R.judgeDeadlineMs(nodeDate),
+              deadlineAt: R.judgeDeadlineMsByCheckin(witnessPassedAt, nodeDate),
               /* 节点日（YYYY-MM-DD）*/
               nodeDate,
               /* 节点是第几天（前端文案用：「第 1 天的打卡」）*/
               nodeDay: period.nodeDays[pickedIdx],
               /* 窗口关了吗（前端据此决定显示「待见证」还是「判定结果」）*/
-              closed: R.isJudgeWindowClosed(nodeDate),
+              closed: R.isJudgeWindowClosedByCheckin(witnessPassedAt, nodeDate),
               /* 这个节点打卡了没有（前端第二道保险，见下）
                * ⚠️ 后端已经保证「没打卡不返回见证条」，
                *   这里再给前端一个字段，是为了让前端也能独立判断 ——

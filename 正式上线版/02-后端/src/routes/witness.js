@@ -55,7 +55,11 @@ const router = express.Router();
  *   —— 同一规则写两遍，迟早会出这种错。
  *   现在规则只在 domain/rules.js 一处，这里从那儿取。
  * ------------------------------------------------------------------------- */
-const { JUDGE_WINDOW_HOURS, judgeDeadline } = R;
+/* ⚠️ 2026-12-05：这里原来解构了 JUDGE_WINDOW_HOURS / judgeDeadline，
+ *   现在本文件【不再直接用】它们了 ——
+ *   判定截止时间改由 R.judgeDeadlineByCheckin() 算（起算点 = 打卡通过时刻），
+ *   规则本身收在 rules.js 一处，这里只调用、不再重复解构。
+ *   （留着没用的解构会让人以为这里还有第二份口径。）*/
 
 /**
  * 把截止时间算成人话
@@ -110,7 +114,7 @@ async function buildWitnessGroup(flagId, viewerId) {
   /* ---- 打卡照（物证）：待判那一步要看的照片 ---- */
   const checkins = await db.query(
     `SELECT id, day_index, weight, photo_url, status, is_makeup, random_word,
-            ai_verdict, ai_score, ai_reason
+            ai_verdict, ai_score, ai_reason, passed_at
        FROM checkin WHERE flag_id = ? ORDER BY day_index ASC`,
     [flagId]
   );
@@ -151,9 +155,14 @@ async function buildWitnessGroup(flagId, viewerId) {
       else if (ck.status === 'rejected') state = 'fail';
     }
 
-    /* 节点日 + 判定窗口（48h）*/
+    /* 节点日 + 判定窗口（48h）
+     * ⚠️ 2026-12-05：起算点改成【打卡通过的那一刻】
+     *   原来是从「节点日 00:00」起算 —— 晚上 11 点打卡只剩 1 小时，
+     *   第二天补卡只剩 24 小时，对见证席不公平。
+     *   现在有 passed_at 就用它算，没有（老数据）自动退回节点日。
+     *   详见 rules.js 的 judgeDeadlineByCheckin() 与 migrations/009。 */
     const nodeDate = addDays(f.start_date, day - 1);
-    const deadlineAt = judgeDeadline(nodeDate);
+    const deadlineAt = R.judgeDeadlineByCheckin(ck ? ck.passed_at : null, nodeDate);
 
     /* ⚠️【延迟公示】（参数表 4.3）
      *   判定窗口内（48h）只看见【自己的】判定 + 见证门槛进度，

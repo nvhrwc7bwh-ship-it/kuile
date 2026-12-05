@@ -1251,6 +1251,20 @@ function guessMime(ext) {
  * 【不影响正常流程】
  *   单次提交时 status 一定不是 'ok'（submitCheckin 已经拦过了），
  *   UPDATE 一定命中，行为跟原来完全一样。
+ *
+ * 【⚠️ 2026-12-05：这里同时写 passed_at —— 判定窗口的起算点】
+ *   判定窗口（48 小时）改成从【打卡通过的那一刻】起算
+ *   （原来是从「节点日 00:00」起算，晚上打卡的人只剩 1 小时）。
+ *
+ *   为什么写在这里：
+ *     · 这是【唯一】写 status='ok' 的地方（有幂等保护）
+ *     · 所以「通过的那一刻」在这里最准 —— 就是 AI 判定完成的瞬间
+ *   为什么不能写别处：
+ *     · submitCheckin 里写 → 那是「提交」，AI 还没判完
+ *     · 用 updated_at 凑 → 它会被「补随机词」等操作刷新，语义不对
+ *
+ *   老数据 passed_at 是 NULL → 后端算截止时间时自动退回按节点日算，
+ *   历史显示不变（详见 migrations/009_checkin_passed_at.sql）。
  */
 async function applyVerdict({ checkinId, flagId, day, verdict, score, reason, verdictText }) {
   /* ⚠️ 只有「判定为通过」才需要做幂等保护 ——
@@ -1258,7 +1272,8 @@ async function applyVerdict({ checkinId, flagId, day, verdict, score, reason, ve
   if (verdict === 'ok') {
     const res = await db.execute(
       `UPDATE checkin
-          SET status = 'ok', ai_verdict = ?, ai_score = ?, ai_reason = ?, updated_at = NOW()
+          SET status = 'ok', ai_verdict = ?, ai_score = ?, ai_reason = ?,
+              passed_at = NOW(), updated_at = NOW()
         WHERE id = ? AND status <> 'ok'`,
       [verdictText || reason || '', score, reason || '', checkinId]
     );

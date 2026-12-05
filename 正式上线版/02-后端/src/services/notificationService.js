@@ -310,7 +310,7 @@ async function pendingVerdictNotifs(userId) {
      *
      *   status='rejected' = 断卡 → 发起人自己的失败，见证席不用管，不通知。 */
     const cks = await db.query(
-      'SELECT day_index, status FROM checkin WHERE flag_id = ?',
+      'SELECT day_index, status, passed_at FROM checkin WHERE flag_id = ?',
       [r.flag_id]
     );
     const ckByDay = new Map(cks.map(c => [c.day_index, c]));
@@ -358,7 +358,14 @@ async function pendingVerdictNotifs(userId) {
 
       /* ---- 还没判：这是「要我行动」的 ---- */
       const nodeDate = addDays(r.start_date, day - 1);
-      const deadlineAt = new Date(new Date(nodeDate + 'T00:00:00Z').getTime() + 48 * 3600000);
+      /* ⚠️ 2026-12-05：这里原来【自己算了一遍】48 小时
+       *   （new Date(nodeDate + 'T00:00:00Z').getTime() + 48 * 3600000）——
+       *   那是判定窗口规则的【第三份副本】。
+       *   而起算点已经改成「打卡通过的那一刻」，
+       *   所以这里必须改成调 rules.js 的统一函数，
+       *   否则通知页显示的「还剩 X 小时」跟见证席面板对不上。
+       *   （老数据 passed_at 是 NULL → 自动退回按节点日算，跟以前一样。）*/
+      const deadlineAt = new Date(R.judgeDeadlineMsByCheckin(ck.passed_at, nodeDate));
       const expired = deadlineAt.getTime() <= Date.now();
 
       out.push({
