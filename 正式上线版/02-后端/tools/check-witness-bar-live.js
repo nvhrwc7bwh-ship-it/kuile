@@ -58,6 +58,25 @@ async function main() {
     checkinByFlag.get(c.flag_id).set(Number(c.day_index), c.status);
   });
 
+  /* flag_id → 应判人数（已接受、且不是发起人自己）
+   * ⚠️ 2026-12-05：跟 flags.js / flagService.getFlag 统一口径 ——
+   *   应判人数 = 已接受邀请的见证席人数，不是「周期有几个判定节点」。 */
+  const witnesses = flags.length
+    ? await db.query(
+        `SELECT flag_id, user_id FROM flag_witness
+          WHERE flag_id IN (${flags.map(() => '?').join(',')})
+            AND status = 'accepted'`,
+        flags.map(f => f.id)
+      )
+    : [];
+
+  const shouldJudgeByFlag = new Map();
+  const ownerByFlag = new Map(flags.map(f => [f.id, f.user_id]));
+  witnesses.forEach(function (w) {
+    if (ownerByFlag.get(w.flag_id) === w.user_id) return;
+    shouldJudgeByFlag.set(w.flag_id, (shouldJudgeByFlag.get(w.flag_id) || 0) + 1);
+  });
+
   const now = new Date();
 
   flags.forEach(function (f) {
@@ -91,7 +110,7 @@ async function main() {
             closed: R.isJudgeWindowClosed(nodeDate),
             outcome: agg.outcome,
             judged: agg.total,
-            shouldJudge: period.judgeCount,
+            shouldJudge: shouldJudgeByFlag.get(f.id) || 0,
           };
         } else if (!nodeChecked) {
           reason = `最近节点 = 第 ${nodeDay} 天，打卡状态 = ${ckStatus || '还没打卡'} → 没有物证，不显示`;

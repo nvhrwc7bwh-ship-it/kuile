@@ -123,9 +123,53 @@ Page({
        */
       const applied = !!d.applied;
 
+      /* ⚠️ 2026-12-05【见证席面板只显示「需要判定」的局】
+       * ------------------------------------------------------------------
+       * 【用户口径】
+       *   ① 「在见证的局 / 待你判定 / 已判定」三个统计不再这个页面显示
+       *   ② 已经结束的 FLAG 不再这个页面显示
+       *   ③ 也就是说：这个页面【只有需要判定的节点】才展示
+       *
+       * 【为什么前端过滤就够，后端不用动】
+       *   后端 buildWitnessGroup 里已经做了两件事：
+       *     · 局结算了（success / failed / cancelled）→ pending = null
+       *     · 这一关我还没判                → pending = 那一关
+       *   所以「pending 有值」= 「这个局还有一关在等我判」，
+       *   两个要求一次过滤就同时满足了。
+       *
+       * 【为什么还要排掉 state === 'fail'】
+       *   'fail' = 那一关打卡被 AI 拒了（断卡）。
+       *   这种节点【没有照片可判】，见证席点进去也判不了 ——
+       *   后端把 pending 指向它只是因为「走到了但我没判」，
+       *   但它不属于「需要判定」，所以整张卡剔掉。
+       *
+       * 【押金逻辑 / 状态机 / 鉴权 / 接口 / 数据库：一律没动】
+       *   这里只是前端把返回的列表「筛一下再显示」，不写库、不改协议。
+       *
+       * 【两种模式分开处理】
+       *   panel（列表，我的全部见证任务）
+       *     → 【只留「需要判定」的】：pending 有值，且不是断卡节点。
+       *   single（钻进来，某个具体的局）
+       *     → 保留这张卡（用户是冲着这个局来的，白屏反而莫名其妙），
+       *       但【已经结束的局】照样不显示。 */
+      const decorated = groups.map(function (g) { return that.decorate(g); });
+      const ENDED = ['success', 'failed', 'cancelled'];
+      let showGroups;
+      if (this.data.flagId) {
+        /* 钻进来的单局：只排掉已结束的 */
+        showGroups = decorated.filter(function (g) {
+          return ENDED.indexOf(g.status) < 0;
+        });
+      } else {
+        /* 面板列表：只留「现在该我判」的 */
+        showGroups = decorated.filter(function (g) {
+          return !!g.pending && g.pending.state !== 'fail';
+        });
+      }
+
       that.setData({
         loading: false,
-        groups: groups.map(function (g) { return that.decorate(g); }),
+        groups: showGroups,
         applied: applied,
         summary: d.summary || {
           flags: groups.length,

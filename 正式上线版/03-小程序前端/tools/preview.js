@@ -1896,11 +1896,14 @@ const MOCKS = {
         { type: 'msg', who: '监督席', text: '第 10 天的那个状态很稳，继续保持', timeText: '1 小时前' },
         { type: 'echo', who: '你', text: '谢谢，第 30 天见', timeText: '昨天' },
       ],
+      /* ⚠️ 2026-12-05：shouldJudge = 已接受邀请的见证席人数（排除发起人自己）
+       *   下面 witnesses 里有 3 个 accepted（u1/u2/u3）+ 1 个 invited（u4）
+       *   —— invited 的还没接受，不算「应判」。 */
       nodes: [
-        { index: 1, name: '起始称重', day: 1, state: 'done', note: '', verdict: { shouldJudge: 4, actualJudge: 3, pass: 3, doubt: 0, cheat: 0, none: 0, outcome: 'pass', lastAt: '2026-11-01 10:20' } },
-        { index: 2, name: '中期称重', day: 10, state: 'done', note: '', verdict: { shouldJudge: 4, actualJudge: 3, pass: 2, doubt: 1, cheat: 0, none: 0, outcome: 'pass', lastAt: '2026-11-10 21:05' } },
-        { index: 3, name: '中期复核', day: 20, state: 'future', note: '', verdict: { shouldJudge: 4, actualJudge: 0, pass: 0, doubt: 0, cheat: 0, none: 0, outcome: 'none', lastAt: '' } },
-        { index: 4, name: '结束称重', day: 30, state: 'future', note: '', verdict: { shouldJudge: 4, actualJudge: 0, pass: 0, doubt: 0, cheat: 0, none: 0, outcome: 'none', lastAt: '' } },
+        { index: 1, name: '起始称重', day: 1, state: 'done', note: '', verdict: { shouldJudge: 3, actualJudge: 3, pass: 3, doubt: 0, cheat: 0, none: 0, outcome: 'pass', lastAt: '2026-11-01 10:20' } },
+        { index: 2, name: '中期称重', day: 10, state: 'done', note: '', verdict: { shouldJudge: 3, actualJudge: 3, pass: 2, doubt: 1, cheat: 0, none: 0, outcome: 'pass', lastAt: '2026-11-10 21:05' } },
+        { index: 3, name: '中期复核', day: 20, state: 'future', note: '', verdict: { shouldJudge: 3, actualJudge: 0, pass: 0, doubt: 0, cheat: 0, none: 0, outcome: 'none', lastAt: '' } },
+        { index: 4, name: '结束称重', day: 30, state: 'future', note: '', verdict: { shouldJudge: 3, actualJudge: 0, pass: 0, doubt: 0, cheat: 0, none: 0, outcome: 'none', lastAt: '' } },
       ],
       witnesses: [
         { userId: 'u1', name: '周野', status: 'accepted' },
@@ -2051,11 +2054,13 @@ const MOCKS = {
         { type: 'like', who: '监督席', text: '', timeText: '3 分钟前' },
         { type: 'msg', who: '监督席', text: '这周的节奏很稳，继续', timeText: '1 小时前' },
       ],
+      /* ⚠️ 2026-12-05：shouldJudge = 已接受邀请的见证席人数（排除发起人自己）
+       *   下面 witnesses 里有 5 个 accepted → shouldJudge = 5 */
       nodes: [
-        { index: 1, name: '起始称重', day: 1, state: 'done', note: '', verdict: { shouldJudge: 4, actualJudge: 4, pass: 4, doubt: 0, cheat: 0, none: 0, outcome: 'pass', lastAt: '2026-09-01 10:20' } },
-        { index: 2, name: '中期称重', day: 30, state: 'done', note: '', verdict: { shouldJudge: 4, actualJudge: 4, pass: 3, doubt: 1, cheat: 0, none: 0, outcome: 'pass', lastAt: '2026-09-30 21:05' } },
-        { index: 3, name: '中期复核', day: 60, state: 'done', note: '', verdict: { shouldJudge: 4, actualJudge: 3, pass: 3, doubt: 0, cheat: 0, none: 0, outcome: 'pass', lastAt: '2026-10-30 20:10' } },
-        { index: 4, name: '结束称重', day: 90, state: 'now', note: '', verdict: { shouldJudge: 4, actualJudge: 2, pass: 2, doubt: 0, cheat: 0, none: 0, outcome: 'pass', lastAt: '2026-11-28 19:40' } },
+        { index: 1, name: '起始称重', day: 1, state: 'done', note: '', verdict: { shouldJudge: 5, actualJudge: 4, pass: 4, doubt: 0, cheat: 0, none: 0, outcome: 'pass', lastAt: '2026-09-01 10:20' } },
+        { index: 2, name: '中期称重', day: 30, state: 'done', note: '', verdict: { shouldJudge: 5, actualJudge: 4, pass: 3, doubt: 1, cheat: 0, none: 0, outcome: 'pass', lastAt: '2026-09-30 21:05' } },
+        { index: 3, name: '中期复核', day: 60, state: 'done', note: '', verdict: { shouldJudge: 5, actualJudge: 3, pass: 3, doubt: 0, cheat: 0, none: 0, outcome: 'pass', lastAt: '2026-10-30 20:10' } },
+        { index: 4, name: '结束称重', day: 90, state: 'now', note: '', verdict: { shouldJudge: 5, actualJudge: 2, pass: 2, doubt: 0, cheat: 0, none: 0, outcome: 'pass', lastAt: '2026-11-28 19:40' } },
       ],
       witnesses: [
         { userId: 'u1', name: '周野', status: 'accepted' },

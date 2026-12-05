@@ -568,6 +568,38 @@ router.get('/my', requireAuth, async (req, res, next) => {
       verdictsByFlag.get(v.flag_id).push(v);
     });
 
+    /* ---------------------------------------------------------------------------
+     * 【只读补充】每个局「应判人数」= 已接受邀请的见证席人数
+     * ---------------------------------------------------------------------------
+     * ⚠️ 2026-12-05 修复：见证条里的 shouldJudge 原来填的是 period.judgeCount
+     *   —— 那是【这个周期有几个判定节点】（7 天档恒等于 2），
+     *   不是人数。所以「只有 1 个见证人」也显示「共 2 位」。
+     *   跟 flagService.getFlag 的口径统一：应判人数 = 已接受邀请的见证席人数。
+     *
+     * 【排除发起人自己】
+     *   发起人不能给自己盖章（POST /api/witness/verdict 明确拦了
+     *   「不能判定自己的局」）。历史脏数据里发起人可能也在 flag_witness 名单里，
+     *   算进去的话「应判 2」但实际最多只有 1 个人能投票 —— 又对不上。
+     *
+     * ⚠️ 一次查完所有局的，内存里再按 flag_id 分组 —— 避免 N+1
+     *    （跟上面 allCheckins / allVerdicts 一个路子）。 */
+    const allWitnesses = rows.length
+      ? await db.query(
+          `SELECT flag_id, user_id FROM flag_witness
+            WHERE flag_id IN (${rows.map(() => '?').join(',')})
+              AND status = 'accepted'`,
+          rows.map(f => f.id)
+        )
+      : [];
+
+    /* flag_id → 应判人数（已接受、且不是发起人自己） */
+    const shouldJudgeByFlag = new Map();
+    allWitnesses.forEach(function (w) {
+      const owner = (rows.find(function (f) { return f.id === w.flag_id; }) || {}).user_id;
+      if (owner && w.user_id === owner) return;
+      shouldJudgeByFlag.set(w.flag_id, (shouldJudgeByFlag.get(w.flag_id) || 0) + 1);
+    });
+
     res.json(ok({
       list: rows.map(f => {
         /* 今天是第几天（0 = 还没开始，周期+1 = 已结束）*/
@@ -673,9 +705,12 @@ router.get('/my', requireAuth, async (req, res, next) => {
             todayWitness = {
               /* 节点名（首次打卡 / 中期称重 / …）*/
               nodeName: nodeNames[pickedIdx],
-              /* 已判定人数 / 应判人数 */
+              /* 已判定人数 / 应判人数
+               * ⚠️ 2026-12-05：应判人数 = 已接受邀请的见证席人数（排除发起人自己）
+               *   —— 原来填的是 period.judgeCount（= 周期有几个判定节点，
+               *      7 天档恒等于 2），所以 1 个见证人也显示「共 2 位」。 */
               judged: agg.total,
-              shouldJudge: period.judgeCount,
+              shouldJudge: shouldJudgeByFlag.get(f.id) || 0,
               /* 聚合结论：pass / cheat / doubt / none */
               outcome: agg.outcome,
               /* 各状态的票数（前端按结论选文案）*/

@@ -305,9 +305,13 @@
       </view>
       <view class="task-main">
         <text class="task-t">{{taskCount}} 个判定等你点</text>
-        <text class="task-s">{{taskRemainText}}</text>
+        <text class="task-s" wx:if="{{taskRemainText}}">{{taskRemainText}}</text>
       </view>
-      <button class="btn btn-sm task-btn" bindtap="goWitnessPanel">去处理</button>
+      <!-- ⚠️ 2026-12-05：这里用 <view> 而不是 <button>。
+           小程序的 <button> 自带 UA 样式（line-height / padding / border），
+           跟页面 CSS 打架，字会被切掉一截 —— 详见 index.wxss 里 .task-btn 的注释。
+           本页「拒绝 / 接受」那两个小按钮也是同样的写法。 -->
+      <view class="task-btn" bindtap="goWitnessPanel">去处理</view>
     </view>
   </view>
 

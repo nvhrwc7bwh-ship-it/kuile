@@ -724,11 +724,25 @@
   flex-direction: column;
 }
 
+/* ⚠️ 2026-12-05【标题 + 倒计时】
+   【标题在上、倒计时在下】—— 用户口径：
+     「1个判定等你，下面的小字文案，多少小时，还是要保留的。」
+   —— 所以「N 个判定等你点」和「最近一个还剩 6 小时」是【上下两行】：
+     上行是黑字主标题（30rpx / 650），
+     下行是灰字倒计时（24rpx），告诉用户「还剩多少小时，得赶紧点」。
+
+   【为什么下面这行不能省】
+     这是【唯一的紧急感来源】——
+     用户看到「1 个判定等你点」只知道有件事，
+     看到「还剩 6 小时」才知道「不马上点就来不及了」。
+     合到一行会把这个信息压扁到看不清。 */
+
 /* 「N 个判定等你点」—— demo 是 15px / font-weight 650 */
 .task-t {
   font-size: 30rpx;
   font-weight: 650;
   color: #1C1613;
+  white-space: nowrap;
 }
 
 /* 「最近一个还剩 6 小时」—— demo 是 12px / --ink-3 */
@@ -736,11 +750,62 @@
   font-size: 24rpx;
   color: #857A6F;
   margin-top: 4rpx;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  min-width: 0;
 }
 
-/* 「去处理」按钮：不许被挤扁 */
+/* 「去处理」按钮：不许被挤扁
+ * ⚠️ 2026-12-05【按钮改小（改了三轮）】
+ *   第一轮：.btn-sm（72rpx 高）→ .btn-xs（60rpx 高），还是太大。
+ *   第二轮：自己定尺寸（46rpx 高），但文字被【切掉了一截】——
+ *           用户反馈「完全遮挡住了字」。
+ *   第三轮（现在）：改用【view】做按钮 + 高度改成【内容自适应】。
+ *
+ *   【⚠️⚠️ 为什么第二轮会把字切掉】
+ *     小程序的 <button> 自带一套 UA 样式，跟我们写的 CSS 打架：
+ *       ① line-height: 1.55555（不是我们写的 46rpx）
+ *          —— 按钮高 46rpx、字号 22rpx，行高却是 1.55555×22rpx ≈ 34rpx，
+ *             再加上 .btn 里的 overflow:hidden 和 line-height 的取值方式，
+ *             字形的上下两端就被裁掉了。
+ *       ② 还有 UA 的默认 padding / border / font，
+ *          谁生效全看覆盖顺序 —— 尺寸怎么调都不稳。
+ *
+ *   【解法（跟本页 .rc-btn 一个思路）】
+ *     改用 <view> 做按钮：
+ *       · 不继承任何 UA 样式
+ *       · 不跟 .btn / .btn-sm 抢
+ *       · 尺寸完全由下面这几条 CSS 说了算
+ *     这也是本页「拒绝 / 接受」那两个小按钮一直在用的写法。
+ *
+ *   【尺寸口径：跟「已接受 / 已拒绝」标签对齐】
+ *     标签是 padding:6rpx 18rpx + 字号 23rpx，
+ *     按钮用同一套，看着才是一排的，不突兀。
+ *
+ *   【高度不用死值】
+ *     用 padding 撑开 + line-height:1.4，
+ *     字有多高按钮就有多高 —— 不会再切字。 */
 .task-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex: 0 0 auto;
+  min-width: 0;
+  padding: 8rpx 22rpx;
+  height: auto;
+  font-size: 24rpx;
+  font-weight: 600;
+  line-height: 1.4;
+  border-radius: 16rpx;
+  white-space: nowrap;
+  background: #FF6B00;
+  color: #FFFFFF;
+  transition: .16s cubic-bezier(.32, .72, 0, 1);
+}
+
+.task-btn:active {
+  transform: scale(.96);
 }
 
 /* ==========================================================================

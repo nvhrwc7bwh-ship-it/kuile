@@ -39,24 +39,11 @@
       </view>
     </view>
 
-    <!-- 聚焦点摘要：几个局 · 几个待判 -->
-    <view class="pad" wx:if="{{groups.length > 0}}">
-      <view class="wf-summary">
-        <view class="wf-sum">
-          <view class="wf-sum-v">{{summary.flags}}</view>
-          <text class="wf-sum-l">在见证的局</text>
-        </view>
-        <view class="wf-sum">
-          <view class="wf-sum-v {{summary.pending > 0 ? 'brand' : ''}}">{{summary.pending}}</view>
-          <text class="wf-sum-l">待你判定</text>
-        </view>
-        <view class="wf-sum">
-          <view class="wf-sum-v">{{summary.done}}</view>
-          <text class="wf-sum-l">已判定</text>
-        </view>
-      </view>
-    </view>
-
+    <!-- ⚠️ 2026-12-05：「在见证的局 / 待你判定 / 已判定」三个统计
+         【从这个页面删掉了】——
+           ① 用户口径：这个页面只留「需要你判的东西」，不要统计数字；
+           ② 后端 / 接口 / 数据库：完全没动，只是前端不渲染这一块。
+         统计数字仍然保留在 data.summary 里（万一以后别处要用）。 -->
     <!-- 一个 Flag 一张卡 -->
     <view class="pad" wx:for="{{groups}}" wx:key="flagId">
       <view class="card wf-card">

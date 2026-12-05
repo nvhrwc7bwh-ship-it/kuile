@@ -267,11 +267,46 @@ async function getFlag(flagId, viewerId) {
   );
 
   const names = R.nodeNames(f.period_days);
-  const judgeCount = R.PERIODS[f.period_days].judgeCount;
   /* ⚠️ 2026-12-04：cancelled（发起人主动取消）也算【已结束】——
    *   详情页要显示「这一局的结果」而不是「今天还没打卡」。
    *   （cancelFlag 里也写了 settled_at = NOW()，广场的时间过滤对它同样生效。） */
   const settled = f.status === 'success' || f.status === 'failed' || f.status === 'cancelled';
+
+  /* ---------------------------------------------------------------------------
+   * ⚠️ 2026-12-05【应判人数 = 已接受（且不是发起人自己）的见证席人数】
+   * ---------------------------------------------------------------------------
+   * 【症状】
+   *   用户反馈：「明明只有一个见证人，但详情页的节点判定汇总里
+   *             『应判人数』显示的是 2。」
+   *
+   * 【根因】
+   *   原来 shouldJudge 直接取 period.judgeCount ——
+   *   而 judgeCount 的真实含义是【这个周期一共有几个判定节点】：
+   *     7 天档  → judgeCount: 2（节点是第 1 天、第 7 天）
+   *     14 天档 → judgeCount: 3（第 1 / 7 / 14 天）
+   *     30/90 天档 → judgeCount: 4
+   *   —— 【节点个数】被当成【人数】显示了。
+   *   所以 7 天档的局不管有几个人当见证席，都显示「应判人数 2」。
+   *
+   * 【正确口径】
+   *   「应判人数」= 这一节点【应该由几个见证席投票】= 已接受邀请的见证席人数。
+   *   一个人见证就显示 1，两个就显示 2 —— 跟实际投票的人数对得上。
+   *
+   * 【为什么排除发起人自己】
+   *   发起人不能给自己盖章（POST /api/witness/verdict 里明确拦了
+   *   「不能判定自己的局」）。历史脏数据里发起人可能也在 flag_witness 名单里，
+   *   那种行算进去的话，「应判 2」但实际最多只有 1 个人能投票 —— 又对不上了。
+   *   （这些脏数据后续会清理，但计算口径必须先自己兜住。）
+   *
+   * 【⚠️ 不要动 judgeCount 的其它用法】
+   *   judgeCount 作为【节点序号上界】和【开局见证门槛】的用法是对的，
+   *   不能一起改 —— 见 POST /api/witness/verdict 的 n > period.judgeCount 校验，
+   *   以及 rules.js 的 witnessQuorum()。
+   * --------------------------------------------------------------------- */
+  const judgeWitnesses = witnessList.filter(function (w) {
+    return w.status === 'accepted' && w.user_id !== f.user_id;
+  });
+  const shouldJudgeCount = judgeWitnesses.length;
 
   const nodes = R.PERIODS[f.period_days].nodeDays.map((day, i) => {
     const ck = checkins.find(c => c.day_index === day);
@@ -304,7 +339,10 @@ async function getFlag(flagId, viewerId) {
       weight: ck ? normalizeWeight(ck.weight) : null,
       /* 判定汇总：应判多少人 / 实判多少人 / 通过 / 存疑 / 作弊 */
       verdict: {
-        shouldJudge: judgeCount,
+        /* ⚠️ 2026-12-05：应判人数 = 已接受邀请的见证席人数（排除发起人自己）
+         *   —— 原来这里填的是 period.judgeCount（= 周期有几个判定节点），
+         *      7 天档恒等于 2，所以「只有 1 个见证人」也显示「应判 2」。 */
+        shouldJudge: shouldJudgeCount,
         actualJudge: agg.total,
         pass: agg.pass,
         doubt: agg.doubt,
@@ -319,7 +357,16 @@ async function getFlag(flagId, viewerId) {
   });
 
   const dayNow = R.dayIndexOf(f.period_days, f.start_date);
-  const accepted = witnessList.filter(w => w.status === 'accepted').length;
+  /* ⚠️ 2026-12-05【已接受人数也排除发起人自己】
+   *   发起人不能给自己盖章（POST /api/witness/verdict 明确拦了
+   *   「不能判定自己的局」）。历史脏数据里发起人可能也在 flag_witness 名单里，
+   *   那种行算进「位见证席」人数里会虚高 —— 详情页会显示「2 位见证席」，
+   *   但实际能投票的只有 1 个人。
+   *   （这些脏数据后续会清理，但计算口径必须先自己兜住。）
+   *
+   *   这里跟上面算 shouldJudgeCount 用的是【同一份名单】，
+   *   保证「位见证席 N 个」和「应判人数 N」永远对得上。 */
+  const accepted = judgeWitnesses.length;
   const isMine = viewerId === f.user_id;
 
   /* ---- 已结算判定（demo: settled）----
