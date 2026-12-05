@@ -130,6 +130,25 @@ async function createFlag(p) {
    *   以前 free.free 一成立就直接 amount = 0，
    *   用户在界面上选什么都不影响结果。
    *   现在金额是用户自己选的，所以要【按实际选的金额校验】。
+   *
+   * ⚠️ 2026-12-06【方案 B：新人保护局的押金【不真的收】】
+   *   用户口径：「第一个 Flag 保留 0 元选项，同时其它金额也要有。」
+   *   用户在第一个 Flag 里选了 200 元时：
+   *     · 名义押金 deposit_amount = 200（记录「这一局本来要押多少」）
+   *     · 实收     deposit_paid   = 0  （新人保护，实际一分钱没收）
+   *     · deposit_status = 'paid'   （直接置为已付，不走微信支付）
+   *   —— 为什么要这样：
+   *     ① 用户选了 200 就显示 200，界面和记录一致，不骗人；
+   *     ② 但新人保护的本意是「第一局不收钱」，
+   *        真去收 200 会把新手挡在门外 —— 所以实收记 0；
+   *     ③ 结算只看 deposit_paid（实收），所以这一局不会被扣、也不会退
+   *        —— 跟内测期建的局一个口径，结算逻辑一个字都不用改。
+   *
+   *   ⚠️【什么时候才真的收钱】
+   *     只有「第 2 个 Flag 起」才走正常微信支付流程。
+   *     判断依据是 flags_created === 0（新人保护期），
+   *     不是「用户选了 0 元」——
+   *     选了 0 元的人本来就不用付钱，走不走支付都一样。
    */
   const free = R.depositRequired(user.flags_created, periodDays);
   let amount = Number(depositAmount) || 0;
@@ -147,6 +166,14 @@ async function createFlag(p) {
   const creditTier = R.creditTierOf(user.credit_score);
   const failRate = R.CREDIT_TIER_RULES[creditTier].failRate;
 
+  /* ⚠️ 方案 B：新人保护期 → 实收记 0，直接标记「已付（免收）」
+   *   deposit_status 枚举里没有专门的「免收」值，
+   *   用 'paid' + deposit_paid = 0 表示 —— 跟内测期建的局完全同义，
+   *   结算逻辑（只看 deposit_paid）不用改任何一行。 */
+  const newbieFree = !!free.free;
+  const realPaid = newbieFree ? 0 : amount;
+  const depositStatus = newbieFree ? 'paid' : 'none';
+
   const flagId = newId('flg');
   await db.execute(
     `INSERT INTO flag
@@ -154,12 +181,13 @@ async function createFlag(p) {
         period_days, created_at, prep_end_at, start_date, end_date, status,
         tier, tier_history, deposit_amount, deposit_paid, deposit_rate, deposit_status,
         checked_days, streak, breaks, break_limit, watch_count, like_count)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'prep', 'T0', JSON_ARRAY(), ?, 0, ?, 'none', 0, 0, 0, ?, 0, 0)`,
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'prep', 'T0', JSON_ARRAY(), ?, ?, ?, ?, 0, 0, 0, ?, 0, 0)`,
     [
       flagId, userId, title.trim(), (reason || '').trim(),
       startWeight, targetWeight, startWeight,
       periodDays, now, prepEndAt, startDate, endDate,
-      amount, failRate, R.PERIODS[periodDays].breakLimit,
+      amount, realPaid, failRate, depositStatus,
+      R.PERIODS[periodDays].breakLimit,
     ]
   );
 

@@ -72,7 +72,16 @@ router.post('/create', requireAuth, async (req, res, next) => {
     /* ---- 正式收押金 ----
      * 【边界】内测期建过的局，deposit_status 已经是 'paid'，但实收是 0。
      *   所以这里不能只看 deposit_status —— 要看【实收有没有到账】。
-     *   否则内测建的局在开启押金后就再也补缴不了了。 */
+     *   否则内测建的局在开启押金后就再也补缴不了了。
+     *
+     * ⚠️ 2026-12-06【新人保护局（方案 B）】
+     *   第一个 Flag 里用户选了 200 元 → 名义押金 200、实收 0、
+     *   deposit_status 已经是 'paid'。
+     *   这一局【不收钱】—— 新人保护的本意就是「第一局不收」。
+     *   所以这里要直接放行，不能去调微信支付。
+     *   （判断依据是「实收为 0」+「状态已付」，
+     *     而不是「用户选了 0 元」—— 选了 0 元本来就不用付钱。）
+     */
     const paid = Number(f.deposit_paid) || 0;
     if (f.deposit_status === 'paid' && paid > 0) {
       throw new BizError(ERR.CONFLICT, '押金已支付过了');
@@ -85,6 +94,25 @@ router.post('/create', requireAuth, async (req, res, next) => {
         [flagId]
       );
       res.json(ok({ free: true, amount: 0 }, '新人保护，本局免押金'));
+      return;
+    }
+
+    /* ⚠️ 2026-12-06：新人保护局 —— 名义押金有值，但实收是 0
+     *   （用户在第一个 Flag 里选了 200，但按方案 B 不真的收）。
+     *   这一局免收，直接放行，不调微信支付。
+     *   ⚠️【为什么放在 amount <= 0 之后】
+     *     因为 amount <= 0 那一支是「压根没选金额」，
+     *     而这一支是「选了金额但按新人保护免收」—— 语义不同，要分开处理。
+     */
+    if (f.deposit_status === 'paid' && paid <= 0) {
+      logger.info('新人保护局免收押金', { flagId, nominalAmount: amount });
+      res.json(ok({
+        free: true,
+        newbieFree: true,
+        amount: 0,
+        nominalAmount: amount,
+        message: '新人保护，本局免押金',
+      }));
       return;
     }
 

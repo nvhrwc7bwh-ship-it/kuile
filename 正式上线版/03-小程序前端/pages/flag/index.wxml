@@ -1,4 +1,4 @@
-<view class="page" wx:if="{{flag}}">
+<view class="page {{flag.isMine ? (flag.settled ? 'page-mine-settled' : 'page-mine') : 'page-other'}}" wx:if="{{flag}}">
   <view class="status-bar" style="height:{{statusBarHeight}}px"></view>
 
   <!-- ============ 导航栏（demo: navRow「目标详情」）============
@@ -337,17 +337,20 @@
     </view>
   </view>
 
-  <!-- ============ 底部固定操作条 ============ -->
-  <view class="footer-bar" wx:if="{{flag.isMine}}">
-    <block wx:if="{{!flag.settled}}">
-      <button class="btn btn-primary" bindtap="goCheckin" wx:if="{{flag.status === 'running'}}">今日打卡</button>
-      <button class="btn btn-ghost" bindtap="goWitness">进入见证席面板</button>
-    </block>
-    <block wx:else>
-      <button class="btn btn-primary" bindtap="goRecord">分享记录卡</button>
-    </block>
+  <!-- ============ 底部固定操作条 ============
+       ⚠️ 2026-12-06 用户口径：「用户自己的『目标详情页』，
+          把最下面的『今日打卡』、『进入见证席面板』按钮删掉吧，不需要。」
+       —— 本人视角【进行中】：整条底栏都不要
+            · 「今日打卡」—— 首页有打卡入口，目标详情页不需要重复
+            · 「进入见证席面板」—— 见证席入口在页面里已经能点到
+       —— 本人视角【已结束】：保留「分享记录卡」
+            （用户只点名了上面两个按钮，没提这个 —— 不动它）
+       —— 围观者视角【保留】底栏（监督这一局 / 点赞）：
+            这两个是围观者对这一局的唯一操作入口，不能删。 -->
+  <view class="footer-bar" wx:if="{{flag.isMine && flag.settled}}">
+    <button class="btn btn-primary" bindtap="goRecord">分享记录卡</button>
   </view>
-  <view class="footer-bar" wx:else>
+  <view class="footer-bar" wx:elif="{{!flag.isMine}}">
     <button class="btn btn-ghost fd-sup {{flag.isSupervising ? 'on' : ''}}" bindtap="toggleWatch">
       <k-icon name="eyeOpen" color="#FF6B00" size="28" />
       <text class="fd-sup-t">{{flag.isSupervising ? '已监督' : '监督这一局'}}</text>

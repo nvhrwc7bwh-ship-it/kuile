@@ -45,7 +45,17 @@ Page({
     depositOptions: [],
     depositAmount: 0,
     depositIndex: 0,
+    /* isFree = 【当前选中的是不是 0 元档】
+     * ⚠️ 2026-12-06 语义修正：
+     *   以前它被当成「这局是不是新人保护的免费局」，
+     *   但用户可以选 200 元 —— 那时界面会显示「押金 0 元」，
+     *   跟库里实际记的金额对不上。
+     *   现在它只回答「当前选中的档位是不是 0 元」。 */
     isFree: false,
+    /* isNewbie = 【这一局是不是新人保护（第一个 Flag）】
+     *   来自后端 p.free（后端按 flags_created 算）。
+     *   方案 B：新人保护局【不真的收钱】，但名义押金照记用户选的金额。 */
+    isNewbie: false,
     lossAmount: 0,          // 失败实际会损失多少
     failRate: 0,            // 失败扣收比例（%）
     agreed: false,          // 打钩确认（不可逆后果必须读到才有效）
@@ -111,7 +121,26 @@ Page({
     this.refreshDepositOptions();
   },
 
-  /** 根据当前周期刷新押金档位 + 失败损失 */
+  /**
+   * 根据当前周期刷新押金档位 + 失败损失
+   * ---------------------------------------------------------------------------
+   * 【⚠️ 2026-12-06 口径修正（用户口径）】
+   *   「立 FLAG 的时候，第一次会有一个 0 元的选项，
+   *     但是同时，其他金额也是要有的，目前第一次只有 0 元，这个不对哦」
+   *
+   * 【原来的 bug】
+   *   这里有一段 if (p.free) 的早退分支 —— 只要是新人保护（第一个 Flag），
+   *   就只塞一个「0 元」档位进去，其它档位全被丢掉。
+   *   所以第 1 个 Flag 的用户只看得见「0 元」。
+   *
+   * 【修法】
+   *   档位列表【完全用后端下发的 p.amountOptions】——
+   *   后端 rules.js 的 depositOptionsFor() 已经算好了：
+   *     · 新人保护（flags_created === 0 且 7/14 天）→ 0 元 + 其它档位【并存】
+   *     · 第 2 个 Flag 起 → 只有付费档位，0 元直接不出现
+   *   前端不再自己判断 flags_created（它拿不到可靠的实时值），
+   *   也不再自己拼档位。
+   */
   refreshDepositOptions() {
     const that = this;
     const p = (this.data.periods || []).filter(function (x) {
@@ -119,44 +148,56 @@ Page({
     })[0];
     if (!p) return;
 
-    this.setData({ currentPeriod: p });
+    this.setData({
+      currentPeriod: p,
+      /* isNewbie = 这一局是不是新人保护（第一个 Flag）
+       * ⚠️ 后端 p.free 就是这个意思（按 flags_created 算的，前端算不了）。 */
+      isNewbie: !!p.free,
+    });
 
-    if (p.free) {
-      this.setData({
-        depositOptions: [{
-          amount: 0,
-          label: '免费',
-          disabled: false,
-        }],
-        depositAmount: 0,
-        depositIndex: 0,
-        isFree: true,
-        lossAmount: 0,
+    /* ⚠️【档位列表的来源】
+     *   优先用后端下发的 amountOptions（含 0 元与否、哪些因信用分不够被禁用）；
+     *   万一后端没给（老版本接口），再退回自己按周期配置拼付费档位。 */
+    const serverOptions = Array.isArray(p.amountOptions) ? p.amountOptions : null;
+
+    let options;
+    if (serverOptions && serverOptions.length) {
+      options = serverOptions.map(function (o) {
+        return {
+          amount: Number(o.amount) || 0,
+          label: (Number(o.amount) || 0) + ' 元',
+          disabled: !!o.disabled,
+          disabledReason: o.disabledReason || '',
+        };
       });
-      return;
+    } else {
+      /* 兜底：没有后端档位时，只给付费档位（保守，不能给 0 元）*/
+      const creditMax = this.data.credit ? this.data.credit.depositMax : p.depositMax;
+      const cap = Math.min(p.depositMax, creditMax);
+      options = (p.depositOptions || []).map(function (a) {
+        return {
+          amount: a,
+          label: a + ' 元',
+          disabled: a > cap,
+          disabledReason: a > cap ? '信用分不够' : '',
+        };
+      });
     }
 
-    /* 押金上限取「周期上限」与「信用上限」中较小的 */
-    const creditMax = this.data.credit ? this.data.credit.depositMax : p.depositMax;
-    const cap = Math.min(p.depositMax, creditMax);
-    const options = (p.depositOptions || []).map(function (a) {
-      return {
-        amount: a,
-        label: a + ' 元',
-        disabled: a > cap,
-        disabledReason: a > cap ? '信用分不够' : '',
-      };
-    });
+    /* 默认选中第一个能选的档位 */
     const firstOk = options.filter(function (o) { return !o.disabled; })[0];
-
     const depositIndex = firstOk ? options.indexOf(firstOk) : 0;
-    const depositAmount = firstOk ? firstOk.amount : p.depositMin;
+    const depositAmount = firstOk ? firstOk.amount : (p.depositMin || 0);
 
     this.setData({
       depositOptions: options,
       depositAmount: depositAmount,
       depositIndex: depositIndex,
-      isFree: false,
+      /* ⚠️ isFree = 【当前选中的是不是 0 元档】——
+       *   不再表示「这局是不是新人保护的免费局」。
+       *   否则用户选了 200 元，界面还写着「押金 0 元」，
+       *   跟库里实际记的金额对不上。 */
+      isFree: depositAmount === 0,
     });
     this.refreshLoss();
   },
@@ -164,7 +205,7 @@ Page({
   /** 刷新「失败你会损失」的金额 */
   refreshLoss() {
     const rate = this.data.failRate || 0;
-    const loss = this.data.isFree ? 0 : Math.round(this.data.depositAmount * rate / 100);
+    const loss = Math.round((this.data.depositAmount || 0) * rate / 100);
     this.setData({ lossAmount: loss });
   },
 
@@ -222,7 +263,14 @@ Page({
       wx.showToast({ title: opt.disabledReason || '这个档位选不了', icon: 'none' });
       return;
     }
-    this.setData({ depositIndex: idx, depositAmount: opt.amount });
+    /* ⚠️ isFree 现在表示【当前选中的是不是 0 元档】，
+     *   不再表示「这局是不是新人保护的免费局」——
+     *   否则用户选了 200 元，界面还写着「押金 0 元」，跟实际记录对不上。 */
+    this.setData({
+      depositIndex: idx,
+      depositAmount: opt.amount,
+      isFree: opt.amount === 0,
+    });
     this.refreshLoss();
   },
 
@@ -300,11 +348,25 @@ Page({
 
   /**
    * 立成功后的统一出口
+   * ---------------------------------------------------------------------------
+   * ⚠️ 2026-12-06【跳转目标改了：跳首页，不是目标详情页】
+   *   用户口径：「flag 立完，应该跳转到首页，而不是目标详情页。」
+   *
+   * 【为什么用 switchTab 而不是 redirectTo】
+   *   首页 pages/index/index 是【tabBar 页面】——
+   *   tabBar 页面只能用 wx.switchTab 跳，
+   *   用 redirectTo / navigateTo 会跳不过去（小程序直接报错）。
+   *
+   * 【为什么不会留下「立 Flag」这一页】
+   *   wx.switchTab 的定义就是：
+   *   「跳转到 tabBar 页面，并关闭其他所有非 tabBar 页面」
+   *   —— 立 Flag 页是非 tabBar 页，会被自动关掉。
+   *   所以用户回到首页后再点返回，不会退回已经提交过的立 Flag 页。
    */
   onFlagCreated(flagId) {
     wx.showToast({ title: '立好了', icon: 'success' });
     setTimeout(function () {
-      wx.redirectTo({ url: '/pages/flag/index?id=' + flagId });
+      wx.switchTab({ url: '/pages/index/index' });
     }, 800);
   },
 
@@ -345,7 +407,8 @@ Page({
         success: function () {
           wx.showToast({ title: '支付成功', icon: 'success' });
           setTimeout(function () {
-            wx.redirectTo({ url: '/pages/flag/index?id=' + flagId });
+            /* ⚠️ 2026-12-06：跟 onFlagCreated 一样 —— 立完跳首页，不是目标详情页 */
+            wx.switchTab({ url: '/pages/index/index' });
           }, 800);
         },
         fail: function () {

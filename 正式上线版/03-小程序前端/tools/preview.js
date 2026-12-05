@@ -2605,6 +2605,34 @@ const MOCKS = {
   },
 
   /* ==================================================================
+   * 打卡成功页（2026-12-06 新增）
+   * ------------------------------------------------------------------
+   * 【为什么要有】
+   *   用户口径：「打卡成功以后，会弹出打卡成功的页面，
+   *     其中最下面的『回到首页』按钮没有页面居中，调整为居中显示。」
+   *   —— 这一页之前【根本没有预览 mock】，
+   *      所以这个「按钮没居中」的问题一直没被看见过。
+   *      补上 mock 才能一眼看出按钮偏到哪儿去了。
+   * ================================================================== */
+  'checkinDone': {
+    flagId: 'flg_demo',
+    flag: {
+      id: 'flg_demo',
+      curWeight: 63.5,
+      checkedDays: 12,
+      totalDays: 30,
+      streak: 12,
+    },
+    changedText: '2.4',
+    milestoneText: '',
+    others: [
+      { id: 'flg_x', name: '林小满', day: 8, weight: 61.2 },
+      { id: 'flg_y', name: '周野', day: 5, weight: 70.4 },
+    ],
+    loading: false,
+  },
+
+  /* ==================================================================
    * 登录页
    * ------------------------------------------------------------------
    * 【⚠️ 2026-12-04：头像 + 昵称那一行已从登录页移走】
@@ -2706,7 +2734,13 @@ function synthesizeCheckins(flag) {
   for (let d = 1; d <= Math.min(dayNow, total); d++) {
     const isBreak = breakDays.indexOf(d) >= 0;
     const isMakeup = !isBreak && breakDays.indexOf(d - 1) >= 0;
-    const hasPhoto = !isBreak && d % 3 === 0;
+    /* ⚠️ 2026-12-06：今天（dayNow）一定要有照片 ——
+     *   「Ta 今天的照片 / 我今天的照片」那 4 格是这两个视角的核心视觉，
+     *   预览里看不到就等于没验收这一块。
+     *   原来靠 d % 3 === 0 撞运气（dayNow 不整除 3 就一张都没有）。
+     *   现在：今天必有打卡照 + 一张生活照，其余天照旧按 d % 3 分布。 */
+    const isToday = d === dayNow;
+    const hasPhoto = !isBreak && (isToday || d % 3 === 0);
     list.push({
       day: d,
       date: '',
@@ -2719,7 +2753,16 @@ function synthesizeCheckins(flag) {
       isMakeup: isMakeup,
       isNodeDay: false,
       photos: hasPhoto
-        ? [{ url: 'demo/assets/life/lf' + String((d % 12) + 1).padStart(2, '0') + '.jpg', isCover: true }]
+        ? [
+            { url: 'demo/assets/life/lf' + String((d % 12) + 1).padStart(2, '0') + '.jpg', isCover: true },
+            /* ⚠️ 2026-12-06：今天多给两张生活照 ——
+             *   「Ta 今天的照片」那 4 格（3 张生活照 + 1 张打卡照）要能看全，
+             *   才能验收「照片和下面信息卡片之间要留间距」。 */
+            ...(isToday ? [
+              { url: 'demo/assets/life/lf02.jpg', isCover: false },
+              { url: 'demo/assets/life/lf03.jpg', isCover: false },
+            ] : []),
+          ]
         : [],
     });
   }

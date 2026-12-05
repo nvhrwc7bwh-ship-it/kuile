@@ -17,3 +17,52 @@
   margin-left: 36rpx;
   margin-right: 36rpx;
 }
+
+/* --------------------------------------------------------------------------
+ * 底部「回到首页」按钮 —— 居中（2026-12-06 新增）
+ * --------------------------------------------------------------------------
+ * 【用户口径】
+ *   「打卡成功以后，会弹出打卡成功的页面，
+ *     其中最下面的『回到首页』按钮没有页面居中，调整为居中显示。」
+ *
+ * 【为什么全局的 .sticky-cta 在这一页会跑偏】
+ *   全局 .sticky-cta 的写法是：
+ *       margin: 40rpx -36rpx 0;
+ *       padding: 28rpx 36rpx calc(36rpx + env(safe-area-inset-bottom));
+ *   —— 靠【负外边距】把 CTA 拉通栏。
+ *
+ *   负外边距 + <button> 的原生样式（微信会给 button 加 margin:auto 等 UA 样式）
+ *   叠在一起时，按钮的实际盒模型很难预测，文字容易偏出中心。
+ *
+ * 【本页的做法】
+ *   ① 去掉 .sticky-cta 的负外边距，改成普通的左右内边距 36rpx
+ *      —— 和本页其它内容（.section / .tiles）的 36rpx 留白对齐，
+ *         按钮不会溢出屏幕，也不会左右不对称。
+ *   ② 按钮本身显式声明 display:flex + justify-content:center + align-items:center
+ *      + margin:0 auto + text-align:center —— 内容严格水平居中。
+ *   ③ 去掉 <button> 的 ::after 伪元素边框（微信原生按钮自带一条细线）。
+ * --------------------------------------------------------------------- */
+.sticky-cta {
+  margin-left: 0;
+  margin-right: 0;
+  padding-left: 36rpx;
+  padding-right: 36rpx;
+}
+
+.sticky-cta .btn-block {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  margin: 0 auto;
+  padding: 0 44rpx;
+  line-height: 1;
+  text-align: center;
+}
+
+/* 微信原生 <button> 自带的 ::after 细边框 */
+.sticky-cta .btn-block::after {
+  border: none;
+}

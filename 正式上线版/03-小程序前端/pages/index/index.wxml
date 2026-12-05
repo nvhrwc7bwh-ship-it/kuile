@@ -131,13 +131,18 @@
            ⚠️ 发布前先弹「再想想 / 确认发布」半屏（用户口径 2026-11-23：不要文案），
               发布后按钮变成「见证席召集令已发布」，再点开报名情况半屏。
            ⚠️ 2026-12-01 用户口径：按钮上【不显示「N 人报名」】——
-              报名人数在半屏里能看到，按钮上再挂一个数字显得挤。 -->
+              报名人数在半屏里能看到，按钮上再挂一个数字显得挤。
+           ⚠️ 2026-12-06 用户口径：发布后按钮【背景底色变成绿色】——
+              原来只换了文案，底色还是白的，看不出状态变了。
+              所以 .btn-done 这支要：绿底 + 白字 + 白图标。
+              ⚠️ k-icon 的颜色是写在标签上的（不是继承 color），
+                 所以图标颜色必须跟着换，不能只靠 CSS 改 color。 -->
       <button class="btn btn-ghost block prep-btn" wx:if="{{!recruitOn}}" bindtap="openRecruitConfirm">
         <k-icon name="megaphone" color="#FF6B00" size="30" />
         <text>发布见证席召集令</text>
       </button>
       <button class="btn btn-ghost block prep-btn btn-done" wx:else bindtap="openRecruitSheet">
-        <k-icon name="megaphone" color="#FF6B00" size="30" />
+        <k-icon name="megaphone" color="#FFFFFF" size="30" />
         <text>见证席召集令已发布</text>
       </button>
       <button class="btn btn-ghost block prep-btn" bindtap="goWitnessPool">
