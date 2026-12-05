@@ -140,9 +140,11 @@ async function main() {
    * 已修：adapter 里那两条挪到了 pages/login/index.wxss
    *      （页面级 wxss 优先级高于 app.wxss，效果一样且只影响登录页）。
    *
-   * ⚠️ 2026-12-04：卡片高度 280rpx → 380rpx
-   *   登录卡片里新增了「微信头像 + 昵称」一行（open-type="chooseAvatar"
-   *   + type="nickname"）—— 280rpx 装不下了。
+   * ⚠️ 2026-12-05：卡片高度 380rpx → 280rpx
+   *   登录卡片里新增的「微信头像 + 昵称」那一行又被移走了
+   *   （改到「我的 → 编辑资料」里去改，用户自己进「我的」再改）。
+   *   现在卡片里只剩「协议勾选 + 微信登录按钮」，
+   *   380rpx 装不满会在底部留一大片空白 —— 改回 280rpx。
    *   下面这两条断言的期望值跟着改了。
    * ------------------------------------------------------------------ */
 
@@ -152,8 +154,8 @@ async function main() {
     /* ① 页面级 wxss 存在，且含这两条覆盖 */
     assert.ok(/\.login-page\s*\{[^}]*padding-top\s*:\s*200rpx/.test(loginWxss),
       'pages/login/index.wxss 里缺 .login-page { padding-top: 200rpx }');
-    assert.ok(/\.login-card\s*\{[^}]*height\s*:\s*380rpx/.test(loginWxss),
-      'pages/login/index.wxss 里缺 .login-card { height: 380rpx }');
+    assert.ok(/\.login-card\s*\{[^}]*height\s*:\s*280rpx/.test(loginWxss),
+      'pages/login/index.wxss 里缺 .login-card { height: 280rpx }');
 
     /* ② adapter 里【不能】再定义这两个类 */
     function bareDefs(src) {
@@ -181,16 +183,16 @@ async function main() {
     const loginWxss = strip(readFile(path.join(frontRoot, 'pages', 'login', 'index.wxss')));
     const tokensBody = strip(tokens);
 
-    /* tokens 里 .login-card 的高度是 412rpx，页面级要覆盖成 380rpx */
+    /* tokens 里 .login-card 的高度是 412rpx，页面级要覆盖成 280rpx */
     const tokensCard = tokensBody.match(/\.login-card\s*\{([^}]*)\}/);
     assert.ok(tokensCard, 'tokens.wxss 里找不到 .login-card');
     assert.ok(/height\s*:\s*412rpx/.test(tokensCard[1]),
       'tokens.wxss 里 .login-card 的 height 不是 412rpx —— '
-      + 'demo 的卡片高度改了，页面级的 380rpx 覆盖值可能已经不对了');
+      + 'demo 的卡片高度改了，页面级的 280rpx 覆盖值可能已经不对了');
 
     const pageCard = loginWxss.match(/\.login-card\s*\{([^}]*)\}/);
-    assert.ok(pageCard && /height\s*:\s*380rpx/.test(pageCard[1]),
-      'pages/login/index.wxss 里 .login-card 的 height 不是 380rpx');
+    assert.ok(pageCard && /height\s*:\s*280rpx/.test(pageCard[1]),
+      'pages/login/index.wxss 里 .login-card 的 height 不是 280rpx');
 
     /* .login-page 只覆盖 padding-top，左右和底部必须保持 tokens 原值 */
     const pagePage = loginWxss.match(/\.login-page\s*\{([^}]*)\}/);

@@ -215,11 +215,46 @@ async function buildWitnessGroup(flagId, viewerId) {
   });
 
   /* ---- 待判的那一步：唯一需要聚焦的地方 ----
-   * 规则：还没走到（future）的不算；走到但我没判的，才是「轮到你判」。 */
+   * 规则：还没走到（future）的不算；走到但我没判的，才是「轮到你判」。
+   *
+   * ⚠️【2026-12-05 修复】局已经结束了，就【不算】待判
+   * ------------------------------------------------------------------
+   * 【症状】
+   *   首页弹出「1 个判定等你点」，但那一局早就结算完了。
+   *
+   * 【根因】
+   *   下面这个循环只看了两件事：
+   *     ① 这一关走到了没有（state !== 'future'）
+   *     ② 我判过这一关没有（!n.mine）
+   *   —— 【漏了「这个局还在进行中没有」】。
+   *
+   *   而打卡记录是【永久】的：结算之后，那一天的 checkin.status
+   *   还是 'ok'（那天确实打卡成功了，照片也确实在 COS 上）。
+   *   所以「打卡成功 + 我没判过」这个组合在【已结束的局】里同样成立。
+   *
+   *   更糟的是：这一关的判定窗口（48h）早过了，
+   *   点进去提交判定，后端居然【也放行】——
+   *   因为 POST /api/witness/verdict 也不查局状态。
+   *   等于给了「事后盖章」的口子。
+   *
+   * 【解法】
+   *   局结算了（success / failed / cancelled）→ pending = null。
+   *
+   * 【⚠️ 为什么不是把整局从返回值里剔除】
+   *   「我的」页的「我见证过」半屏【要】显示已结束的局
+   *   （分「进行中 / 已结束」两组，见 components/k-witnessList）。
+   *   剔掉整局 → 那些局在「我见证过」里会凭空消失。
+   *   —— 所以这里只让 pending 变 null，局本身照常返回。
+   *     首页待办卡片 → 不再显示 ✅
+   *     首页见证局列表 → 已结束的本来就不显示 ✅
+   *     「我见证过」半屏 → 已结束的局照常出现在「已结束」组里 ✅ */
+  const flagEnded = ['success', 'failed', 'cancelled'].indexOf(f.status) >= 0;
   let pending = null;
-  for (const n of nodes) {
-    if (n.state === 'future') continue;
-    if (!n.mine) { pending = n; break; }
+  if (!flagEnded) {
+    for (const n of nodes) {
+      if (n.state === 'future') continue;
+      if (!n.mine) { pending = n; break; }
+    }
   }
 
   /* ---- 待判那一步的物证照片行（固定 4 格，不足补空位）----
@@ -616,6 +651,34 @@ router.post('/verdict', requireAuth, async (req, res, next) => {
      *   —— 绝不能给自己盖章。 */
     if (f.user_id === req.userId) {
       throw new BizError(ERR.FORBIDDEN, '不能判定自己的局');
+    }
+
+    /* ⚠️⚠️【2026-12-05 新增】局已经结束了，不能再判定
+     * ------------------------------------------------------------------
+     * 【为什么这道闸必须有】
+     *   判定是【不可反悔】的公开操作，还会影响信用分（+2 / +3 / 0）。
+     *   这么重要的操作，【不能靠前端不让你点来保护】——
+     *   前端只是界面，随时可能被绕过、也可能出 bug。
+     *   真正的边界必须在【服务端】。
+     *
+     * 【之前漏了会怎样】
+     *   一个已经结算的局，如果某个节点的 checkin.status 还是 'ok'
+     *   （那天确实打卡成功了），而见证席当时没在这一关投过票 ——
+     *   那么：
+     *     · 首页会弹出「1 个判定等你点」（已修，见 buildWitnessGroup）
+     *     · 点进去提交判定，【后端居然放行】← 这里
+     *   等于开了「事后盖章」的口子：局都判完了还能补票，
+     *   而结算结果早就定了，补的这票毫无意义、却污染了信用分记录。
+     *
+     * 【判定放在哪一步】
+     *   跟上面「不能判定自己的局」一样，放在【「你是不是见证席」之前】——
+     *   一是顺序一致，二是「局结束了」比「你是不是见证席」更根本。
+     *
+     * 【口径】flag.status 的 ENUM（migrations/001_init.sql）：
+     *   prep / running / settling      → 进行中，能判
+     *   success / failed / cancelled   → 已结束，不能判 */
+    if (['success', 'failed', 'cancelled'].indexOf(f.status) >= 0) {
+      throw new BizError(ERR.CONFLICT, '这一局已经结束了，不能再判定');
     }
 
     const fw = await db.queryOne(
