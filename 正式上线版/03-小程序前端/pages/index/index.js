@@ -34,6 +34,7 @@
 const api = require('../../utils/api');
 const store = require('../../utils/store');
 const tabBadge = require('../../utils/tabBadge');
+const dateUtil = require('../../utils/date');
 
 /* 见证席坑位上限（跟后端 R.WITNESS_MAX 一致，见 utils/store.js） */
 const SLOT_MAX = store.WITNESS_MAX;
@@ -85,46 +86,22 @@ const PILL_CLS = {
 /* ---------------------------------------------------------------------------
  * 「最近一个待判节点还剩多久」
  * ---------------------------------------------------------------------------
- * 【口径跟后端完全一致】
- *   后端 judgeDeadlineText(deadlineAt, done) 的算法原样搬过来：
- *     · 已过窗口 → 「窗口已关闭」
- *     · ≥ 24 小时 → 「还剩 N 天」
- *     · ≥ 1 小时  → 「还剩 N 小时」
- *     · 不足 1 小时 → 「还剩 N 分钟」
- *   —— 为什么要在前端再算一遍？
- *     后端 pending.deadlineText 已经算好了，但它是【服务器算的那一刻】的快照，
- *     页面放着不动不会变。而且首页只需要「最近一个」那一个的口径，
- *     跟 summary 里的其它数字无关，自己算一遍最省事、也最准。
+ * 【⚠️ 2026-12-05：统一用【小时】，不用天】
+ *   用户口径：「不要用天，用小时倒计时。」
+ *   判定窗口最长 48 小时 —— 写成「还剩 2 天」会让人以为还有一整天，
+ *   「还剩 47 小时」才能让人立刻意识到紧迫。
+ *
+ * 【为什么要前端再算一遍】
+ *   后端 pending.deadlineText 是【服务器算的那一刻】的快照，
+ *   页面放着不动不会变。而首页只需要「最近一个」那一个的口径，
+ *   自己算一遍最省事、也最准。
+ *
+ * 【口径统一收在 utils/date.js】
+ *   fmtCountdownHours / fmtDurationHours ——
+ *   后端 witness.js 的 judgeDeadlineText() 是同一套口径。
  * ------------------------------------------------------------------------- */
-function remainTextOf(deadlineAt) {
-  if (!deadlineAt) return '';
-  const left = new Date(deadlineAt).getTime() - Date.now();
-  if (left <= 0) return '窗口已关闭';
-  const hours = Math.floor(left / 3600000);
-  if (hours >= 24) return '还剩 ' + Math.floor(hours / 24) + ' 天';
-  if (hours >= 1) return '还剩 ' + hours + ' 小时';
-  return '还剩 ' + Math.max(1, Math.floor(left / 60000)) + ' 分钟';
-}
-
-/* ---------------------------------------------------------------------------
- * 「只算时长，不带『还剩』前缀」
- * ---------------------------------------------------------------------------
- * 【为什么多写一个】
- *   remainTextOf 给的是「还剩 6 小时」——
- *   那是【给人看的一句话】，句子自带主谓。
- *   但召集令那句是「报名窗口还剩 6 小时」，
- *   前缀「还剩」在模板里、时长在数据里，分开更不容易说错话。
- *   所以这里只吐时长（"6 小时" / "2 天" / "已结束"）。
- * ------------------------------------------------------------------------- */
-function durationTextOf(deadlineAt) {
-  if (!deadlineAt) return '';
-  const left = new Date(deadlineAt).getTime() - Date.now();
-  if (left <= 0) return '已结束';
-  const hours = Math.floor(left / 3600000);
-  if (hours >= 24) return Math.floor(hours / 24) + ' 天';
-  if (hours >= 1) return hours + ' 小时';
-  return Math.max(1, Math.floor(left / 60000)) + ' 分钟';
-}
+const remainTextOf = dateUtil.fmtCountdownHours;
+const durationTextOf = dateUtil.fmtDurationHours;
 
 /* ---------------------------------------------------------------------------
  * 见证条

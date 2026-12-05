@@ -192,10 +192,78 @@ function fmtYmD(raw) {
   return y + '-' + pad2(m) + '-' + d;
 }
 
+/**
+ * 判定窗口倒计时 —— 统一用【小时】
+ * ---------------------------------------------------------------------------
+ * 【⚠️ 2026-12-05 用户口径】
+ *   「不要用天，用小时倒计时。」
+ *
+ * 【为什么】
+ *   判定窗口是【48 小时】，最长也就两天。
+ *   写成「还剩 2 天」会让人以为【还有一整天】，
+ *   而「还剩 47 小时」能让人立刻意识到「只剩不到两天，得赶紧判」。
+ *   —— 天这个单位在 48 小时的尺度上太粗，会骗人。
+ *
+ * 【口径】
+ *   已过窗口     → 「窗口已关闭」
+ *   ≥ 1 小时     → 「还剩 N 小时」
+ *   不足 1 小时  → 「还剩 N 分钟」（最后冲刺阶段要更精确）
+ *
+ * 【跟后端的关系】
+ *   后端 witness.js 的 judgeDeadlineText() 是同一套口径 ——
+ *   但后端返回的是【服务器算的那一刻】的快照，页面放着不动不会变。
+ *   所以前端要显示「实时倒计时」的地方，用这个函数自己算。
+ *
+ * @param {string|Date|number} deadlineAt 截止时间
+ * @param {number} [now] 当前时间戳（默认 Date.now()，方便测试）
+ * @returns {string}
+ */
+function fmtCountdownHours(deadlineAt, now) {
+  if (!deadlineAt) return '';
+  const end = deadlineAt instanceof Date ? deadlineAt.getTime() : new Date(deadlineAt).getTime();
+  if (!isFinite(end)) return '';
+  const base = now === undefined ? Date.now() : now;
+
+  const left = end - base;
+  if (left <= 0) return '窗口已关闭';
+
+  const hours = Math.floor(left / 3600000);
+  if (hours >= 1) return '还剩 ' + hours + ' 小时';
+  return '还剩 ' + Math.max(1, Math.floor(left / 60000)) + ' 分钟';
+}
+
+/**
+ * 时长（不带「还剩」前缀）—— 召集令那种「报名窗口还剩 __」用
+ * ---------------------------------------------------------------------------
+ * 【口径跟 fmtCountdownHours 一致】
+ *   ≥ 1 小时 → 「47 小时」
+ *   < 1 小时 → 「23 分钟」
+ *
+ * @param {string|Date|number} deadlineAt 截止时间
+ * @param {number} [now] 当前时间戳（默认 Date.now()）
+ * @returns {string}
+ */
+function fmtDurationHours(deadlineAt, now) {
+  if (!deadlineAt) return '';
+  const end = deadlineAt instanceof Date ? deadlineAt.getTime() : new Date(deadlineAt).getTime();
+  if (!isFinite(end)) return '';
+  const base = now === undefined ? Date.now() : now;
+
+  const left = end - base;
+  if (left <= 0) return '已结束';
+
+  const hours = Math.floor(left / 3600000);
+  if (hours >= 1) return hours + ' 小时';
+  return Math.max(1, Math.floor(left / 60000)) + ' 分钟';
+}
+
 module.exports = {
   pad2,
   fmtMd,
   fmtDate,
   fmtSmart,
   fmtYmD,
+  /* ⚠️ 2026-12-05：判定窗口倒计时统一用小时（不用天） */
+  fmtCountdownHours,
+  fmtDurationHours,
 };

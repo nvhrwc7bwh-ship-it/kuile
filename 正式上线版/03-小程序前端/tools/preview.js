@@ -2221,8 +2221,8 @@ const MOCKS = {
         nodes: [
           { index: 1, day: 1, name: '起始称重', state: 'done', mine: 'pass', mark: '✓', uiState: 'wf-step-done', deadlineText: '已判定' },
           { index: 2, day: 10, name: '中期称重', state: 'now', mine: '', mark: '', uiState: 'wf-step-now', deadlineText: '还剩 6 小时' },
-          { index: 3, day: 20, name: '中期复核', state: 'future', mine: '', mark: '', uiState: 'wf-step-future', deadlineText: '还剩 16 天' },
-          { index: 4, day: 30, name: '结束称重', state: 'future', mine: '', mark: '', uiState: 'wf-step-future', deadlineText: '还剩 26 天' },
+          { index: 3, day: 20, name: '中期复核', state: 'future', mine: '', mark: '', uiState: 'wf-step-future', deadlineText: '还剩 384 小时' },
+          { index: 4, day: 30, name: '结束称重', state: 'future', mine: '', mark: '', uiState: 'wf-step-future', deadlineText: '还剩 624 小时' },
         ],
         pending: {
           index: 2,
@@ -2317,8 +2317,8 @@ const MOCKS = {
         nodes: [
           { index: 1, day: 1, name: '起始称重', state: 'done', mine: 'pass', mark: '✓', uiState: 'wf-step-done', deadlineText: '已判定' },
           { index: 2, day: 10, name: '中期称重', state: 'done', mine: 'pass', mark: '✓', uiState: 'wf-step-done', deadlineText: '已判定' },
-          { index: 3, day: 20, name: '中期复核', state: 'future', mine: '', mark: '', uiState: 'wf-step-future', deadlineText: '还剩 16 天' },
-          { index: 4, day: 30, name: '结束称重', state: 'future', mine: '', mark: '', uiState: 'wf-step-future', deadlineText: '还剩 26 天' },
+          { index: 3, day: 20, name: '中期复核', state: 'future', mine: '', mark: '', uiState: 'wf-step-future', deadlineText: '还剩 384 小时' },
+          { index: 4, day: 30, name: '结束称重', state: 'future', mine: '', mark: '', uiState: 'wf-step-future', deadlineText: '还剩 624 小时' },
         ],
         pending: null,
         shots: [],

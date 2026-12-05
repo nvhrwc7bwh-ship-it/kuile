@@ -509,12 +509,22 @@ async function pendingObjectionNotifs(userId) {
  * 八、倒计时文案
  * ------------------------------------------------------------------------- */
 
-/** 还剩多久（demo: remainText 同口径） */
+/**
+ * 还剩多久（demo: remainText 同口径）
+ * ---------------------------------------------------------------------------
+ * 【⚠️ 2026-12-05：统一用【小时】，不用天】
+ *   用户口径：「不要用天，用小时倒计时。」
+ *   判定窗口最长 48 小时 —— 「还剩 2 天」会让人以为还有一整天，
+ *   「还剩 47 小时」才让人立刻意识到紧迫。
+ *
+ *   ⚠️ 这里的口径必须跟 witness.js 的 judgeDeadlineText() 一致 ——
+ *      否则通知页显示的「还剩 X 小时」跟见证席面板对不上。
+ *      （两边现在都是「≥1 小时 → 小时，不足 1 小时 → 分钟」。）
+ */
 function remainText(endMs) {
   const diff = endMs - Date.now();
   if (diff <= 0) return '已结束';
   const h = Math.floor(diff / 3600000);
-  if (h >= 24) return Math.floor(h / 24) + ' 天';
   if (h >= 1) return h + ' 小时';
   return Math.max(1, Math.floor(diff / 60000)) + ' 分钟';
 }

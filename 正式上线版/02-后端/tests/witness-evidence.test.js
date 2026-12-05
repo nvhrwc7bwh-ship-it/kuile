@@ -480,9 +480,100 @@ async function main() {
   });
 
   /* ============================================================
-   * 四、打卡通过 → 推送给见证席（notifyWitnessesToJudge）
+   * 四、物证照片（shots）—— 见证席要判的就是照片
    * ============================================================ */
-  console.log('\n【四、打卡通过 → 推送见证席】');
+  console.log('\n【四、物证照片（shots）】');
+
+  await test('待判节点的打卡照要出现在 shots 里', async function () {
+    /* 用一个干净的局：打卡通过 + 有照片 */
+    const f7 = 'flg_ev_07';
+    await memDb.execute(
+      `INSERT INTO flag
+         (id, user_id, title, reason, start_weight, target_weight, cur_weight,
+          period_days, start_date, end_date, status, tier, tier_history,
+          deposit_amount, deposit_paid, deposit_rate, deposit_status,
+          checked_days, streak, breaks, break_limit, watch_count, like_count)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [f7, OWNER, '物证测试局', '测试用', 70, 68, 70,
+        PERIOD, START_DATE, END_DATE, 'running', 'T2', '[]',
+        500, 0, 0.35, 'paid', 0, 0, 0, 2, 0, 0]
+    );
+    await memDb.execute(
+      `INSERT INTO flag_witness (id, flag_id, user_id, status, invited_by)
+       VALUES (?, ?, ?, 'accepted', ?)`,
+      ['fw7_' + W1, f7, W1, OWNER]
+    );
+    await memDb.execute(
+      `INSERT INTO checkin
+         (id, flag_id, user_id, day_index, check_date, weight, photo_url,
+          random_word, note, status, is_node_day)
+       VALUES (?, ?, ?, ?, ?, 70, ?, '测试词', '', 'ok', 1)`,
+      ['cki_7_ok', f7, OWNER, LATEST_DAY, nodeDate(LATEST_DAY), 'http://x/ok7.jpg']
+    );
+
+    const r = await call(witness, 'GET', '/api/witness/panel/' + f7, null, W1);
+    assert.ok(r && r.code === 0, '接口应该成功：' + JSON.stringify(r));
+    assert.ok(r.data.pending, '这一局应该有待判节点');
+    assert.ok(Array.isArray(r.data.shots), 'shots 必须是数组');
+    assert.strictEqual(r.data.shots.length, 1,
+      '打卡照应该出现在 shots 里（实际 ' + JSON.stringify(r.data.shots) + '）');
+    assert.strictEqual(r.data.shots[0].src, 'http://x/ok7.jpg',
+      '照片地址要原样带出来');
+    assert.strictEqual(r.data.shots[0].day, LATEST_DAY,
+      '要标清楚是第几天的照片');
+    /* 空位：4 格固定，不足补空 */
+    assert.strictEqual(r.data.shotSlots.length, 3,
+      '1 张照片 + 3 个空位 = 4 格（实际 ' + r.data.shotSlots.length + '）');
+  });
+
+  await test('补充照片（checkin_photo）也要进 shots', async function () {
+    const f8 = 'flg_ev_08';
+    await memDb.execute(
+      `INSERT INTO flag
+         (id, user_id, title, reason, start_weight, target_weight, cur_weight,
+          period_days, start_date, end_date, status, tier, tier_history,
+          deposit_amount, deposit_paid, deposit_rate, deposit_status,
+          checked_days, streak, breaks, break_limit, watch_count, like_count)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [f8, OWNER, '补充照片局', '测试用', 70, 68, 70,
+        PERIOD, START_DATE, END_DATE, 'running', 'T2', '[]',
+        500, 0, 0.35, 'paid', 0, 0, 0, 2, 0, 0]
+    );
+    await memDb.execute(
+      `INSERT INTO flag_witness (id, flag_id, user_id, status, invited_by)
+       VALUES (?, ?, ?, 'accepted', ?)`,
+      ['fw8_' + W1, f8, W1, OWNER]
+    );
+    await memDb.execute(
+      `INSERT INTO checkin
+         (id, flag_id, user_id, day_index, check_date, weight, photo_url,
+          random_word, note, status, is_node_day)
+       VALUES (?, ?, ?, ?, ?, 70, ?, '测试词', '', 'ok', 1)`,
+      ['cki_8_ok', f8, OWNER, LATEST_DAY, nodeDate(LATEST_DAY), 'http://x/cover8.jpg']
+    );
+    /* 补充照片（checkin_photo）*/
+    for (let i = 0; i < 2; i++) {
+      await memDb.execute(
+        `INSERT INTO checkin_photo (id, checkin_id, slot, photo_url, is_cover)
+         VALUES (?, ?, ?, ?, ?)`,
+        ['pho_8_' + i, 'cki_8_ok', i, 'http://x/extra8_' + i + '.jpg', i === 0 ? 1 : 0]
+      );
+    }
+
+    const r = await call(witness, 'GET', '/api/witness/panel/' + f8, null, W1);
+    const shots = r.data.shots || [];
+    assert.ok(shots.length >= 2,
+      '主图 + 补充照片都要能拿到（实际 ' + JSON.stringify(shots) + '）');
+    assert.ok(shots.some(s => s.src === 'http://x/cover8.jpg'),
+      '主图要在：' + JSON.stringify(shots));
+    assert.ok(shots.some(s => s.src.indexOf('/extra') >= 0),
+      '补充照片也要在：' + JSON.stringify(shots));
+  });
+
+  /* ============================================================
+   * 五、打卡通过 → 推送给见证席（notifyWitnessesToJudge）
+   * ============================================================ */
+  console.log('\n【五、打卡通过 → 推送见证席】');
 
   await test('notifyWitnessesToJudge 给未判定的见证席各推一条', async function () {
     /* 用一个干净的局，避免受上面的种子数据干扰 */
@@ -595,9 +686,9 @@ async function main() {
   });
 
   /* ============================================================
-   * 五、接口契约：只加不改
+   * 六、接口契约：只加不改
    * ============================================================ */
-  console.log('\n【五、接口契约】');
+  console.log('\n【六、接口契约】');
 
   await test('/panel/:flagId 原有字段一个没少', async function () {
     const r = await call(witness, 'GET', '/api/witness/panel/' + FLAG_ID, null, W1);

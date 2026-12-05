@@ -63,6 +63,22 @@ const router = express.Router();
 
 /**
  * 把截止时间算成人话
+ * ---------------------------------------------------------------------------
+ * 【⚠️ 2026-12-05：统一用【小时】，不用天】
+ *   用户口径：「不要用天，用小时倒计时。」
+ *
+ * 【为什么】
+ *   判定窗口是 48 小时 —— 最长也就两天。
+ *   写成「还剩 2 天」会让人以为【还有一整天】，
+ *   「还剩 47 小时」才让人立刻意识到「只剩不到两天，得赶紧判」。
+ *   天这个单位在 48 小时的尺度上太粗，会骗人。
+ *
+ * 【口径】
+ *   已判定      → 「已判定」
+ *   已过窗口    → 「窗口已关闭」
+ *   ≥ 1 小时    → 「还剩 N 小时」
+ *   不足 1 小时 → 「还剩 N 分钟」（最后冲刺要更精确）
+ *
  * @param {string} deadlineAt ISO 时间
  * @param {boolean} done       我是不是已经判过了
  * @returns {string}
@@ -72,7 +88,6 @@ function judgeDeadlineText(deadlineAt, done) {
   const left = new Date(deadlineAt).getTime() - Date.now();
   if (left <= 0) return '窗口已关闭';
   const hours = Math.floor(left / 3600000);
-  if (hours >= 24) return '还剩 ' + Math.floor(hours / 24) + ' 天';
   if (hours >= 1) return '还剩 ' + hours + ' 小时';
   return '还剩 ' + Math.max(1, Math.floor(left / 60000)) + ' 分钟';
 }
