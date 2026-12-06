@@ -414,8 +414,15 @@
     $('app').classList.remove('hidden');
   }
 
-  /* ---------------- 标签页 ---------------- */
-  $('tabs') && document.querySelectorAll('.tabs button').forEach(function (b) {
+  /* ---------------- 标签页 ----------------
+   * ⚠️ 这里【不能】写成 $('tabs') && ...
+   *   $('tabs') 是 document.getElementById('tabs')，
+   *   而 HTML 里这个容器只有 class="tabs"、没有 id="tabs"，
+   *   所以它返回 null —— `null && ...` 会【短路】，
+   *   整段代码根本不会执行，标签页按钮的 onclick 永远绑不上，
+   *   表现就是「按钮点不动」。
+   *   直接用 querySelectorAll('.tabs button') 绑定。 */
+  document.querySelectorAll('.tabs button').forEach(function (b) {
     b.onclick = function () {
       document.querySelectorAll('.tabs button').forEach(function (x) { x.classList.remove('on'); });
       b.classList.add('on');
@@ -424,6 +431,7 @@
       });
       if (b.dataset.tab === 'history') loadHistory();
       if (b.dataset.tab === 'assets') loadAssets();
+      if (b.dataset.tab === 'accounts') loadAccounts();
     };
   });
 
