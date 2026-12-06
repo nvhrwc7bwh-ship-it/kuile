@@ -592,6 +592,27 @@ async function listAccounts() {
 }
 
 /**
+ * 改账号资料（昵称 / 签名 / 信用分）
+ *
+ * @param {string} accountId
+ * @param {object} patch { nickname, bio, creditScore }
+ */
+async function updateAccount(accountId, patch) {
+  const devtoolService = require('../devtool/service');
+  return devtoolService.updateAccount(accountId, patch || {});
+}
+
+/**
+ * 设账号头像（直接传 URL）
+ *
+ * ⚠️ avatarUrl 传空字符串 = 清空头像。
+ */
+async function setAccountAvatar(accountId, avatarUrl) {
+  const devtoolService = require('../devtool/service');
+  return devtoolService.setAccountAvatar(accountId, null, avatarUrl);
+}
+
+/**
  * 建一个局（复用 devtool 的实现）
  */
 async function createFlag(p) {
@@ -710,6 +731,10 @@ async function listTestFlags() {
 
 /**
  * 后台总览
+ *
+ * ⚠️ 2026-12-06：这个后台正式上线后也要用，
+ *   所以总览要分【正式用户】和【内测账号】两个口径。
+ *   devtool.stats() 返回 { real: {...}, test: {...} } 两套。
  */
 async function stats() {
   const devtoolService = require('../devtool/service');
@@ -731,6 +756,8 @@ module.exports = {
   /* 账号 */
   initAccounts,
   listAccounts,
+  updateAccount,
+  setAccountAvatar,
   createFlag,
   doCheckin,
   doCheckinByUrl,

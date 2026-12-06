@@ -10,6 +10,11 @@ const m = s.match(/<script>([\s\S]*?)<\/script>/);
 if (!m) { console.log('❌ 没找到 script 块'); process.exit(1); }
 const js = m[1];
 
+/* ⚠️ 先去掉所有注释 —— 否则注释里提到的函数名会被误判成「未定义调用」 */
+const jsClean = js
+  .replace(/\/\*[\s\S]*?\*\//g, '')
+  .replace(/^\s*\/\/.*$/gm, '');
+
 /* 已定义的函数名 */
 const defined = new Set();
 let d;
@@ -41,7 +46,7 @@ while ((d = reWin.exec(js))) defined.add(d[1]);
 const called = new Map();
 let c;
 const reCall = /([A-Za-z_$][\w$]*)\s*\(/g;
-while ((c = reCall.exec(js))) {
+while ((c = reCall.exec(jsClean))) {
   const name = c[1];
   /* 排除：关键字、控制流、对象方法名、属性访问 */
   if (/^(if|for|while|switch|catch|return|typeof|new|function|do|else|try|throw|case|void|delete|in|of|await|yield|class|super|this|import|export|default|instanceof)$/.test(name)) continue;
@@ -56,11 +61,6 @@ while ((d = reMethod.exec(js))) methodNames.add(d[1]);
 const missing = [];
 for (const [name, cnt] of called) {
   if (defined.has(name) || globals.has(name) || methodNames.has(name)) continue;
-  /* 排除出现在注释里的 */
-  const inComment = js.split('\n').some(function (line) {
-    return line.indexOf('/*') >= 0 && line.indexOf(name + '(') >= 0 && line.indexOf('//') < 0;
-  });
-  if (inComment) continue;
   missing.push(name + '(' + cnt + ')');
 }
 

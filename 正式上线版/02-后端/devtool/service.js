@@ -172,6 +172,27 @@ async function listAccounts() {
     if (!runningByUser[f.user_id]) runningByUser[f.user_id] = f;
   });
 
+  /* ---------------------------------------------------------------------
+   * 「今天打卡没」
+   * ---------------------------------------------------------------------
+   * ⚠️ 为什么单独查而不是用子查询：
+   *   子查询是「这个号所有局里今天有没有打卡」——
+   *   但用户关心的是【当前这个局】今天打没打。
+   *   一个号可能有旧局也今天打过，会误报「已打卡」。
+   *   所以这里查「当前局 + 今天」的组合。
+   */
+  const todayCkRows = await db.query(
+    `SELECT c.flag_id, c.user_id, c.status, c.day_index, c.check_date
+       FROM checkin c
+      WHERE c.check_date = CURDATE()`
+  );
+  /* flagId → 今天的打卡记录 */
+  const todayByFlag = {};
+  (todayCkRows || []).forEach(function (c) {
+    /* 一个局今天可能有多条（补卡）—— 取最后一条 */
+    todayByFlag[c.flag_id] = c;
+  });
+
   return (rows || []).map(function (r) {
     const cur = runningByUser[r.user_id] || null;
 
@@ -192,6 +213,32 @@ async function listAccounts() {
       const n0 = new Date(new Date().toISOString().slice(0, 10) + 'T00:00:00Z').getTime();
       todayIndex = Math.floor((n0 - s0) / 86400000) + 1;
       if (todayIndex < 0) todayIndex = 0;
+    }
+
+    /* ---- 今天打卡状态 ----
+     * ⚠️ 三种情况：
+     *   done    —— 今天打了（通过或待审都算「打了」）
+     *   pending —— 打了但还在等审核（红点提醒）
+     *   none    —— 今天该打但没打（最需要提醒的）
+     *   none    —— 今天不是打卡日 / 没有进行中的局 → 不提醒 */
+    let todayCheckin = 'none';
+    let todayCheckinText = '';
+    if (cur) {
+      const tc = todayByFlag[cur.id];
+      if (tc) {
+        todayCheckin = tc.status === 'ok' ? 'done'
+          : (tc.status === 'pending' ? 'pending' : 'done');
+        todayCheckinText = tc.status === 'ok' ? '今天已打卡'
+          : (tc.status === 'pending' ? '今天待审' : '今天已打卡');
+      } else if (todayIndex >= 1 && todayIndex <= Number(cur.period_days)) {
+        /* 今天在打卡周期内但没打卡记录 */
+        todayCheckin = 'none';
+        todayCheckinText = '今天还没打卡';
+      } else {
+        /* 今天不在打卡周期内 */
+        todayCheckin = 'na';
+        todayCheckinText = '';
+      }
     }
 
     return {
@@ -219,6 +266,9 @@ async function listAccounts() {
       /* ---- 当前局（可能为 null）---- */
       state: state,
       todayIndex: todayIndex,
+      /* ---- 今天打卡没（done / pending / none / na）---- */
+      todayCheckin: todayCheckin,
+      todayCheckinText: todayCheckinText,
       currentFlag: cur ? {
         id: cur.id,
         title: cur.title,
@@ -496,19 +546,42 @@ async function updateAccount(accountId, patch) {
 }
 
 /**
- * 给测试账号设置头像（用素材库里的图片）
+ * 给测试账号设置头像
+ *
+ * ⚠️ 2026-12-06：支持两种方式
+ *   ① 传 assetId —— 用素材库里的图片（老逻辑）
+ *   ② 传 avatarUrl —— 直接给 URL（网页后台用的就是这个）
+ *      后台里改头像是「选图 → 上传 COS → 拿 URL → 直接设」，
+ *      不想再绕素材库那一步。
  *
  * @param {string} accountId
- * @param {string} assetId test_asset.id
+ * @param {string} assetId   test_asset.id（二选一）
+ * @param {string} avatarUrl 图片 URL（二选一）
  */
-async function setAccountAvatar(accountId, assetId) {
+async function setAccountAvatar(accountId, assetId, avatarUrl) {
   const acc = await db.queryOne('SELECT * FROM test_account WHERE id = ?', [accountId]);
   if (!acc) throw new BizError(ERR.NOT_FOUND, '这个测试账号不存在');
-  const asset = await db.queryOne('SELECT * FROM test_asset WHERE id = ?', [assetId]);
-  if (!asset) throw new BizError(ERR.NOT_FOUND, '这个素材不存在');
 
-  await db.execute('UPDATE `user` SET avatar_url = ? WHERE id = ?', [asset.photo_url, acc.user_id]);
-  return { id: accountId, avatarUrl: asset.photo_url };
+  let url = '';
+  if (avatarUrl !== undefined && avatarUrl !== null && String(avatarUrl).trim() !== '') {
+    /* 直接用 URL —— 只允许 http/https，防止塞进 javascript: 之类的协议 */
+    const s = String(avatarUrl).trim();
+    if (!/^https?:\/\//i.test(s)) {
+      throw new BizError(ERR.PARAM, '头像地址不合法');
+    }
+    url = s.slice(0, 512);
+  } else if (assetId) {
+    const asset = await db.queryOne('SELECT * FROM test_asset WHERE id = ?', [assetId]);
+    if (!asset) throw new BizError(ERR.NOT_FOUND, '这个素材不存在');
+    url = asset.photo_url;
+  } else if (avatarUrl === undefined || avatarUrl === null) {
+    /* 完全没传 avatarUrl 参数 —— 可能是老的「按素材设头像」调用 */
+    throw new BizError(ERR.PARAM, '缺少头像地址');
+  }
+  /* ⚠️ avatarUrl 传了空字符串 = 主动清空头像 —— 允许 */
+
+  await db.execute('UPDATE `user` SET avatar_url = ? WHERE id = ?', [url, acc.user_id]);
+  return { id: accountId, avatarUrl: url };
 }
 
 /**
@@ -1655,76 +1728,65 @@ const WITNESS_STATUS_TEXT = {
  * ------------------------------------------------------------------------ */
 
 /**
- * 面板总览统计
+ * 统计【某一类用户】的全局指标
  *
- * ⚠️ 2026-12-06 大幅扩展：
- *   原来只有几个 COUNT —— 看不到「失败多少」「押金多少」「打了多少天」「信用分多少」。
- *   现在补齐了管理 50 个账号真正需要的那些指标。
+ * ⚠️ 2026-12-06 重构：
+ *   原来 stats() 是「内测视角」—— 所有指标都只统计测试账号。
+ *   但这个后台【正式上线后也要用】，那时候要看的是真实用户的数据。
+ *   所以拆成两个口径：
+ *     · real —— 正式用户（user_type='real'）
+ *     · test —— 内测账号（user_type='test' 且 id 前缀 usr_test_）
  *
- * 【为什么放在 devtool 而不是 webadmin】
- *   devtool 的 stats() 是【全库】口径（真实用户 + 测试用户），
- *   webadmin 的 stats() 在它基础上再叠加 audit 统计。
- *   两个后台共用同一份实现 —— 避免两套统计逻辑越改越不一样。
+ * 【为什么不直接写两个函数】
+ *   两边的指标口径【完全一样】，只是 WHERE 条件不同。
+ *   写两遍 = 以后加指标要改两处 = 迟早不一致。
+ *   所以做成一个通用函数，靠参数切换。
+ *
+ * @param {'real'|'test'} userType
  */
-async function stats() {
+async function statsByType(userType) {
+  const isTest = userType === 'test';
+
   const q = async function (sql, params) {
     const row = await db.queryOne(sql, params);
     return row ? Number(Object.values(row)[0]) || 0 : 0;
   };
 
-  const testIds = 'SELECT id FROM `user` WHERE user_type = \'test\' AND id LIKE ?';
-  const testP = [TEST_ID_PREFIX + '%'];
+  /* ⚠️ 内测口径：三重条件（user_type + id 前缀 + openid 前缀）
+     正式口径：user_type='real'
+     —— 跟 devtool/README 里「测试账号判定」保持一致，避免误伤。 */
+  const uidSql = isTest
+    ? 'SELECT id FROM `user` WHERE user_type = \'test\' AND id LIKE ?'
+    : 'SELECT id FROM `user` WHERE user_type = \'real\'';
+  const uidP = isTest ? [TEST_ID_PREFIX + '%'] : [];
 
-  const accounts = await q('SELECT COUNT(*) AS c FROM test_account');
-  const users = await q('SELECT COUNT(*) AS c FROM `user` WHERE user_type = \'test\'');
-  const flags = await q(
-    `SELECT COUNT(*) AS c FROM flag WHERE user_id IN (${testIds})`,
-    testP
-  );
-  const checkins = await q(
-    `SELECT COUNT(*) AS c FROM checkin WHERE user_id IN (${testIds})`,
-    testP
-  );
-  const witnesses = await q(
-    `SELECT COUNT(*) AS c FROM flag_witness WHERE user_id IN (${testIds})`,
-    testP
-  );
-  const verdicts = await q(
-    `SELECT COUNT(*) AS c FROM verdict WHERE witness_id IN (${testIds})`,
-    testP
-  );
-  const assets = await q('SELECT COUNT(*) AS c FROM test_asset');
-  const pool = await q(
-    `SELECT COUNT(*) AS c FROM witness_pool WHERE user_id IN (${testIds})`,
-    testP
+  const users = await q(
+    isTest
+      ? 'SELECT COUNT(*) AS c FROM `user` WHERE user_type = \'test\' AND id LIKE ?'
+      : 'SELECT COUNT(*) AS c FROM `user` WHERE user_type = \'real\'',
+    uidP
   );
 
-  /* 真实用户数（用来确认没误伤）*/
-  const realUsers = await q('SELECT COUNT(*) AS c FROM `user` WHERE user_type = \'real\'');
+  const flags = await q(`SELECT COUNT(*) AS c FROM flag WHERE user_id IN (${uidSql})`, uidP);
+  const checkins = await q(`SELECT COUNT(*) AS c FROM checkin WHERE user_id IN (${uidSql})`, uidP);
+  const witnesses = await q(`SELECT COUNT(*) AS c FROM flag_witness WHERE user_id IN (${uidSql})`, uidP);
+  const verdicts = await q(`SELECT COUNT(*) AS c FROM verdict WHERE witness_id IN (${uidSql})`, uidP);
+  const pool = await q(`SELECT COUNT(*) AS c FROM witness_pool WHERE user_id IN (${uidSql})`, uidP);
 
-  /* ---------------------------------------------------------------------
-   * 新增：Flag 状态分布（筹备/进行中/成功/失败…）
-   * --------------------------------------------------------------------- */
+  /* ---- Flag 状态分布 ---- */
   const flagStatusRows = await db.query(
     `SELECT f.status, COUNT(*) AS n
        FROM flag f
-      WHERE f.user_id IN (${testIds})
+      WHERE f.user_id IN (${uidSql})
       GROUP BY f.status`,
-    testP
+    uidP
   );
   const flagByStatus = {};
   (flagStatusRows || []).forEach(function (r) {
     flagByStatus[r.status] = Number(r.n) || 0;
   });
 
-  /* ---------------------------------------------------------------------
-   * 新增：打卡天数 / 断卡 / 押金 汇总
-   * ---------------------------------------------------------------------
-   * ⚠️ 押金分两个口径：
-   *   depositAmount —— 局上「约定」的押金总额（发起时定下）
-   *   depositPaid   —— 实际收进来的（有押金时才会 > 0）
-   *   内测期押金一般是 0，但两��分开列出来，
-   *   正式收费后能直接看出「约定了多少 / 实收多少」。 */
+  /* ---- 打卡天数 / 断卡 / 押金 汇总 ---- */
   const aggRow = await db.queryOne(
     `SELECT COALESCE(SUM(f.checked_days), 0)   AS total_checked_days,
             COALESCE(SUM(f.breaks), 0)         AS total_breaks,
@@ -1732,14 +1794,11 @@ async function stats() {
             COALESCE(SUM(f.deposit_paid), 0)   AS deposit_paid,
             COALESCE(AVG(f.period_days), 0)    AS avg_period
        FROM flag f
-      WHERE f.user_id IN (${testIds})`,
-    testP
+      WHERE f.user_id IN (${uidSql})`,
+    uidP
   );
 
-  /* ---------------------------------------------------------------------
-   * 新增：信用分统计
-   * ---------------------------------------------------------------------
-   * ⚠️ 只统计【测试账号】的信用分 —— 真实用户的分数不归内测管理管。 */
+  /* ---- 信用分统计 ---- */
   const creditRow = await db.queryOne(
     `SELECT COUNT(*) AS n,
             COALESCE(AVG(u.credit_score), 0) AS avg_credit,
@@ -1747,36 +1806,41 @@ async function stats() {
             COALESCE(MAX(u.credit_score), 0) AS max_credit,
             COALESCE(SUM(CASE WHEN u.credit_score < 50 THEN 1 ELSE 0 END), 0) AS risky
        FROM \`user\` u
-       JOIN test_account ta ON ta.user_id = u.id`
+      WHERE u.user_type = ?${isTest ? ' AND u.id LIKE ?' : ''}`,
+    isTest ? ['test', TEST_ID_PREFIX + '%'] : ['real']
   );
 
-  /* ---------------------------------------------------------------------
-   * 新增：打卡状态分布（通过/待审/驳回）
-   * --------------------------------------------------------------------- */
+  /* ---- 打卡状态分布 ---- */
   const ckStatusRows = await db.query(
     `SELECT c.status, COUNT(*) AS n
        FROM checkin c
-      WHERE c.user_id IN (${testIds})
+      WHERE c.user_id IN (${uidSql})
       GROUP BY c.status`,
-    testP
+    uidP
   );
   const checkinByStatus = {};
   (ckStatusRows || []).forEach(function (r) {
     checkinByStatus[r.status] = Number(r.n) || 0;
   });
 
+  /* ---- 今天有没有打卡（正式用户运营最关心这个）---- */
+  const todayRow = await db.queryOne(
+    `SELECT COUNT(DISTINCT c.user_id) AS n
+       FROM checkin c
+      WHERE c.user_id IN (${uidSql})
+        AND c.check_date = CURDATE()`,
+    uidP
+  );
+
   return {
-    accounts: accounts,
-    testUsers: users,
-    realUsers: realUsers,
+    users: users,
     flags: flags,
     checkins: checkins,
     witnesses: witnesses,
     verdicts: verdicts,
-    assets: assets,
     poolMembers: pool,
 
-    /* ---- Flag 状态分布（筹备/进行中/成功/失败/…）---- */
+    /* ---- Flag 状态分布 ---- */
     flagByStatus: flagByStatus,
     flagPrep: flagByStatus.prep || 0,
     flagRunning: flagByStatus.running || 0,
@@ -1803,6 +1867,77 @@ async function stats() {
     checkinOk: checkinByStatus.ok || 0,
     checkinPending: checkinByStatus.pending || 0,
     checkinRejected: checkinByStatus.rejected || 0,
+
+    /* ---- 今天有几个人打卡 ---- */
+    checkedToday: Number(todayRow ? todayRow.n : 0) || 0,
+  };
+}
+
+/**
+ * 面板总览统计
+ *
+ * ⚠️ 2026-12-06 大幅扩展：
+ *   原来只有几个 COUNT —— 看不到「失败多少」「押金多少」「打了多少天」「信用分多少」。
+ *   现在补齐了管理 50 个账号真正需要的那些指标。
+ *
+ * ⚠️ 2026-12-06 再次扩展：
+ *   这个后台正式上线后也要用，那时要看的是【正式用户】的数据。
+ *   所以返回两个口径：real（正式用户）+ test（内测账号）。
+ *   前端总览页分两块展示。
+ *
+ * 【为什么放在 devtool 而不是 webadmin】
+ *   devtool 的 stats() 是底层实现，webadmin 的 stats() 在它基础上再叠加 audit 统计。
+ *   两个后台共用同一份实现 —— 避免两套统计逻辑越改越不一样。
+ */
+async function stats() {
+  const real = await statsByType('real');
+  const test = await statsByType('test');
+
+  /* ⚠️ 旧字段保留 —— devtool 自己的面板还在用它们
+   *   （accounts / testUsers / realUsers / assets 等）。
+   *   两边各自的老页面不会因为这次重构而崩。 */
+  const q = async function (sql, params) {
+    const row = await db.queryOne(sql, params);
+    return row ? Number(Object.values(row)[0]) || 0 : 0;
+  };
+  const accounts = await q('SELECT COUNT(*) AS c FROM test_account');
+  const assets = await q('SELECT COUNT(*) AS c FROM test_asset');
+
+  return {
+    /* ---- 新：分口径 ---- */
+    real: real,
+    test: test,
+
+    /* ---- 旧：保留兼容 ---- */
+    accounts: accounts,
+    assets: assets,
+    testUsers: test.users,
+    realUsers: real.users,
+    flags: test.flags,
+    checkins: test.checkins,
+    witnesses: test.witnesses,
+    verdicts: test.verdicts,
+    poolMembers: test.poolMembers,
+    flagByStatus: test.flagByStatus,
+    flagPrep: test.flagPrep,
+    flagRunning: test.flagRunning,
+    flagSettling: test.flagSettling,
+    flagSuccess: test.flagSuccess,
+    flagFailed: test.flagFailed,
+    flagCancelled: test.flagCancelled,
+    totalCheckedDays: test.totalCheckedDays,
+    totalBreaks: test.totalBreaks,
+    depositAmount: test.depositAmount,
+    depositPaid: test.depositPaid,
+    avgPeriodDays: test.avgPeriodDays,
+    creditAvg: test.creditAvg,
+    creditMin: test.creditMin,
+    creditMax: test.creditMax,
+    creditRisky: test.creditRisky,
+    checkinByStatus: test.checkinByStatus,
+    checkinOk: test.checkinOk,
+    checkinPending: test.checkinPending,
+    checkinRejected: test.checkinRejected,
   };
 }
 
@@ -2145,6 +2280,7 @@ module.exports = {
   listWitnesses,
   /* 其他 */
   stats,
+  statsByType,
   purgePreview,
   purge,
   callApi,

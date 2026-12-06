@@ -159,6 +159,36 @@ api.get('/accounts', async (req, res, next) => {
 });
 
 /**
+ * PATCH /admin/api/accounts/:id
+ * body: { nickname, bio, creditScore }
+ *
+ * ⚠️ 改昵称/签名/信用分 —— 后台里可以就地编辑，不用进详情页。
+ */
+api.patch('/accounts/:id', async (req, res, next) => {
+  try {
+    res.json(ok(await service.updateAccount(req.params.id, req.body || {}), '已保存'));
+  } catch (e) {
+    next(e);
+  }
+});
+
+/**
+ * PUT /admin/api/accounts/:id/avatar
+ * body: { avatarUrl }
+ *
+ * ⚠️ 直接传 URL —— 选图 → 上传 COS → 拿 URL → 直接设，
+ *    不用绕素材库。
+ */
+api.put('/accounts/:id/avatar', async (req, res, next) => {
+  try {
+    const url = (req.body || {}).avatarUrl;
+    res.json(ok(await service.setAccountAvatar(req.params.id, url), '头像已更新'));
+  } catch (e) {
+    next(e);
+  }
+});
+
+/**
  * GET /admin/api/flags  —— 列出所有测试账号名下的局
  */
 api.get('/flags', async (req, res, next) => {

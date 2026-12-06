@@ -156,31 +156,15 @@
                   justify-content:center;background:rgba(0,0,0,.5);font-size:11px}
 
   /* ===================================================================
-   * 时间轴
+   * 就地编辑（账号列表）
    * =================================================================== */
-  .tl-wrap{overflow:auto;max-height:70vh}
-  .tl{border-collapse:separate;border-spacing:0;font-size:12px;width:max-content;min-width:100%}
-  .tl th,.tl td{border-bottom:1px solid var(--line);border-right:1px solid var(--line);
-                padding:0;text-align:center}
-  .tl thead th{position:sticky;top:0;background:var(--card2);z-index:2;
-               padding:6px 4px;white-space:nowrap}
-  .tl thead th.rowhead{position:sticky;left:0;z-index:3;text-align:left;
-                      padding:6px 10px;min-width:190px}
-  .tl tbody td.rowhead{position:sticky;left:0;background:var(--card);z-index:1;
-                       text-align:left;padding:5px 10px;min-width:190px}
-  .tl tbody tr:hover td.rowhead{background:var(--card2)}
-  .tl .cell{width:30px;height:26px;font-size:11px;line-height:26px}
-  .tl .c-ok{background:rgba(46,204,113,.22);color:#7ee2a8}
-  .tl .c-pending{background:rgba(76,141,255,.24);color:#9dc0ff}
-  .tl .c-rejected{background:rgba(255,92,92,.22);color:#ff9c9c}
-  .tl .c-break{background:rgba(245,166,35,.22);color:#f7c675}
-  .tl .c-today{background:rgba(76,141,255,.12);color:#7ea6ff;outline:1px dashed var(--acc)}
-  .tl .c-none{background:transparent;color:#4a5262}
-  .tl .c-future{background:transparent;color:#333a47}
-  .tl .dnum{font-size:10px;color:var(--dim);font-variant-numeric:tabular-nums}
-  .tl-legend{display:flex;gap:14px;flex-wrap:wrap;margin-top:10px;font-size:12px;color:var(--dim)}
-  .tl-legend i{display:inline-block;width:11px;height:11px;border-radius:2px;
-                margin-right:5px;vertical-align:middle}
+  .cell-edit{cursor:pointer;min-height:20px;padding:2px 4px;border-radius:4px;
+             border:1px solid transparent;transition:background .12s}
+  .cell-edit:hover{background:var(--card2);border-color:var(--line)}
+  .cell-edit input{width:100%;padding:3px 6px;font-size:13px}
+  .avatar-cell{position:relative;cursor:pointer;display:inline-block}
+  .avatar-cell .thumb{width:40px;height:40px}
+  .avatar-cell:hover .thumb{outline:2px solid var(--acc);outline-offset:1px}
 
   /* 结果卡 */
   .result-card{background:var(--card2);border:1px solid var(--line);border-radius:10px;
@@ -222,42 +206,67 @@
       <button class="on" data-tab="overview">总览</button>
       <button data-tab="audit">人工审核</button>
       <button data-tab="accounts">内测账号</button>
-      <button data-tab="timeline">时间轴</button>
       <button data-tab="assets">头像库</button>
       <button data-tab="history">审核历史</button>
     </div>
 
-    <!-- ================= 模块 0：总览 ================= -->
+    <!-- ================= 模块 0：总览 =================
+     * ⚠️ 2026-12-06 拆成两块：
+     *   这个后台正式上线后也要用，那时主要看【正式用户】的数据；
+     *   内测阶段的【内测账号】数据另开一块。
+     *   两套口径的指标是一样的，只是统计范围不同。
+     * ============================================ -->
     <div id="tab-overview">
       <div class="card">
-        <div class="row">
-          <h2 style="margin:0">整体状态</h2>
-          <span class="sp" style="flex:1"></span>
-          <button class="ghost" id="btnRefreshOverview">刷新</button>
+        <h2>正式用户</h2>
+        <div class="hint" style="margin-bottom:12px">
+          微信真实用户（user_type = real）—— 正式上线后日常盯的就是这块。
         </div>
-        <div style="height:12px"></div>
-        <div class="kpi-grid" id="kpiFlags"></div>
+        <div class="kpi-grid" id="kpiRealFlags"></div>
         <div style="height:14px"></div>
-        <div class="kpi-grid" id="kpiMoney"></div>
+        <div class="kpi-grid" id="kpiRealMoney"></div>
         <div style="height:14px"></div>
-        <div class="kpi-grid" id="kpiCredit"></div>
+        <div class="kpi-grid" id="kpiRealCredit"></div>
+        <div style="height:14px"></div>
+        <div class="kpi-grid" id="kpiRealUsers"></div>
       </div>
 
       <div class="card">
-        <h2>Flag 状态分布</h2>
-        <div class="dist" id="flagDist"></div>
-        <div class="dist-legend" id="flagDistLegend"></div>
+        <h2>正式用户 · Flag 状态分布</h2>
+        <div class="dist" id="realFlagDist"></div>
+        <div class="dist-legend" id="realFlagDistLegend"></div>
       </div>
 
       <div class="card">
-        <h2>打卡状态分布</h2>
-        <div class="dist" id="ckDist"></div>
-        <div class="dist-legend" id="ckDistLegend"></div>
+        <h2>正式用户 · 打卡状态分布</h2>
+        <div class="dist" id="realCkDist"></div>
+        <div class="dist-legend" id="realCkDistLegend"></div>
       </div>
 
       <div class="card">
-        <h2>账号与资金</h2>
-        <div class="kpi-grid" id="kpiAccounts"></div>
+        <h2>内测账号</h2>
+        <div class="hint" style="margin-bottom:12px">
+          测试账号（user_type = test）—— 内测阶段的假用户，数据不污染正式用户。
+        </div>
+        <div class="kpi-grid" id="kpiTestFlags"></div>
+        <div style="height:14px"></div>
+        <div class="kpi-grid" id="kpiTestMoney"></div>
+        <div style="height:14px"></div>
+        <div class="kpi-grid" id="kpiTestCredit"></div>
+        <div style="height:14px"></div>
+        <div class="kpi-grid" id="kpiTestUsers"></div>
+      </div>
+
+      <div class="card">
+        <h2>内测账号 · Flag 状态分布</h2>
+        <div class="dist" id="testFlagDist"></div>
+        <div class="dist-legend" id="testFlagDistLegend"></div>
+      </div>
+
+      <div class="card">
+        <h2>内测账号 · 打卡状态分布</h2>
+        <div class="dist" id="testCkDist"></div>
+        <div class="dist-legend" id="testCkDistLegend"></div>
       </div>
     </div>
 
@@ -295,97 +304,34 @@
       </div>
     </div>
 
-    <!-- ================= 模块 2：内测账号 ================= -->
+    <!-- ================= 模块 2：内测账号 =================
+     * ⚠️ 2026-12-06 大改：
+     *   删掉了「批量建局」「批量打卡」「批量生成账号」「时间轴」四个区块。
+     *   理由：管理 50 个号的日常动作其实是【改单个账号的资料】和
+     *        【看这个号今天打没打卡】，批量操作反而用不上。
+     *   账号列表改成【就地编辑】—— 点哪改哪，不用进详情页。
+     * ============================================ -->
     <div id="tab-accounts" class="hidden">
       <div class="card">
-        <h2>批量建局</h2>
-        <div class="hint" style="margin-bottom:12px">
-          一次给一批账号建局 —— 见证账号自动轮换分配（不会所有人看同一个人）。
-        </div>
-        <div class="grid g3">
-          <div><label>起始编号</label><input id="bfFrom" type="number" value="1" min="1" max="200"></div>
-          <div><label>结束编号</label><input id="bfTo" type="number" value="50" min="1" max="200"></div>
-          <div><label>标题模板（{n}=编号）</label><input id="bfTitle" value="测试减肥目标 {n}"></div>
-          <div><label>周期（天）</label><select id="bfDays"><option>7</option><option selected>14</option><option>30</option></select></div>
-          <div><label>起始体重</label><input id="bfSw" type="number" step="0.1" value="60"></div>
-          <div><label>目标体重</label><input id="bfTw" type="number" step="0.1" value="55"></div>
-          <div><label>押金（元）</label><input id="bfDep" type="number" step="0.01" value="0"></div>
-          <div><label>每局几个见证</label><input id="bfWCount" type="number" value="2" min="0" max="5"></div>
-          <div><label>见证分配方式</label><select id="bfWMode">
-            <option value="rotate" selected>自动轮换</option>
-            <option value="fixed">固定一批</option>
-            <option value="none">不设见证</option>
-          </select></div>
-        </div>
-        <div id="bfFixedWrap" class="hidden" style="margin-top:12px">
-          <label>固定见证账号（逗号分隔，如 02,03,04,05）</label>
-          <input id="bfWNos" value="">
-        </div>
-        <div style="height:12px"></div>
         <div class="row">
-          <button class="primary" id="btnBatchFlag">批量建局</button>
-          <span class="hint">已有进行中局的账号会自动跳过（不会重复建）。</span>
-        </div>
-        <div id="batchFlagResult" style="margin-top:12px"></div>
-      </div>
-
-      <div class="card">
-        <h2>批量打卡</h2>
-        <div class="hint" style="margin-bottom:12px">
-          按局推进 —— 勾选要打的局，选一张打卡照，一次打完。体重按「起始体重 - 每天 0.2kg」自动推算。
-        </div>
-        <div id="batchCkList" class="scroll" style="max-height:220px"></div>
-        <div style="height:12px"></div>
-        <div class="grid g2">
-          <div><label>打卡照（选一张，全部勾选的局共用）</label>
-            <input id="bcPhoto" type="file" accept="image/jpeg,image/png,image/webp"></div>
-          <div><label>每天掉多少 kg</label><input id="bcStep" type="number" step="0.1" value="0.2"></div>
-        </div>
-        <div style="height:12px"></div>
-        <div class="row">
-          <button class="primary" id="btnBatchCheckin">批量打卡</button>
-          <button class="ghost" id="btnSelectAllCk">全选待打卡</button>
-          <button class="ghost" id="btnSelectNoneCk">全不选</button>
-        </div>
-        <div id="batchCkResult" style="margin-top:12px"></div>
-      </div>
-
-      <div class="card">
-        <h2>批量生成测试账号</h2>
-        <div class="grid g3">
-          <div><label>生成个数</label><input id="acCount" type="number" value="50" min="1" max="200"></div>
-          <div><label>起始编号</label><input id="acStartNo" type="number" value="1" min="1"></div>
-          <div><label>昵称模板</label><input id="acTpl" value="测试{n}号"></div>
-          <div><label>初始信用分</label><input id="acCredit" type="number" value="60" min="45" max="100"></div>
-          <div><label>初始发起数</label><input id="acFlags" type="number" value="0" min="0" max="99"></div>
-          <div><label>默认押金档位</label><input id="acDeposit" type="number" value="0" min="0"></div>
-        </div>
-        <div style="height:12px"></div>
-        <div class="row">
-          <button class="primary" id="btnInitAccounts">生成</button>
-          <span class="hint">幂等 —— 重复点不会重复建，已存在的账号只更新配置。</span>
-        </div>
-      </div>
-
-      <div class="card">
-        <div class="row">
-          <h2 style="margin:0">账号列表</h2>
+          <h2 style="margin:0">内测账号</h2>
           <span class="sp" style="flex:1"></span>
           <span class="kv" id="accCount"></span>
+          <button class="ghost" id="btnRefreshAcc">刷新</button>
         </div>
-        <div style="height:10px"></div>
+        <div class="hint" style="margin-top:6px;margin-bottom:12px">
+          点<b>昵称</b>、<b>签名</b>、<b>信用分</b>、<b>头像</b>都能直接改 —— 改完自动保存。
+        </div>
         <div class="scroll">
           <table>
             <thead>
               <tr>
-                <th style="width:60px">状态</th>
-                <th style="width:60px">编号</th>
-                <th style="width:100px">昵称</th>
-                <th style="width:60px">信用分</th>
-                <th style="width:55px">发起局</th>
-                <th style="width:55px">打卡</th>
-                <th style="width:55px">见证</th>
+                <th style="width:56px">头像</th>
+                <th style="width:130px">昵称</th>
+                <th style="width:170px">签名</th>
+                <th style="width:70px">信用分</th>
                 <th style="width:230px">当前局</th>
+                <th style="width:100px">今日打卡</th>
                 <th style="width:70px">操作</th>
               </tr>
             </thead>
@@ -401,29 +347,6 @@
       </div>
     </div>
 
-    <!-- ================= 时间轴 ================= -->
-    <div id="tab-timeline" class="hidden">
-      <div class="card">
-        <div class="row">
-          <h2 style="margin:0">打卡时间轴</h2>
-          <span class="sp" style="flex:1"></span>
-          <button class="ghost" id="btnRefreshTl">刷新</button>
-        </div>
-        <div class="hint" style="margin-top:6px;margin-bottom:12px">
-          一个账号一行、一天一格 —— 竖着看能立刻发现「谁掉队了」「哪天集体断卡」。
-        </div>
-        <div class="tl-wrap"><table class="tl" id="tlTable"></table></div>
-        <div class="tl-legend">
-          <span><i style="background:rgba(46,204,113,.6)"></i>已打卡</span>
-          <span><i style="background:rgba(76,141,255,.6)"></i>待审</span>
-          <span><i style="background:rgba(245,166,35,.6)"></i>断卡</span>
-          <span><i style="background:rgba(255,92,92,.6)"></i>被驳回</span>
-          <span><i style="background:rgba(76,141,255,.25)"></i>今天该打</span>
-          <span><i style="background:#2a2f3a"></i>未到</span>
-        </div>
-      </div>
-    </div>
-
     <!-- ================= 头像库 =================
      * ⚠️ 2026-12-06：原来叫「素材库」，同时管头像和打卡照。
      *   打卡照现在改成【在打卡弹窗里直接选图】，
@@ -433,23 +356,19 @@
       <div class="card">
         <h2>上传头像</h2>
         <div class="hint" style="margin-bottom:10px">
-          打卡照不用在这里传了 —— 在「内测账号 → 操作 → 打卡」里直接选图。
+          这里【只管头像】。打卡照不用在这里传了 —— 在「内测账号 → 操作 → 打卡」里直接选图，选完立刻上传。
         </div>
         <div class="grid g2">
           <div><label>选择图片</label><input id="asFile" type="file" accept="image/jpeg,image/png,image/webp"></div>
-          <div><label>类型</label><select id="asKind"><option value="avatar">头像</option><option value="photo">打卡照（备用）</option></select></div>
-          <div><label>体重（可留空）</label><input id="asWeight" type="number" step="0.1" placeholder="如 68.5"></div>
-          <div><label>手写词（可留空）</label><input id="asHandwrite" placeholder="留空则用当日打卡词"></div>
+          <div><label>类型</label><input id="asKind" value="头像" readonly disabled style="opacity:.6"></div>
         </div>
-        <div style="height:10px"></div>
-        <div><label>备注</label><input id="asNote" placeholder="可留空"></div>
         <div style="height:12px"></div>
         <button class="primary" id="btnUploadAsset">上传</button>
       </div>
 
       <div class="card">
         <div class="row">
-          <h2 style="margin:0">图片列表</h2>
+          <h2 style="margin:0">头像列表</h2>
           <span class="sp" style="flex:1"></span>
           <span class="kv" id="assetCount"></span>
         </div>
@@ -460,8 +379,6 @@
               <tr>
                 <th style="width:70px">预览</th>
                 <th style="width:80px">类型</th>
-                <th style="width:70px">体重</th>
-                <th>备注</th>
                 <th style="width:70px">已用</th>
                 <th style="width:70px">操作</th>
               </tr>
@@ -515,9 +432,17 @@
   var TOKEN = '';
   var PENDING_TYPE = '';
 
+  /* 当前账号列表的缓存
+   * ⚠️ 为什么需要缓存：
+   *   就地编辑（改昵称/签名/信用分）时，保存完要把单元格还原成展示态。
+   *   如果不去缓存里找这个账号，就不知道刚才改成什么了。
+   */
+  var ACCOUNTS = [];
+
   /* 全部标签页 id —— 切换时按这个列表显示/隐藏
-   * ⚠️ 新增标签页时【一定要同步改这里】，否则点了没反应。 */
-  var TABS = ['overview', 'audit', 'accounts', 'timeline', 'assets', 'history'];
+   * ⚠️ 新增标签页时【一定要同步改这里】，否则点了没反应。
+   * ⚠️ 2026-12-06 删掉了「时间轴」标签。 */
+  var TABS = ['overview', 'audit', 'accounts', 'assets', 'history'];
 
   /* ---------------- API 前缀自动探测 ----------------
    * 后台有两种访问方式，两种都要能用：
@@ -656,7 +581,6 @@
       if (b.dataset.tab === 'assets') loadAssets();
       if (b.dataset.tab === 'accounts') loadAccounts();
       if (b.dataset.tab === 'overview') loadOverview();
-      if (b.dataset.tab === 'timeline') loadTimeline();
     };
   });
 
@@ -674,7 +598,12 @@
 
   /* ===================================================================
    * 总览页
-   * =================================================================== */
+   * ===================================================================
+   * ⚠️ 2026-12-06：拆成「正式用户」和「内测账号」两块。
+   *   这个后台正式上线后也要用 —— 那时主要看正式用户的数据。
+   *   两块的指标完全一样，只是统计范围不同（real / test），
+   *   所以用一个通用函数 renderScope() 渲染两遍。
+   */
   function loadOverview() {
     req('/stats').then(function (s) {
       var a = s.audit || {};
@@ -687,63 +616,73 @@
       pill.textContent = txt;
       pill.className = 'pill ' + (a.pending ? 'warn' : 'ok');
 
-      /* ---- Flag 指标 ---- */
-      kpi($('kpiFlags'), [
-        { n: s.flags, t: 'Flag 总数', k: '' },
-        { n: s.flagRunning, t: '进行中', k: 'ok' },
-        { n: s.flagPrep, t: '筹备中', k: '' },
-        { n: s.flagSuccess, t: '已成功', k: 'ok' },
-        { n: s.flagFailed, t: '已失败', k: s.flagFailed ? 'err' : '' },
-        { n: s.totalCheckedDays, t: '累计打卡天数', k: '' },
-        { n: s.totalBreaks, t: '断卡总数', k: s.totalBreaks ? 'warn' : '' },
-      ]);
+      /* ⚠️ 兼容：后端如果还是旧版（没有 real/test 字段），退回用平铺字段 */
+      var real = s.real || s;
+      var test = s.test || s;
 
-      /* ---- 金额指标 ---- */
-      kpi($('kpiMoney'), [
-        { n: '￥' + money(s.depositAmount), t: '押金约定总额', k: '' },
-        { n: '￥' + money(s.depositPaid), t: '押金实收', k: s.depositPaid ? 'ok' : '' },
-        { n: '￥' + money(Math.max(0, s.depositAmount - s.depositPaid)), t: '待收押金', k: '' },
-        { n: s.avgPeriodDays, t: '平均周期（天）', k: '' },
-      ]);
-
-      /* ---- 信用分指标 ---- */
-      kpi($('kpiCredit'), [
-        { n: s.creditAvg, t: '信用分（平均）', k: '' },
-        { n: s.creditMin, t: '信用分（最低）', k: s.creditMin < 50 ? 'err' : '' },
-        { n: s.creditMax, t: '信用分（最高）', k: '' },
-        { n: s.creditRisky, t: '低信用（<50）', k: s.creditRisky ? 'warn' : '' },
-        { n: s.witnesses, t: '见证席总数', k: '' },
-        { n: s.poolMembers, t: '候选池人数', k: '' },
-      ]);
-
-      /* ---- 账号指标 ---- */
-      kpi($('kpiAccounts'), [
-        { n: s.accounts, t: '测试账号', k: '' },
-        { n: s.testUsers, t: '测试用户', k: '' },
-        { n: s.realUsers, t: '真实用户', k: '' },
-        { n: s.checkins, t: '打卡记录', k: '' },
-        { n: s.checkinOk, t: '打卡通过', k: 'ok' },
-        { n: s.checkinPending, t: '打卡待审', k: s.checkinPending ? 'warn' : '' },
-        { n: s.verdicts, t: '见证评价', k: '' },
-        { n: s.assets, t: '图片素材', k: '' },
-      ]);
-
-      /* ---- 状态分布条 ---- */
-      dist($('flagDist'), $('flagDistLegend'), [
-        { n: s.flagRunning, t: '进行中', c: '#4c8dff' },
-        { n: s.flagPrep, t: '筹备中', c: '#f5a623' },
-        { n: s.flagSuccess, t: '成功', c: '#2ecc71' },
-        { n: s.flagFailed, t: '失败', c: '#ff5c5c' },
-        { n: s.flagSettling, t: '结算中', c: '#9b7bff' },
-        { n: s.flagCancelled, t: '已取消', c: '#6b7382' },
-      ]);
-
-      dist($('ckDist'), $('ckDistLegend'), [
-        { n: s.checkinOk, t: '通过', c: '#2ecc71' },
-        { n: s.checkinPending, t: '待审', c: '#4c8dff' },
-        { n: s.checkinRejected, t: '被驳回', c: '#ff5c5c' },
-      ]);
+      renderScope('Real', real);
+      renderScope('Test', test);
     }).catch(fail);
+  }
+
+  /** 渲染一个口径（real 或 test）的全部指标 */
+  function renderScope(pfx, d) {
+    /* ---- Flag 指标 ---- */
+    kpi($('kpi' + pfx + 'Flags'), [
+      { n: d.flags, t: 'Flag 总数', k: '' },
+      { n: d.flagRunning, t: '进行中', k: 'ok' },
+      { n: d.flagPrep, t: '筹备中', k: '' },
+      { n: d.flagSuccess, t: '已成功', k: 'ok' },
+      { n: d.flagFailed, t: '已失败', k: d.flagFailed ? 'err' : '' },
+      { n: d.totalCheckedDays, t: '累计打卡天数', k: '' },
+      { n: d.totalBreaks, t: '断卡总数', k: d.totalBreaks ? 'warn' : '' },
+    ]);
+
+    /* ---- 金额指标 ---- */
+    kpi($('kpi' + pfx + 'Money'), [
+      { n: '￥' + money(d.depositAmount), t: '押金约定总额', k: '' },
+      { n: '￥' + money(d.depositPaid), t: '押金实收', k: d.depositPaid ? 'ok' : '' },
+      { n: '￥' + money(Math.max(0, d.depositAmount - d.depositPaid)), t: '待收押金', k: '' },
+      { n: d.avgPeriodDays, t: '平均周期（天）', k: '' },
+    ]);
+
+    /* ---- 信用分指标 ---- */
+    kpi($('kpi' + pfx + 'Credit'), [
+      { n: d.creditAvg, t: '信用分（平均）', k: '' },
+      { n: d.creditMin, t: '信用分（最低）', k: d.creditMin < 50 ? 'err' : '' },
+      { n: d.creditMax, t: '信用分（最高）', k: '' },
+      { n: d.creditRisky, t: '低信用（<50）', k: d.creditRisky ? 'warn' : '' },
+      { n: d.witnesses, t: '见证席总数', k: '' },
+      { n: d.poolMembers, t: '候选池人数', k: '' },
+    ]);
+
+    /* ---- 用户与打卡指标 ---- */
+    kpi($('kpi' + pfx + 'Users'), [
+      { n: d.users, t: '用户数', k: '' },
+      { n: d.checkedToday, t: '今天打卡人数', k: d.checkedToday ? 'ok' : '' },
+      { n: d.checkins, t: '打卡记录', k: '' },
+      { n: d.checkinOk, t: '打卡通过', k: 'ok' },
+      { n: d.checkinPending, t: '打卡待审', k: d.checkinPending ? 'warn' : '' },
+      { n: d.checkinRejected, t: '打卡被驳回', k: d.checkinRejected ? 'err' : '' },
+      { n: d.verdicts, t: '见证评价', k: '' },
+    ]);
+
+    /* ---- 状态分布条 ---- */
+    /* ⚠️ id 命名规则：realFlagDist / testFlagDist / realCkDist / testCkDist */
+    dist($(pfx.toLowerCase() + 'FlagDist'), $(pfx.toLowerCase() + 'FlagDistLegend'), [
+      { n: d.flagRunning, t: '进行中', c: '#4c8dff' },
+      { n: d.flagPrep, t: '筹备中', c: '#f5a623' },
+      { n: d.flagSuccess, t: '成功', c: '#2ecc71' },
+      { n: d.flagFailed, t: '失败', c: '#ff5c5c' },
+      { n: d.flagSettling, t: '结算中', c: '#9b7bff' },
+      { n: d.flagCancelled, t: '已取消', c: '#6b7382' },
+    ]);
+
+    dist($(pfx.toLowerCase() + 'CkDist'), $(pfx.toLowerCase() + 'CkDistLegend'), [
+      { n: d.checkinOk, t: '通过', c: '#2ecc71' },
+      { n: d.checkinPending, t: '待审', c: '#4c8dff' },
+      { n: d.checkinRejected, t: '被驳回', c: '#ff5c5c' },
+    ]);
   }
 
   /** 指标卡片 */
@@ -937,31 +876,243 @@
       }).catch(fail);
   }
 
-  /* ---------------- 账号列表 ---------------- */
+  /* ---------------- 账号列表 ----------------
+   * ⚠️ 2026-12-06 大改：
+   *   ① 去掉了「编号 / 发起局 / 打卡」三列（用户明确说不要）
+   *   ② 加了「头像」列
+   *   ③ 昵称 / 签名 / 信用分 / 头像 【就地点击编辑】
+   *   ④ 「当前局」列里加了「今天打卡没」
+   */
+  $('btnRefreshAcc').onclick = loadAccounts;
+
   function loadAccounts() {
     req('/accounts').then(function (list) {
       var body = $('accBody');
       body.innerHTML = '';
-      $('accCount').textContent = '共 ' + (list || []).length + ' 个账号';
-      (list || []).forEach(function (a) {
+      ACCOUNTS = list || [];
+      $('accCount').textContent = '共 ' + ACCOUNTS.length + ' 个账号';
+      ACCOUNTS.forEach(function (a) {
         var tr = document.createElement('tr');
         tr.innerHTML =
-          '<td><span class="dot ' + esc(a.state) + '"></span>' + stateText(a) + '</td>' +
-          '<td><code>' + esc(a.accountNo) + '</code></td>' +
-          '<td>' + esc(a.nickname) + '</td>' +
-          '<td>' + esc(a.liveCredit) + (a.creditRisky ? '' : '') + '</td>' +
-          '<td>' + esc(a.liveFlags) + '</td>' +
-          '<td>' + esc(a.checkinCount) + '</td>' +
-          '<td>' + esc(a.witnessCount) + '</td>' +
+          '<td>' + avatarHtml(a) + '</td>' +
+          '<td>' + editableText(a, 'nickname', a.nickname, '昵称') + '</td>' +
+          '<td>' + editableText(a, 'bio', a.bio, '签名') + '</td>' +
+          '<td>' + editableCredit(a) + '</td>' +
           '<td>' + curFlagHtml(a) + '</td>' +
+          '<td>' + todayCheckinHtml(a) + '</td>' +
           '<td><button class="ghost" data-no="' + esc(a.accountNo) + '">操作</button></td>';
         body.appendChild(tr);
       });
       body.querySelectorAll('button[data-no]').forEach(function (b) {
         b.onclick = function () { openAccountMenu(b.dataset.no); };
       });
-      renderBatchCkList(list);
+      bindEditable(body);
+      bindAvatarPick(body);
     }).catch(fail);
+  }
+
+  /** 头像单元格（点一下换头像） */
+  function avatarHtml(a) {
+    var img = a.avatarUrl
+      ? '<img class="thumb" src="' + esc(a.avatarUrl) + '">'
+      : '<div class="thumb" style="display:flex;align-items:center;justify-content:center;color:var(--dim)">?</div>';
+    return '<div class="avatar-cell" data-avatar="' + esc(a.id) + '" title="点击更换头像">'
+      + img + '</div>';
+  }
+
+  /** 可就地编辑的文本（昵称 / 签名） */
+  function editableText(a, field, value, label) {
+    var v = value || '';
+    var show = v || '<span style="color:#4a5262">（未设置）</span>';
+    return '<div class="cell-edit" data-edit="' + field + '" data-id="' + esc(a.id) + '" '
+      + 'data-label="' + label + '" title="点击修改' + label + '">' + show + '</div>';
+  }
+
+  /** 可就地编辑的信用分 */
+  function editableCredit(a) {
+    var low = a.liveCredit < 50;
+    return '<div class="cell-edit" data-edit="creditScore" data-id="' + esc(a.id) + '" '
+      + 'data-label="信用分" title="点击修改信用分" '
+      + 'style="font-variant-numeric:tabular-nums' + (low ? ';color:var(--err)' : '') + '">'
+      + esc(a.liveCredit) + '</div>';
+  }
+
+  /** 「今天打卡没」单元格 */
+  function todayCheckinHtml(a) {
+    var st = a.todayCheckin || 'na';
+    if (st === 'done') {
+      return '<span class="pill ok">✓ 今天已打卡</span>';
+    }
+    if (st === 'pending') {
+      return '<span class="pill warn">? 今天待审</span>';
+    }
+    if (st === 'none') {
+      return '<span class="pill err">! 今天没打卡</span>';
+    }
+    return '<span class="kv">—</span>';
+  }
+
+  /**
+   * 绑定就地编辑
+   *
+   * ⚠️ 点一下变输入框 → 失焦或回车保存 → Esc 取消。
+   *   不用「编辑按钮 + 弹窗」那套 —— 改一个昵称不该弹一次窗。
+   */
+  function bindEditable(body) {
+    body.querySelectorAll('[data-edit]').forEach(function (el) {
+      el.onclick = function () {
+        /* 已经在编辑了就别重复进 */
+        if (el.querySelector('input')) return;
+
+        var id = el.dataset.id;
+        var field = el.dataset.edit;
+        var label = el.dataset.label;
+        var a = ACCOUNTS.find(function (x) { return x.id === id; });
+        if (!a) return;
+
+        var cur = field === 'nickname' ? (a.nickname || '')
+          : (field === 'bio' ? (a.bio || '') : String(a.liveCredit));
+
+        var input = document.createElement('input');
+        input.value = cur;
+        if (field === 'creditScore') {
+          input.type = 'number';
+          input.min = '45';
+          input.max = '100';
+          input.style.width = '70px';
+        }
+        input.style.padding = '4px 6px';
+        input.style.fontSize = '13px';
+
+        el.innerHTML = '';
+        el.appendChild(input);
+        el.style.cursor = 'text';
+        input.focus();
+        if (input.select) input.select();
+
+        var saving = false;
+
+        function save() {
+          if (saving) return;
+          var v = input.value.trim();
+          /* 没改就不发请求 */
+          if (v === cur) { renderAccountsCell(el, a, field); return; }
+          saving = true;
+
+          var body2 = {};
+          body2[field] = field === 'creditScore' ? Number(v) : v;
+
+          req('/accounts/' + id, { method: 'PATCH', body: body2 })
+            .then(function () {
+              /* 本地同步一份，避免要重新拉整张表 */
+              if (field === 'nickname') a.nickname = v;
+              else if (field === 'bio') a.bio = v;
+              else a.liveCredit = Number(v);
+              toast('已保存', 'ok');
+              renderAccountsCell(el, a, field);
+            })
+            .catch(function (e) {
+              saving = false;
+              toast(e.message || '保存失败', 'err');
+              renderAccountsCell(el, a, field);
+            });
+        }
+
+        function cancel() {
+          if (saving) return;
+          document.removeEventListener('mousedown', onDocDown, true);
+          renderAccountsCell(el, a, field);
+        }
+
+        input.onblur = save;
+        input.onfocusout = save;
+        /* ⚠️ change 事件 = 值确实变了才触发，比 blur 更精确。
+         *   重复触发没问题 —— save() 里的 saving 标志会挡住第二次。 */
+        input.onchange = save;
+        input.onkeydown = function (e) {
+          if (e.key === 'Enter') { e.preventDefault(); input.blur(); save(); }
+          else if (e.key === 'Escape') { e.preventDefault(); cancel(); }
+        };
+
+        /* ⚠️ 兜底：文档级 mousedown
+         *   有些环境（无焦点窗口、自动化测试）里 blur 事件可能不触发，
+         *   那就靠「点击到别处」这个动作本身来保存。 */
+        function onDocDown(e) {
+          if (el.contains(e.target)) return;
+          save();
+          document.removeEventListener('mousedown', onDocDown, true);
+        }
+        document.addEventListener('mousedown', onDocDown, true);
+      };
+    });
+  }
+
+  /** 编辑完后把单元格还原成展示态 */
+  function renderAccountsCell(el, a, field) {
+    el.style.cursor = 'pointer';
+    if (field === 'nickname') {
+      el.innerHTML = a.nickname || '<span style="color:#4a5262">（未设置）</span>';
+    } else if (field === 'bio') {
+      el.innerHTML = a.bio || '<span style="color:#4a5262">（未设置）</span>';
+    } else {
+      el.innerHTML = esc(a.liveCredit);
+      el.style.color = a.liveCredit < 50 ? 'var(--err)' : '';
+    }
+  }
+
+  /**
+   * 绑定头像更换
+   *
+   * ⚠️ 流程：点头像 → 选文件 → 立刻传 COS → 拿 URL → PATCH 存到账号上。
+   *   中间不落素材表 —— 和打卡照片一个思路。
+   */
+  function bindAvatarPick(body) {
+    body.querySelectorAll('[data-avatar]').forEach(function (el) {
+      el.onclick = function () {
+        var id = el.dataset.avatar;
+        var a = ACCOUNTS.find(function (x) { return x.id === id; });
+        if (!a) return;
+
+        var input = document.createElement('input');
+        input.type = 'file';
+        input.accept = 'image/jpeg,image/png,image/webp';
+        input.onchange = function () {
+          var f = input.files && input.files[0];
+          if (!f) return;
+
+          var fd = new FormData();
+          fd.append('file', f);
+          el.innerHTML = '<div class="thumb" style="display:flex;align-items:center;justify-content:center">…</div>';
+
+          fetch(API_BASE + '/upload/photo?sub=avatar', {
+            method: 'POST',
+            headers: TOKEN ? { 'X-Admin-Token': TOKEN } : {},
+            body: fd,
+          })
+            .then(function (r) { return r.json(); })
+            .then(function (j) {
+              if (j.code !== 0) throw new Error(j.msg || '上传失败');
+              return j.data.url;
+            })
+            .then(function (url) {
+              return req('/accounts/' + id + '/avatar', {
+                method: 'PUT',
+                body: { avatarUrl: url },
+              });
+            })
+            .then(function () {
+              a.avatarUrl = el.querySelector('img') ? a.avatarUrl : '';
+              toast('头像已更新', 'ok');
+              loadAccounts();
+            })
+            .catch(function (e) {
+              toast(e.message || '设置头像失败', 'err');
+              loadAccounts();
+            });
+        };
+        input.click();
+      };
+    });
   }
 
   /** 状态灯的文字 */
@@ -975,22 +1126,25 @@
   /** 「当前局」单元格 */
   function curFlagHtml(a) {
     var f = a.currentFlag;
+    /* ⚠️ 状态灯放在这一列最上面 —— 原来有独立的「状态」列，
+     *   用户要求去掉那一列，但状态灯本身是有用信息，不能一起丢。 */
+    var head = '<div style="margin-bottom:3px"><span class="dot ' + esc(a.state) + '"></span>'
+      + '<span class="kv">' + stateText(a) + '</span></div>';
+
     if (!f) {
-      return '<span class="kv">'
+      return head + '<span class="kv">'
         + (a.pendingCount ? ('待审 ' + a.pendingCount + ' 条') : '暂无进行中的局')
         + '</span>';
     }
     var pct = f.periodDays ? Math.round(f.checkedDays / f.periodDays * 100) : 0;
     var barCls = f.breaks > 0 ? 'warn' : '';
     var h = '<div class="cur-flag">';
+    h += head;
     h += '<div class="t">' + esc(f.title) + '</div>';
     h += '<div class="m">第 ' + f.checkedDays + '/' + f.periodDays + ' 天 · 断卡 ' + f.breaks + '</div>';
     h += '<div class="bar ' + barCls + '"><i style="width:' + Math.min(100, pct) + '%"></i></div>';
     if (f.depositAmount > 0) {
       h += '<div class="m">押金 ￥' + money(f.depositAmount) + '</div>';
-    }
-    if (a.pendingCount > 0) {
-      h += '<div class="m" style="color:var(--err)">待审 ' + a.pendingCount + ' 条</div>';
     }
     h += '</div>';
     return h;
@@ -1280,291 +1434,9 @@
     }).catch(fail);
   }
 
-  /* ===================================================================
-   * 批量建局
-   * =================================================================== */
-  $('bfWMode').onchange = function () {
-    $('bfFixedWrap').classList.toggle('hidden', $('bfWMode').value !== 'fixed');
-  };
-
-  $('btnBatchFlag').onclick = function () {
-    var fromNo = String(Number($('bfFrom').value) || 1).padStart(2, '0');
-    var toNo = String(Number($('bfTo').value) || 50).padStart(2, '0');
-    var mode = $('bfWMode').value;
-
-    if (Number(toNo) < Number(fromNo)) {
-      toast('结束编号不能小于起始编号', 'warn');
-      return;
-    }
-    if (mode === 'fixed' && !$('bfWNos').value.trim()) {
-      toast('固定见证模式下要填见证账号', 'warn');
-      return;
-    }
-
-    var btn = $('btnBatchFlag');
-    btn.disabled = true;
-    btn.textContent = '建局中…（可能需要一会儿）';
-
-    req('/flags/batch', {
-      method: 'POST',
-      body: {
-        fromNo: fromNo,
-        toNo: toNo,
-        titleTpl: $('bfTitle').value,
-        periodDays: Number($('bfDays').value),
-        startWeight: Number($('bfSw').value),
-        targetWeight: Number($('bfTw').value),
-        depositAmount: Number($('bfDep').value),
-        witnessCount: Number($('bfWCount').value) || 0,
-        witnessMode: mode,
-        witnessAccountNos: $('bfWNos').value.split(/[,，\s]+/).filter(Boolean),
-      },
-    }).then(function (r) {
-      btn.disabled = false;
-      btn.textContent = '批量建局';
-      renderBatchResult($('batchFlagResult'), r, '建局');
-      loadAccounts();
-      loadOverview();
-    }).catch(function (e) {
-      btn.disabled = false;
-      btn.textContent = '批量建局';
-      fail(e);
-    });
-  };
-
-  /** 批量结果渲染 */
-  function renderBatchResult(el, r, label) {
-    var h = '<div class="result-card ' + (r.failed ? 'err' : 'ok') + '">'
-      + '<h3>' + (r.failed ? '部分失败' : '全部成功') + ' · ' + label + '</h3>'
-      + '<div class="result-line"><span class="k">成功</span><span>' + r.ok + '</span></div>'
-      + '<div class="result-line"><span class="k">跳过</span><span>' + r.skipped + '</span></div>'
-      + '<div class="result-line"><span class="k">失败</span><span>' + r.failed + '</span></div>'
-      + '</div>';
-
-    /* 只列出失败的（成功的太多，列出来反而看不清）*/
-    var bad = (r.results || []).filter(function (x) { return x.status === 'failed'; });
-    if (bad.length) {
-      h += '<div class="scroll" style="max-height:160px"><table><thead><tr>'
-        + '<th style="width:60px">账号</th><th>原因</th></tr></thead><tbody>';
-      bad.forEach(function (x) {
-        h += '<tr><td><code>' + esc(x.accountNo) + '</code></td><td>' + esc(x.msg) + '</td></tr>';
-      });
-      h += '</tbody></table></div>';
-    }
-    el.innerHTML = h;
-  }
-
-  /* ===================================================================
-   * 批量打卡
-   * =================================================================== */
-  var BATCH_CK_ITEMS = [];
-
-  /** 渲染「待打卡」的局列表 */
-  function renderBatchCkList(accounts) {
-    var items = [];
-    (accounts || []).forEach(function (a) {
-      var f = a.currentFlag;
-      if (!f) return;
-      /* 只列「今天该打」或「还没打完」的局 */
-      var nextDay = (f.checkedDays || 0) + 1;
-      if (nextDay > (f.periodDays || 0)) return;
-      items.push({
-        accountNo: a.accountNo,
-        nickname: a.nickname,
-        flagId: f.id,
-        title: f.title,
-        day: nextDay,
-        periodDays: f.periodDays,
-        checkedDays: f.checkedDays,
-      });
-    });
-    BATCH_CK_ITEMS = items;
-
-    var el = $('batchCkList');
-    if (!items.length) {
-      el.innerHTML = '<div class="empty">没有待打卡的局 —— 先批量建局</div>';
-      return;
-    }
-    el.innerHTML = '<table><thead><tr>'
-      + '<th style="width:36px"><input type="checkbox" id="bcAll"></th>'
-      + '<th style="width:60px">账号</th><th>局</th>'
-      + '<th style="width:80px">第几天</th><th style="width:80px">进度</th>'
-      + '</tr></thead><tbody>'
-      + items.map(function (it) {
-        return '<tr><td><input type="checkbox" class="bcCk" data-i="' + items.indexOf(it) + '"></td>'
-          + '<td><code>' + esc(it.accountNo) + '</code></td>'
-          + '<td>' + esc(it.title) + '</td>'
-          + '<td>第 ' + it.day + ' 天</td>'
-          + '<td>' + it.checkedDays + '/' + it.periodDays + '</td></tr>';
-      }).join('')
-      + '</tbody></table>';
-
-    var all = el.querySelector('#bcAll');
-    if (all) {
-      all.onchange = function () {
-        el.querySelectorAll('.bcCk').forEach(function (c) { c.checked = all.checked; });
-      };
-    }
-  }
-
-  $('btnSelectAllCk').onclick = function () {
-    document.querySelectorAll('#batchCkList .bcCk').forEach(function (c) { c.checked = true; });
-  };
-  $('btnSelectNoneCk').onclick = function () {
-    document.querySelectorAll('#batchCkList .bcCk').forEach(function (c) { c.checked = false; });
-  };
-
-  $('btnBatchCheckin').onclick = function () {
-    var file = $('bcPhoto').files[0];
-    if (!file) { toast('先选一张打卡照', 'warn'); return; }
-
-    var picked = [];
-    document.querySelectorAll('#batchCkList .bcCk').forEach(function (c) {
-      if (c.checked && BATCH_CK_ITEMS[Number(c.dataset.i)]) {
-        picked.push(BATCH_CK_ITEMS[Number(c.dataset.i)]);
-      }
-    });
-    if (!picked.length) { toast('先勾选要打卡的局', 'warn'); return; }
-
-    var btn = $('btnBatchCheckin');
-    btn.disabled = true;
-    btn.textContent = '上传照片…';
-
-    /* ---- ① 上传一次照片，所有勾选的局共用 ---- */
-    var fd = new FormData();
-    fd.append('file', file);
-    fetch(API_BASE + '/upload/photo', {
-      method: 'POST',
-      headers: TOKEN ? { 'X-Admin-Token': TOKEN } : {},
-      body: fd,
-    })
-      .then(function (r) { return r.json(); })
-      .then(function (j) {
-        if (j.code !== 0) throw new Error(j.msg || '上传失败');
-        return j.data.url;
-      })
-      .then(function (url) {
-        btn.textContent = '打卡中…（' + picked.length + ' 个局）';
-        return req('/checkin/batch', {
-          method: 'POST',
-          body: {
-            items: picked.map(function (it) {
-              return {
-                accountNo: it.accountNo,
-                flagId: it.flagId,
-                day: it.day,
-                photoUrl: url,
-              };
-            }),
-            autoWeight: true,
-            weightStep: Number($('bcStep').value) || 0.2,
-          },
-        });
-      })
-      .then(function (r) {
-        btn.disabled = false;
-        btn.textContent = '批量打卡';
-        renderBatchCkResult(r);
-        loadAccounts();
-        loadOverview();
-      })
-      .catch(function (e) {
-        btn.disabled = false;
-        btn.textContent = '批量打卡';
-        fail(e);
-      });
-  };
-
-  function renderBatchCkResult(r) {
-    var h = '<div class="result-card ' + (r.failed ? 'err' : 'ok') + '">'
-      + '<h3>' + (r.failed ? '部分失败' : '全部成功') + ' · 批量打卡</h3>'
-      + '<div class="result-line"><span class="k">成功</span><span>' + r.ok + '</span></div>'
-      + '<div class="result-line"><span class="k">失败</span><span>' + r.failed + '</span></div>'
-      + '</div>';
-
-    var bad = (r.results || []).filter(function (x) { return x.status !== 'ok'; });
-    if (bad.length) {
-      h += '<div class="scroll" style="max-height:160px"><table><thead><tr>'
-        + '<th style="width:60px">账号</th><th style="width:60px">第几天</th><th>结果</th>'
-        + '</tr></thead><tbody>';
-      bad.forEach(function (x) {
-        h += '<tr><td><code>' + esc(x.accountNo) + '</code></td>'
-          + '<td>第 ' + esc(x.day) + ' 天</td>'
-          + '<td>' + esc(x.statusText || x.status) + '</td></tr>';
-      });
-      h += '</tbody></table></div>';
-    }
-    $('batchCkResult').innerHTML = h;
-  }
-
-  /* ===================================================================
-   * 时间轴
-   * =================================================================== */
-  function loadTimeline() {
-    req('/timeline').then(function (r) {
-      var days = r.days || [];
-      var rows = r.rows || [];
-      var tbl = $('tlTable');
-
-      if (!rows.length) {
-        tbl.innerHTML = '<tbody><tr><td><div class="empty">还没有进行中的局 —— 先批量建局</div></td></tr></tbody>';
-        return;
-      }
-
-      var h = '<thead><tr><th class="rowhead">账号 / 局</th>';
-      days.forEach(function (d) {
-        var mmdd = d.slice(5);
-        h += '<th title="' + esc(d) + '"><div>' + esc(mmdd) + '</div><div class="dnum">'
-          + esc(d.slice(8)) + '日</div></th>';
-      });
-      h += '</tr></thead><tbody>';
-
-      rows.forEach(function (row) {
-        h += '<tr><td class="rowhead">'
-          + '<div style="font-weight:600">' + esc(row.accountNo) + ' · ' + esc(row.nickname) + '</div>'
-          + '<div class="kv">' + esc(row.flagTitle) + '</div>'
-          + '<div class="kv">已打 ' + row.checkedDays + '/' + row.periodDays + ' 天</div>'
-          + '</td>';
-        (row.cells || []).forEach(function (c) {
-          var txt = '';
-          if (c.state === 'ok') txt = '✓';
-          else if (c.state === 'pending') txt = '?';
-          else if (c.state === 'rejected') txt = '×';
-          else if (c.state === 'break') txt = '✗';
-          else if (c.state === 'today') txt = '◦';
-          h += '<td class="cell c-' + c.state + '" title="' + esc(c.date + ' 第' + c.dayIndex + '天') + '">'
-            + txt + '</td>';
-        });
-        h += '</tr>';
-      });
-      h += '</tbody>';
-      tbl.innerHTML = h;
-    }).catch(fail);
-  }
-
-  $('btnRefreshTl').onclick = loadTimeline;
-  $('btnRefreshOverview').onclick = loadOverview;
-
-  $('btnInitAccounts').onclick = function () {
-    req('/accounts/init', {
-      method: 'POST',
-      body: {
-        count: Number($('acCount').value) || 50,
-        startNo: Number($('acStartNo').value) || 1,
-        nicknameTpl: $('acTpl').value,
-        creditScore: Number($('acCredit').value) || 60,
-        flagsCreated: Number($('acFlags').value) || 0,
-        depositDefault: Number($('acDeposit').value) || 0,
-        inPool: true,
-      },
-    }).then(function (r) {
-      toast('已生成 ' + ((r.created && r.created.length) || 0) + ' 个，接管 '
-        + ((r.adopted && r.adopted.length) || 0) + ' 个', 'ok');
-      loadAccounts();
-    }).catch(fail);
-  };
-
-  /* ---------------- 素材库 ---------------- */
+  /* ---------------- 头像库 ----------------
+   * ⚠️ 2026-12-06：原来叫「素材库」，同时管头像和打卡照。
+   *   打卡照现在在打卡弹窗里直接选图上传，所以这里只管头像。 */
   function loadAssets() {
     req('/assets').then(function (list) {
       var body = $('assetBody');
@@ -1578,8 +1450,6 @@
             ? '<img class="thumb" src="' + esc(a.photoUrl) + '" onclick="zoom(this.src)">'
             : '—') + '</td>' +
           '<td>' + esc(a.kind === 'avatar' ? '头像' : '打卡照') + '</td>' +
-          '<td>' + esc(a.weight === null ? '—' : a.weight) + '</td>' +
-          '<td>' + esc(a.note || '—') + '</td>' +
           '<td>' + esc(a.usedCount) + '</td>' +
           '<td><button class="ghost" data-del="' + esc(a.id) + '">删除</button></td>';
         body.appendChild(tr);
@@ -1600,10 +1470,8 @@
     if (!f) { toast('先选一张图片', 'warn'); return; }
     var fd = new FormData();
     fd.append('file', f);
-    var qs = '?kind=' + encodeURIComponent($('asKind').value)
-      + '&note=' + encodeURIComponent($('asNote').value)
-      + '&weight=' + encodeURIComponent($('asWeight').value)
-      + '&handwrite=' + encodeURIComponent($('asHandwrite').value);
+    /* ⚠️ 这里固定 kind=avatar —— 页面只管头像，打卡照走打卡弹窗 */
+    var qs = '?kind=avatar';
     $('btnUploadAsset').disabled = true;
     fetch(API_BASE + '/assets' + qs, {
       method: 'POST',
