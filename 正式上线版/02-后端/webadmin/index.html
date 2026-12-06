@@ -296,6 +296,27 @@
   var TOKEN = '';
   var PENDING_TYPE = '';
 
+  /* ---------------- API 前缀自动探测 ----------------
+   * 后台有两种访问方式，两种都要能用：
+   *   ① 路径方案   https://kuile.banshengcomp.com/admin/   → 前缀 /admin/api
+   *   ② 子域名方案 https://admin.kuile.banshengcomp.com/   → 前缀 /api
+   *
+   * 【怎么判断】
+   *   看当前页面路径里有没有 /admin：
+   *     有 → 路径方案，用 /admin/api
+   *     没有 → 子域名方案，用 /api
+   * 用相对路径判断的好处：换域名、换前缀都不用改代码。 */
+  var API_BASE = (function () {
+    var p = window.location.pathname;
+    return (p.indexOf('/admin') === 0) ? '/admin/api' : '/api';
+  })();
+
+  /* 登录 / 登出的路径（不是 API 前缀，要单独算） */
+  var BASE_PATH = (function () {
+    var p = window.location.pathname;
+    return (p.indexOf('/admin') === 0) ? '/admin' : '';
+  })();
+
   /* ---------------- 工具 ---------------- */
   function $(id) { return document.getElementById(id); }
   function esc(s) {
@@ -320,7 +341,7 @@
     var o = opt || {};
     var headers = { 'Content-Type': 'application/json' };
     if (TOKEN) headers['X-Admin-Token'] = TOKEN;
-    return fetch('/admin/api' + path, {
+    return fetch(API_BASE + path, {
       method: o.method || 'GET',
       headers: headers,
       body: o.body ? JSON.stringify(o.body) : undefined,
@@ -354,7 +375,7 @@
   /* ---------------- 登录 ---------------- */
   $('btnLogin').onclick = function () {
     $('btnLogin').disabled = true;
-    fetch('/admin/login', {
+    fetch(BASE_PATH + '/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ password: $('pwd').value }),
@@ -377,7 +398,11 @@
   });
 
   $('btnLogout').onclick = function () {
-    req('/logout', { method: 'POST' }).catch(function () {});
+    /* ⚠️ /logout 不在 api 路由下（在 router 顶层），所以不能用 API_BASE */
+    fetch(BASE_PATH + '/logout', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Admin-Token': TOKEN },
+    }).catch(function () {});
     TOKEN = '';
     try { sessionStorage.removeItem('admin_token'); } catch (e) {}
     $('app').classList.add('hidden');
@@ -760,7 +785,7 @@
       + '&weight=' + encodeURIComponent($('asWeight').value)
       + '&handwrite=' + encodeURIComponent($('asHandwrite').value);
     $('btnUploadAsset').disabled = true;
-    fetch('/admin/api/assets' + qs, {
+    fetch(API_BASE + '/assets' + qs, {
       method: 'POST',
       headers: { 'X-Admin-Token': TOKEN },
       body: fd,
