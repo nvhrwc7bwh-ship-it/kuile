@@ -215,7 +215,13 @@ Page({
         statusText: STATUS_TEXT[f.status] || f.statusText || f.status,
         depositText: depositText,
         progText: progText,
-        /* 头像首字（demo 的 ava() 是渐变头像，这里退化成首字圆） */
+        /* ⚠️ 2026-12-07 头像：
+         *   之前广场只显示「昵称首字」文字圆，压根没渲染头像图片 ——
+         *   所以在网页后台给内测账号换了头像，广场看到的还是文字圆。
+         *   后端 /api/flags 本来就返回 user.avatar，只是前端没接。
+         *   现在透传出来，WXML 里【有图显示图、没图才退回首字】。 */
+        avatar: (f.user && f.user.avatar) || '',
+        /* 昵称首字 —— 没有头像时的兜底 */
         initial: (f.user && f.user.name ? f.user.name[0] : '?'),
         /* 招募倒计时文案 */
         remainText: this.remainText(f.recruitDeadline),

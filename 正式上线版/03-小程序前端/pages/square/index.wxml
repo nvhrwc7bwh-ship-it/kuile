@@ -78,7 +78,9 @@
             wx:for="{{list}}" wx:key="id"
             data-id="{{item.id}}" bindtap="goFlag">
         <view class="rs-ava">
-          <view class="avatar avatar-sm">{{item.initial}}</view>
+          <!-- 头像：服务器上有头像就显示图，没有才显示昵称首字 -->
+          <image wx:if="{{item.avatar}}" class="avatar avatar-sm" src="{{item.avatar}}" mode="aspectFill" />
+          <view wx:else class="avatar avatar-sm">{{item.initial}}</view>
         </view>
         <view class="rs-main">
           <text class="rs-title">{{item.user.name}} · {{item.title}}</text>
@@ -110,7 +112,9 @@
 
           <!-- 左上角：作者 + 状态 -->
           <view class="feed-cover-top">
-            <view class="avatar avatar-sm">{{item.initial}}</view>
+            <!-- 头像：服务器上有头像就显示图，没有才显示昵称首字 -->
+            <image wx:if="{{item.avatar}}" class="avatar avatar-sm" src="{{item.avatar}}" mode="aspectFill" />
+            <view wx:else class="avatar avatar-sm">{{item.initial}}</view>
             <text class="fcv-name">{{item.user.name}}</text>
             <text class="status-pill {{item.pillCls}}">{{item.statusText}}</text>
           </view>

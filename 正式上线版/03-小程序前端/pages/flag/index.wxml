@@ -13,7 +13,9 @@
     <block wx:else>
       <view class="navbar-title navbar-title-left">
         <view class="nav-id" bindtap="goProfile" data-uid="{{flag.user.id}}">
-          <view class="avatar avatar-xs">{{flag.user.name[0]}}</view>
+          <!-- 头像：有图显示图，没有才显示昵称首字 -->
+          <image wx:if="{{flag.user.avatar}}" class="avatar avatar-xs" src="{{flag.user.avatar}}" mode="aspectFill" />
+          <view wx:else class="avatar avatar-xs">{{flag.user.name[0]}}</view>
           <text class="nav-id-name">{{flag.user.name}}</text>
         </view>
       </view>
@@ -29,7 +31,9 @@
        身份信息提到页面上方，不混在下面的目标卡里。 -->
   <view class="pad" wx:if="{{flag.isMine}}">
     <view class="fd-mine-id">
-      <view class="avatar avatar-sm">{{flag.user.name[0]}}</view>
+      <!-- 头像：有图显示图，没有才显示昵称首字 -->
+      <image wx:if="{{flag.user.avatar}}" class="avatar avatar-sm" src="{{flag.user.avatar}}" mode="aspectFill" />
+      <view wx:else class="avatar avatar-sm">{{flag.user.name[0]}}</view>
       <view class="fd-mine-main">
         <text class="fd-mine-name">{{flag.user.name}}</text>
         <text class="fd-mine-sub">{{flag.days}} 天 · {{flag.tierName}}</text>
