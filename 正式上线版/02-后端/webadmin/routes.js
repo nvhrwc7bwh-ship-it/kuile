@@ -207,6 +207,64 @@ api.post('/checkin', async (req, res, next) => {
 });
 
 /**
+ * POST /admin/api/checkin/by-url
+ * body: { accountNo, flagId, day, photoUrl, photoUrls, weight, note }
+ *
+ * ⚠️ 直接传照片 URL —— 不经过素材库。
+ *    打卡弹窗里选完图就调这个，省掉「先传素材、再选素材」两次转发。
+ */
+api.post('/checkin/by-url', async (req, res, next) => {
+  try {
+    res.json(ok(await service.doCheckinByUrl(req.body || {}), '已打卡'));
+  } catch (e) {
+    next(e);
+  }
+});
+
+/**
+ * POST /admin/api/flags/batch
+ * body: { fromNo, toNo, titleTpl, periodDays, startWeight, targetWeight,
+ *         depositAmount, witnessCount, witnessMode, witnessAccountNos }
+ *
+ * 批量建局 —— 见证账号自动轮换分配
+ */
+api.post('/flags/batch', async (req, res, next) => {
+  try {
+    const r = await service.batchCreateFlags(req.body || {});
+    res.json(ok(r, '批量建局完成：成功 ' + r.ok + ' 个，跳过 ' + r.skipped + ' 个，失败 ' + r.failed + ' 个'));
+  } catch (e) {
+    next(e);
+  }
+});
+
+/**
+ * POST /admin/api/checkin/batch
+ * body: { items: [{accountNo, flagId, day, photoUrl, photoUrls, weight, note}],
+ *         autoWeight, weightStep }
+ */
+api.post('/checkin/batch', async (req, res, next) => {
+  try {
+    const r = await service.batchCheckin(req.body || {});
+    res.json(ok(r, '批量打卡完成：成功 ' + r.ok + ' 个，失败 ' + r.failed + ' 个'));
+  } catch (e) {
+    next(e);
+  }
+});
+
+/**
+ * GET /admin/api/timeline
+ *
+ * 时间轴：账号 × 天，一眼看出谁掉队了
+ */
+api.get('/timeline', async (req, res, next) => {
+  try {
+    res.json(ok(await service.timeline(req.query || {})));
+  } catch (e) {
+    next(e);
+  }
+});
+
+/**
  * POST /admin/api/witness/setup
  * body: { accountNo, flagId, witnessAccountNos }
  */
@@ -289,6 +347,34 @@ api.delete('/assets/:id', async (req, res, next) => {
   try {
     res.json(ok(await service.deleteAsset(req.params.id), '已删除'));
   } catch (e) {
+    next(e);
+  }
+});
+
+/**
+ * POST /admin/api/upload/photo  （multipart/form-data，字段名 file）
+ *
+ * ⚠️ 只上传到 COS、返回 URL —— 【不落 test_asset 表】。
+ *   这是「打卡弹窗里直接选图」的关键：
+ *   选图 → 立刻上传 → 拿到 URL → 直接打卡，
+ *   中间没有「素材库」这一层，不需要二次转发。
+ *
+ *   query: sub  可选，COS 子目录（默认 photo）
+ */
+api.post('/upload/photo', upload.single('file'), async (req, res, next) => {
+  try {
+    if (!req.file) throw new BizError(ERR.PARAM, '没有收到文件');
+
+    const ext = (req.file.originalname || 'x.jpg').split('.').pop();
+    const sub = req.query.sub || 'photo';
+    const url = await service.uploadToCos(req.file.buffer, ext, sub);
+
+    res.json(ok({ url: url }, '已上传'));
+  } catch (e) {
+    if (e && e.code === 'LIMIT_FILE_SIZE') {
+      res.status(400).json({ code: ERR.PARAM, msg: '图片不能超过 8MB', data: null });
+      return;
+    }
     next(e);
   }
 });

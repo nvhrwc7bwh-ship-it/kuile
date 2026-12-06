@@ -608,6 +608,42 @@ async function doCheckin(p) {
 }
 
 /**
+ * 打卡 —— 直接传照片 URL（不经过素材库）
+ *
+ * ⚠️ 这是「二次转发」问题的解法：
+ *   浏览器选图 → 立刻上传 COS → 拿到 URL → 直接打卡。
+ *   中间不落 test_asset 表，省掉「先传素材、再选素材」两次操作。
+ */
+async function doCheckinByUrl(p) {
+  const devtoolService = require('../devtool/service');
+  return devtoolService.doCheckinByUrl(p || {});
+}
+
+/**
+ * 批量建局（见证账号自动轮换）
+ */
+async function batchCreateFlags(p) {
+  const devtoolService = require('../devtool/service');
+  return devtoolService.batchCreateFlags(p || {});
+}
+
+/**
+ * 批量打卡（体重自动推算）
+ */
+async function batchCheckin(p) {
+  const devtoolService = require('../devtool/service');
+  return devtoolService.batchCheckin(p || {});
+}
+
+/**
+ * 时间轴（账号 × 天）
+ */
+async function timeline(p) {
+  const devtoolService = require('../devtool/service');
+  return devtoolService.timeline(p || {});
+}
+
+/**
  * 编排见证席（复用 devtool 的实现）
  */
 async function witnessSetup(p) {
@@ -697,6 +733,10 @@ module.exports = {
   listAccounts,
   createFlag,
   doCheckin,
+  doCheckinByUrl,
+  batchCreateFlags,
+  batchCheckin,
+  timeline,
   witnessSetup,
   /* 素材 */
   listAssets,

@@ -140,14 +140,60 @@ async function listAccounts() {
             (SELECT COUNT(*) FROM flag f WHERE f.user_id = ta.user_id) AS flag_count,
             (SELECT COUNT(*) FROM checkin c WHERE c.user_id = ta.user_id AND c.status = 'ok') AS checkin_count,
             (SELECT COUNT(*) FROM flag_witness fw WHERE fw.user_id = ta.user_id AND fw.status = 'accepted') AS witness_count,
-            (SELECT COUNT(*) FROM witness_pool wp WHERE wp.user_id = ta.user_id AND wp.status = 'open') AS in_pool
+            (SELECT COUNT(*) FROM witness_pool wp WHERE wp.user_id = ta.user_id AND wp.status = 'open') AS in_pool,
+            (SELECT COUNT(*) FROM checkin c2 WHERE c2.user_id = ta.user_id AND c2.status = 'pending') AS pending_count,
+            (SELECT COUNT(*) FROM flag f2 WHERE f2.user_id = ta.user_id AND f2.status = 'running') AS running_count
        FROM test_account ta
        JOIN user u ON u.id = ta.user_id
        LEFT JOIN user_stat s ON s.user_id = ta.user_id
       ORDER BY ta.account_no ASC`
   );
 
+  /* ---------------------------------------------------------------------
+   * 「当前局」= 这个号最近一个还在跑的局
+   * ---------------------------------------------------------------------
+   * ⚠️ 为什么单独查而不是用上面的子查询：
+   *   账号列表要【每个号只显示一个当前局】，
+   *   用子查询取「最新一个 running 的局」在一对多时会出错，
+   *   这里一次性把所有 running 的局查出来，在 JS 里按 user_id 分组。
+   */
+  const runningRows = await db.query(
+    `SELECT f.id, f.user_id, f.title, f.status, f.period_days, f.checked_days,
+            f.streak, f.breaks, f.break_limit, f.start_date, f.end_date,
+            f.start_weight, f.target_weight, f.cur_weight,
+            f.deposit_amount, f.deposit_paid, f.deposit_status
+       FROM flag f
+      WHERE f.status = 'running'
+      ORDER BY f.created_at DESC`
+  );
+  const runningByUser = {};
+  (runningRows || []).forEach(function (f) {
+    /* 同一个人可能有多个 running 的局 —— 取最近创建的那个 */
+    if (!runningByUser[f.user_id]) runningByUser[f.user_id] = f;
+  });
+
   return (rows || []).map(function (r) {
+    const cur = runningByUser[r.user_id] || null;
+
+    /* 状态灯：绿=正常 黄=有断卡 红=有待审 白=空闲 */
+    let state = 'idle';
+    if (Number(r.pending_count) > 0) {
+      state = 'pending';
+    } else if (cur && Number(cur.breaks) > 0) {
+      state = 'break';
+    } else if (cur) {
+      state = 'active';
+    }
+
+    /* 今天应该是第几天 —— 用开始日推算，实时反映「今天还没打卡」 */
+    let todayIndex = 0;
+    if (cur && cur.start_date) {
+      const s0 = new Date(String(cur.start_date) + 'T00:00:00Z').getTime();
+      const n0 = new Date(new Date().toISOString().slice(0, 10) + 'T00:00:00Z').getTime();
+      todayIndex = Math.floor((n0 - s0) / 86400000) + 1;
+      if (todayIndex < 0) todayIndex = 0;
+    }
+
     return {
       id: r.id,
       userId: r.user_id,
@@ -167,6 +213,30 @@ async function listAccounts() {
       checkinCount: Number(r.checkin_count) || 0,
       witnessCount: Number(r.witness_count) || 0,
       inPool: Number(r.in_pool) > 0,
+      pendingCount: Number(r.pending_count) || 0,
+      runningCount: Number(r.running_count) || 0,
+
+      /* ---- 当前局（可能为 null）---- */
+      state: state,
+      todayIndex: todayIndex,
+      currentFlag: cur ? {
+        id: cur.id,
+        title: cur.title,
+        status: cur.status,
+        periodDays: Number(cur.period_days) || 0,
+        checkedDays: Number(cur.checked_days) || 0,
+        streak: Number(cur.streak) || 0,
+        breaks: Number(cur.breaks) || 0,
+        breakLimit: Number(cur.break_limit) || 0,
+        startDate: cur.start_date,
+        endDate: cur.end_date,
+        startWeight: Number(cur.start_weight) || 0,
+        targetWeight: Number(cur.target_weight) || 0,
+        curWeight: cur.cur_weight === null ? null : Number(cur.cur_weight),
+        depositAmount: Number(cur.deposit_amount) || 0,
+        depositPaid: Number(cur.deposit_paid) || 0,
+        depositStatus: cur.deposit_status,
+      } : null,
     };
   });
 }
@@ -1073,6 +1143,309 @@ const CHECKIN_STATUS_TEXT = {
   ai_unavailable: 'AI 服务不可用（不会自动放行，请检查 API Key）',
 };
 
+/**
+ * 打卡 —— 直接传照片 URL（不经过素材库）
+ *
+ * ⚠️ 为什么要有这个版本
+ *   doCheckin() 走的是「素材 id」：照片先上传到 test_asset 表，打卡时再选。
+ *   那是【两次转发】—— 传一次照片、选一次照片，管理 50 个号时非常低效。
+ *
+ *   这个版本直接把 photoUrl 传进来：
+ *     浏览器选图 → 立刻上传到 COS → 拿到 URL → 直接打卡
+ *   中间不落 test_asset 表。
+ *
+ * @param {object} p
+ * @param {string} p.accountNo
+ * @param {string} p.flagId
+ * @param {number} p.day
+ * @param {string} p.photoUrl      打卡照（物证）URL —— 必填
+ * @param {string[]} p.photoUrls   补充照片 URL 列表（可选，最多 3 张）
+ * @param {number} p.weight        体重（不传就用局的起始体重）
+ * @param {string} p.handwrite     手写词（不传就空）
+ * @param {string} p.note          留言
+ */
+async function doCheckinByUrl(p) {
+  const acc = await findAccountByNo(p.accountNo);
+  if (!acc) throw new BizError(ERR.NOT_FOUND, '找不到这个测试账号：' + p.accountNo);
+
+  const f = await db.queryOne('SELECT * FROM flag WHERE id = ?', [p.flagId]);
+  if (!f) throw new BizError(ERR.NOT_FOUND, 'Flag 不存在');
+  if (f.user_id !== acc.user_id) {
+    throw new BizError(ERR.FORBIDDEN, '这个局不是这个测试账号的');
+  }
+  if (!p.photoUrl) {
+    throw new BizError(ERR.PARAM, '打卡照是必填的 —— 先选一张照片');
+  }
+
+  const weight = p.weight !== undefined && p.weight !== '' && p.weight !== null
+    ? Number(p.weight)
+    : Number(f.start_weight);
+
+  const extra = Array.isArray(p.photoUrls) ? p.photoUrls.filter(Boolean).slice(0, 3) : [];
+
+  const r = await flagService.submitCheckin({
+    userId: acc.user_id,
+    flagId: p.flagId,
+    dayIndex: Number(p.day),
+    weight: weight,
+    handwrite: p.handwrite || '',
+    photoUrl: p.photoUrl,
+    note: p.note || '',
+    photos: extra,
+  });
+
+  if (!r.ok) {
+    const isTimeout = r.code === 'AI_TIMEOUT';
+    const isUnavailable = r.code === 'AI_UNAVAILABLE';
+    return {
+      checkinId: r.checkinId || '',
+      day: Number(p.day),
+      status: isTimeout ? 'ai_error' : (isUnavailable ? 'ai_unavailable' : 'rejected'),
+      statusText: isTimeout
+        ? 'AI 判定超时（再试一次即可放行）'
+        : (isUnavailable
+          ? 'AI 服务不可用（不会自动放行，请检查 API Key）'
+          : ((r.issues && r.issues[0] && r.issues[0].title) || '照片不合格')),
+      issues: r.issues || [],
+      canForce: !!r.checkinId && !isUnavailable,
+    };
+  }
+
+  return {
+    checkinId: r.checkinId || '',
+    day: Number(p.day),
+    status: 'ok',
+    statusText: CHECKIN_STATUS_TEXT.ok || '通过（已计入打卡天数）',
+    aiVerdict: 'pass',
+    aiReason: 'AI 判定通过',
+    issues: [],
+    canForce: false,
+  };
+}
+
+/* ---------------------------------------------------------------------------
+ * 六之二、批量操作（管 50 个号用）
+ * ---------------------------------------------------------------------------
+ * 【为什么需要】
+ *   50 个号逐个点「操作」→ 建局 → 打卡 = 100+ 次点击。
+ *   批量操作把「N 次点击」压成「1 次点击 + 1 次确认」。
+ * ------------------------------------------------------------------------- */
+
+/**
+ * 批量建局
+ *
+ * @param {object} p
+ * @param {string} p.fromNo       起始编号（'01'）
+ * @param {string} p.toNo         结束编号（'50'）
+ * @param {string} p.titleTpl     标题模板，{n} 会被替换成编号
+ * @param {number} p.periodDays
+ * @param {number} p.startWeight
+ * @param {number} p.targetWeight
+ * @param {number} p.depositAmount
+ * @param {number} p.witnessCount 每个局配几个见证人
+ * @param {string} p.witnessMode  'rotate'（自动轮换）| 'fixed'（固定一批）| 'none'
+ * @param {string[]} p.witnessAccountNos  witnessMode='fixed' 时用这一批
+ * @param {boolean} p.skipExisting 已有 running 的局就跳过（幂等）
+ * @returns {Promise<object>}
+ */
+async function batchCreateFlags(p) {
+  const opt = p || {};
+  const fromNo = String(opt.fromNo || '01').padStart(2, '0');
+  const toNo = String(opt.toNo || '50').padStart(2, '0');
+  const from = Number(fromNo);
+  const to = Number(toNo);
+  if (!from || !to || to < from || to - from > 199) {
+    throw new BizError(ERR.PARAM, '编号范围不合法');
+  }
+
+  const titleTpl = String(opt.titleTpl || '测试减肥目标 {n}');
+  const periodDays = Number(opt.periodDays) || 14;
+  const startWeight = Number(opt.startWeight) || 60;
+  const targetWeight = Number(opt.targetWeight) || 55;
+  const depositAmount = Number(opt.depositAmount) || 0;
+  const witnessCount = Math.max(0, Math.min(5, Number(opt.witnessCount) || 0));
+  const witnessMode = String(opt.witnessMode || 'rotate');
+  const fixedWitnesses = Array.isArray(opt.witnessAccountNos) ? opt.witnessAccountNos : [];
+  const skipExisting = opt.skipExisting !== false;
+
+  /* ---- 找出所有测试账号，按编号排序 ---- */
+  const accounts = await db.query(
+    `SELECT ta.account_no, ta.user_id
+       FROM test_account ta
+      ORDER BY ta.account_no ASC`
+  );
+  const inRange = (accounts || []).filter(function (a) {
+    const n = Number(a.account_no);
+    return n >= from && n <= to;
+  });
+  if (!inRange.length) {
+    throw new BizError(ERR.NOT_FOUND, '这个编号范围内没有测试账号');
+  }
+
+  /* ---- 见证账号池（排除自己）---- */
+  const allNos = (accounts || []).map(function (a) { return a.account_no; });
+
+  /* ---- 已有 running 的局（幂等：跳过）---- */
+  const existingRows = await db.query(
+    `SELECT f.user_id FROM flag f WHERE f.status = 'running'`
+  );
+  const runningUserIds = {};
+  (existingRows || []).forEach(function (r) { runningUserIds[r.user_id] = true; });
+
+  const results = [];
+  let okCount = 0;
+  let skipCount = 0;
+  let failCount = 0;
+
+  for (const acc of inRange) {
+    if (skipExisting && runningUserIds[acc.user_id]) {
+      skipCount++;
+      results.push({ accountNo: acc.account_no, status: 'skipped', msg: '已有进行中的局' });
+      continue;
+    }
+
+    /* ---- 见证账号：自动轮换 ----
+     * ⚠️ 轮换的意义：让见证关系变成【网状】而不是【所有人看同一个人】。
+     *   01 的局用 02/03，02 的局用 04/05 …… 尽量避开自己和前一个号。 */
+    let witnessNos = [];
+    if (witnessMode === 'fixed') {
+      witnessNos = fixedWitnesses.filter(function (no) { return no !== acc.account_no; });
+    } else if (witnessMode === 'rotate' && witnessCount > 0) {
+      const startAt = (Number(acc.account_no) - 1) % Math.max(1, allNos.length);
+      for (let k = 0; k < witnessCount; k++) {
+        const idx = (startAt + 1 + k) % allNos.length;
+        const no = allNos[idx];
+        if (no && no !== acc.account_no && witnessNos.indexOf(no) < 0) {
+          witnessNos.push(no);
+        }
+      }
+    }
+
+    const title = titleTpl.replace(/\{n\}/g, acc.account_no);
+
+    try {
+      const r = await createTestFlag({
+        accountNo: acc.account_no,
+        title: title,
+        periodDays: periodDays,
+        startWeight: startWeight,
+        targetWeight: targetWeight,
+        depositAmount: depositAmount,
+        witnessAccountNos: witnessNos,
+      });
+      okCount++;
+      results.push({
+        accountNo: acc.account_no,
+        status: 'ok',
+        flagId: r.id,
+        title: title,
+        witnesses: r.accepted || witnessNos,
+        msg: '已建局',
+      });
+    } catch (e) {
+      failCount++;
+      results.push({ accountNo: acc.account_no, status: 'failed', msg: e.message });
+      logger.warn('批量建局：某个号失败', { accountNo: acc.account_no, err: e.message });
+    }
+  }
+
+  logger.info('批量建局完成', { fromNo, toNo, okCount, skipCount, failCount });
+
+  return {
+    total: inRange.length,
+    ok: okCount,
+    skipped: skipCount,
+    failed: failCount,
+    results: results,
+  };
+}
+
+/**
+ * 批量打卡（按局推进）
+ *
+ * ⚠️【体重自动推算】
+ *   体重按「起始体重 - 每天掉 0.2kg」算，并封顶在目标体重。
+ *   这样 50 个号打出来的曲线是自然递减的，不像「同一个数字复制 50 遍」。
+ *
+ * @param {object} p
+ * @param {Array} p.items  [{ accountNo, flagId, day, photoUrl, photoUrls?, weight?, note? }]
+ * @param {number} p.weightStep 每天掉多少 kg（默认 0.2）
+ * @param {boolean} p.autoWeight 体重是否自动推算（默认 true）
+ */
+async function batchCheckin(p) {
+  const opt = p || {};
+  const items = Array.isArray(opt.items) ? opt.items : [];
+  if (!items.length) throw new BizError(ERR.PARAM, '没有要打卡的局');
+  if (items.length > 100) throw new BizError(ERR.PARAM, '一次最多打 100 个');
+
+  const autoWeight = opt.autoWeight !== false;
+  const weightStep = Number(opt.weightStep) || 0.2;
+
+  const results = [];
+  let okCount = 0;
+  let failCount = 0;
+
+  for (const it of items) {
+    try {
+      /* ---- 体重自动推算 ---- */
+      let weight = it.weight;
+      if (autoWeight && (weight === undefined || weight === '' || weight === null)) {
+        const f = await db.queryOne('SELECT * FROM flag WHERE id = ?', [it.flagId]);
+        if (f) {
+          const sw = Number(f.start_weight) || 0;
+          const tw = Number(f.target_weight) || 0;
+          const day = Math.max(1, Number(it.day) || 1);
+          let w = sw - weightStep * (day - 1);
+          if (tw > 0 && w < tw) w = tw;
+          if (w < 1) w = 1;
+          weight = Math.round(w * 100) / 100;
+        }
+      }
+
+      const r = await doCheckinByUrl({
+        accountNo: it.accountNo,
+        flagId: it.flagId,
+        day: it.day,
+        photoUrl: it.photoUrl,
+        photoUrls: it.photoUrls,
+        weight: weight,
+        note: it.note,
+      });
+
+      if (r.status === 'ok') {
+        okCount++;
+      } else {
+        failCount++;
+      }
+      results.push({
+        accountNo: it.accountNo,
+        day: it.day,
+        status: r.status,
+        statusText: r.statusText,
+        weight: weight,
+      });
+    } catch (e) {
+      failCount++;
+      results.push({
+        accountNo: it.accountNo,
+        day: it.day,
+        status: 'failed',
+        statusText: e.message,
+      });
+      logger.warn('批量打卡：某个失败', { accountNo: it.accountNo, err: e.message });
+    }
+  }
+
+  logger.info('批量打卡完成', { total: items.length, ok: okCount, failed: failCount });
+
+  return {
+    total: items.length,
+    ok: okCount,
+    failed: failCount,
+    results: results,
+  };
+}
+
 
 /**
  * 强制把一次打卡记为「通过」
@@ -1283,6 +1656,15 @@ const WITNESS_STATUS_TEXT = {
 
 /**
  * 面板总览统计
+ *
+ * ⚠️ 2026-12-06 大幅扩展：
+ *   原来只有几个 COUNT —— 看不到「失败多少」「押金多少」「打了多少天」「信用分多少」。
+ *   现在补齐了管理 50 个账号真正需要的那些指标。
+ *
+ * 【为什么放在 devtool 而不是 webadmin】
+ *   devtool 的 stats() 是【全库】口径（真实用户 + 测试用户），
+ *   webadmin 的 stats() 在它基础上再叠加 audit 统计。
+ *   两个后台共用同一份实现 —— 避免两套统计逻辑越改越不一样。
  */
 async function stats() {
   const q = async function (sql, params) {
@@ -1291,33 +1673,97 @@ async function stats() {
   };
 
   const testIds = 'SELECT id FROM `user` WHERE user_type = \'test\' AND id LIKE ?';
+  const testP = [TEST_ID_PREFIX + '%'];
 
   const accounts = await q('SELECT COUNT(*) AS c FROM test_account');
   const users = await q('SELECT COUNT(*) AS c FROM `user` WHERE user_type = \'test\'');
   const flags = await q(
     `SELECT COUNT(*) AS c FROM flag WHERE user_id IN (${testIds})`,
-    [TEST_ID_PREFIX + '%']
+    testP
   );
   const checkins = await q(
     `SELECT COUNT(*) AS c FROM checkin WHERE user_id IN (${testIds})`,
-    [TEST_ID_PREFIX + '%']
+    testP
   );
   const witnesses = await q(
     `SELECT COUNT(*) AS c FROM flag_witness WHERE user_id IN (${testIds})`,
-    [TEST_ID_PREFIX + '%']
+    testP
   );
   const verdicts = await q(
     `SELECT COUNT(*) AS c FROM verdict WHERE witness_id IN (${testIds})`,
-    [TEST_ID_PREFIX + '%']
+    testP
   );
   const assets = await q('SELECT COUNT(*) AS c FROM test_asset');
   const pool = await q(
     `SELECT COUNT(*) AS c FROM witness_pool WHERE user_id IN (${testIds})`,
-    [TEST_ID_PREFIX + '%']
+    testP
   );
 
   /* 真实用户数（用来确认没误伤）*/
   const realUsers = await q('SELECT COUNT(*) AS c FROM `user` WHERE user_type = \'real\'');
+
+  /* ---------------------------------------------------------------------
+   * 新增：Flag 状态分布（筹备/进行中/成功/失败…）
+   * --------------------------------------------------------------------- */
+  const flagStatusRows = await db.query(
+    `SELECT f.status, COUNT(*) AS n
+       FROM flag f
+      WHERE f.user_id IN (${testIds})
+      GROUP BY f.status`,
+    testP
+  );
+  const flagByStatus = {};
+  (flagStatusRows || []).forEach(function (r) {
+    flagByStatus[r.status] = Number(r.n) || 0;
+  });
+
+  /* ---------------------------------------------------------------------
+   * 新增：打卡天数 / 断卡 / 押金 汇总
+   * ---------------------------------------------------------------------
+   * ⚠️ 押金分两个口径：
+   *   depositAmount —— 局上「约定」的押金总额（发起时定下）
+   *   depositPaid   —— 实际收进来的（有押金时才会 > 0）
+   *   内测期押金一般是 0，但两��分开列出来，
+   *   正式收费后能直接看出「约定了多少 / 实收多少」。 */
+  const aggRow = await db.queryOne(
+    `SELECT COALESCE(SUM(f.checked_days), 0)   AS total_checked_days,
+            COALESCE(SUM(f.breaks), 0)         AS total_breaks,
+            COALESCE(SUM(f.deposit_amount), 0) AS deposit_amount,
+            COALESCE(SUM(f.deposit_paid), 0)   AS deposit_paid,
+            COALESCE(AVG(f.period_days), 0)    AS avg_period
+       FROM flag f
+      WHERE f.user_id IN (${testIds})`,
+    testP
+  );
+
+  /* ---------------------------------------------------------------------
+   * 新增：信用分统计
+   * ---------------------------------------------------------------------
+   * ⚠️ 只统计【测试账号】的信用分 —— 真实用户的分数不归内测管理管。 */
+  const creditRow = await db.queryOne(
+    `SELECT COUNT(*) AS n,
+            COALESCE(AVG(u.credit_score), 0) AS avg_credit,
+            COALESCE(MIN(u.credit_score), 0) AS min_credit,
+            COALESCE(MAX(u.credit_score), 0) AS max_credit,
+            COALESCE(SUM(CASE WHEN u.credit_score < 50 THEN 1 ELSE 0 END), 0) AS risky
+       FROM \`user\` u
+       JOIN test_account ta ON ta.user_id = u.id`
+  );
+
+  /* ---------------------------------------------------------------------
+   * 新增：打卡状态分布（通过/待审/驳回）
+   * --------------------------------------------------------------------- */
+  const ckStatusRows = await db.query(
+    `SELECT c.status, COUNT(*) AS n
+       FROM checkin c
+      WHERE c.user_id IN (${testIds})
+      GROUP BY c.status`,
+    testP
+  );
+  const checkinByStatus = {};
+  (ckStatusRows || []).forEach(function (r) {
+    checkinByStatus[r.status] = Number(r.n) || 0;
+  });
 
   return {
     accounts: accounts,
@@ -1329,7 +1775,182 @@ async function stats() {
     verdicts: verdicts,
     assets: assets,
     poolMembers: pool,
+
+    /* ---- Flag 状态分布（筹备/进行中/成功/失败/…）---- */
+    flagByStatus: flagByStatus,
+    flagPrep: flagByStatus.prep || 0,
+    flagRunning: flagByStatus.running || 0,
+    flagSettling: flagByStatus.settling || 0,
+    flagSuccess: flagByStatus.success || 0,
+    flagFailed: flagByStatus.failed || 0,
+    flagCancelled: flagByStatus.cancelled || 0,
+
+    /* ---- 打卡 / 断卡 / 押金 汇总 ---- */
+    totalCheckedDays: Number(aggRow ? aggRow.total_checked_days : 0) || 0,
+    totalBreaks: Number(aggRow ? aggRow.total_breaks : 0) || 0,
+    depositAmount: Number(aggRow ? aggRow.deposit_amount : 0) || 0,
+    depositPaid: Number(aggRow ? aggRow.deposit_paid : 0) || 0,
+    avgPeriodDays: Number(aggRow ? aggRow.avg_period : 0) || 0,
+
+    /* ---- 信用分统计 ---- */
+    creditAvg: Number(creditRow ? creditRow.avg_credit : 0) || 0,
+    creditMin: Number(creditRow ? creditRow.min_credit : 0) || 0,
+    creditMax: Number(creditRow ? creditRow.max_credit : 0) || 0,
+    creditRisky: Number(creditRow ? creditRow.risky : 0) || 0,
+
+    /* ---- 打卡状态分布 ---- */
+    checkinByStatus: checkinByStatus,
+    checkinOk: checkinByStatus.ok || 0,
+    checkinPending: checkinByStatus.pending || 0,
+    checkinRejected: checkinByStatus.rejected || 0,
   };
+}
+
+/* ---------------------------------------------------------------------------
+ * 八之二、时间轴（账号 × 天）
+ * ---------------------------------------------------------------------------
+ * 【解决什么问题】
+ *   管 50 个号时，最难一眼看出的是【谁掉队了】和【哪天集体出问题】。
+ *   「按账号列表」看到的是一堆数字，得自己在脑子里拼时间线；
+ *   「按时间轴」看到的是一张网格图 —— 掉队的行一眼就红了一片。
+ *
+ * 【返回结构】
+ *   {
+ *     days: ['2026-12-07', '2026-12-08', ...],   ← 所有局涉及的总天数
+ *     rows: [
+ *       {
+ *         accountNo: '01',
+ *         nickname: '测试1号',
+ *         flagId: 'flg_xxx',
+ *         flagTitle: '测试减肥目标 01',
+ *         cells: [
+ *           { date: '2026-12-07', dayIndex: 1, state: 'ok' },
+ *           { date: '2026-12-08', dayIndex: 2, state: 'break' },
+ *           { date: '2026-12-09', dayIndex: 3, state: 'pending' },
+ *           { date: '2026-12-10', dayIndex: 4, state: 'none' },   ← 没打卡
+ *           { date: '2026-12-11', dayIndex: 5, state: 'future' }, ← 还没到
+ *         ]
+ *       }
+ *     ]
+ *   }
+ *
+ * 【state 的含义】
+ *   ok      已打卡通过
+ *   pending 打卡了但还在等人工审核
+ *   rejected 打卡被驳回
+ *   break   断卡（这天该打没打）
+ *   none    还没打，但已经过了这天（= 本质上的断卡）
+ *   future  还没到这天
+ * ------------------------------------------------------------------------- */
+async function timeline(p) {
+  const opt = p || {};
+  const limit = Math.max(1, Math.min(200, Number(opt.limit) || 60));
+
+  /* ---- ① 取所有还在跑的局（一个号一行，取最近创建的）---- */
+  const flagRows = await db.query(
+    `SELECT f.id, f.user_id, f.title, f.period_days, f.checked_days,
+            f.start_date, f.end_date, f.status, ta.account_no, u.nickname
+       FROM flag f
+       JOIN user u ON u.id = f.user_id
+       LEFT JOIN test_account ta ON ta.user_id = f.user_id
+      WHERE f.status = 'running'
+      ORDER BY f.created_at DESC
+      LIMIT ${limit}`
+  );
+
+  const byUser = {};
+  (flagRows || []).forEach(function (f) {
+    if (!byUser[f.user_id]) byUser[f.user_id] = f;
+  });
+
+  const userIds = Object.keys(byUser);
+  if (!userIds.length) return { days: [], rows: [] };
+
+  /* ---- ② 取这些局的打卡记录 ---- */
+  const placeholders = userIds.map(function () { return '?'; }).join(',');
+  const ckRows = await db.query(
+    `SELECT c.flag_id, c.user_id, c.day_index, c.check_date, c.status
+       FROM checkin c
+      WHERE c.user_id IN (${placeholders})`,
+    userIds
+  );
+
+  /* 打卡记录索引：flagId → { dayIndex → {status, date} } */
+  const ckIndex = {};
+  (ckRows || []).forEach(function (c) {
+    if (!ckIndex[c.flag_id]) ckIndex[c.flag_id] = {};
+    ckIndex[c.flag_id][Number(c.day_index)] = {
+      status: c.status,
+      date: c.check_date,
+    };
+  });
+
+  /* ---- ③ 生成时间轴 ---- */
+  const daySet = {};
+  const rows = [];
+
+  Object.keys(byUser).forEach(function (uid) {
+    const f = byUser[uid];
+    const days = Number(f.period_days) || 0;
+    const start = new Date(String(f.start_date) + 'T00:00:00Z');
+    const today = new Date(new Date().toISOString().slice(0, 10) + 'T00:00:00Z');
+    const cks = ckIndex[f.id] || {};
+
+    const cells = [];
+    for (let d = 1; d <= days; d++) {
+      const dt = new Date(start.getTime() + (d - 1) * 86400000);
+      const dateStr = dt.toISOString().slice(0, 10);
+      daySet[dateStr] = true;
+
+      const ck = cks[d];
+      let state;
+      if (ck) {
+        if (ck.status === 'ok') state = 'ok';
+        else if (ck.status === 'pending') state = 'pending';
+        else if (ck.status === 'rejected') state = 'rejected';
+        else state = 'pending';
+      } else if (dt.getTime() < today.getTime()) {
+        /* 已经过去的日子却没打卡 —— 断卡 */
+        state = 'break';
+      } else if (dt.getTime() === today.getTime()) {
+        /* 今天还没打 —— 单独一个状态，提醒「今天该打了」 */
+        state = 'today';
+      } else {
+        state = 'future';
+      }
+
+      cells.push({ date: dateStr, dayIndex: d, state: state });
+    }
+
+    rows.push({
+      accountNo: f.account_no || '',
+      nickname: f.nickname || '',
+      userId: uid,
+      flagId: f.id,
+      flagTitle: f.title,
+      periodDays: days,
+      startDate: f.start_date,
+      endDate: f.end_date,
+      checkedDays: Number(f.checked_days) || 0,
+      cells: cells,
+    });
+  });
+
+  const days = Object.keys(daySet).sort();
+
+  /* ⚠️ 所有行的 cells 必须一样长（按同一组日期对齐）——
+     不同局的开始日可能不一样，长度不齐表格会错位。
+     这里统一按「所有出现过的日期」重排。 */
+  const rowsAligned = rows.map(function (r) {
+    const map = {};
+    r.cells.forEach(function (c) { map[c.date] = c; });
+    r.cells = days.map(function (dt) {
+      return map[dt] || { date: dt, dayIndex: 0, state: 'none' };
+    });
+    return r;
+  });
+
+  return { days: days, rows: rowsAligned };
 }
 
 /* ---------------------------------------------------------------------------
@@ -1509,7 +2130,13 @@ module.exports = {
   fillHistory,
   /* 打卡 */
   doCheckin,
+  doCheckinByUrl,
+  batchCheckin,
   forcePass,
+  /* 批量建局 */
+  batchCreateFlags,
+  /* 时间轴 */
+  timeline,
   /* 见证席 */
   witnessInvite,
   witnessRespond,
