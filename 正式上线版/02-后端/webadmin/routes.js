@@ -13,6 +13,7 @@
  */
 const path = require('path');
 const express = require('express');
+const multer = require('multer');
 const auth = require('./auth');
 const service = require('./service');
 const { ok, BizError, ERR } = require('../src/utils');
@@ -158,6 +159,17 @@ api.get('/accounts', async (req, res, next) => {
 });
 
 /**
+ * GET /admin/api/flags  —— 列出所有测试账号名下的局
+ */
+api.get('/flags', async (req, res, next) => {
+  try {
+    res.json(ok(await service.listTestFlags()));
+  } catch (e) {
+    next(e);
+  }
+});
+
+/**
  * POST /admin/api/accounts/init
  * body: { count, nicknameTpl, creditScore, flagsCreated, depositDefault, inPool, startNo }
  */
@@ -201,6 +213,81 @@ api.post('/checkin', async (req, res, next) => {
 api.post('/witness/setup', async (req, res, next) => {
   try {
     res.json(ok(await service.witnessSetup(req.body || {}), '见证席已就绪'));
+  } catch (e) {
+    next(e);
+  }
+});
+
+/* ===========================================================================
+ * 素材（打卡用的照片）
+ * ---------------------------------------------------------------------------
+ * 【为什么后台要管素材】
+ *   打卡必须有照片（打卡照就是物证），没照片就打卡不了。
+ *   这个能力原本只在 devtool 里，而 devtool 绑 127.0.0.1 —— 线上访问不到。
+ *   所以搬进后台，让后台能独立完成全流程。
+ * ========================================================================= */
+
+/* multer：内存存储，不落磁盘 */
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 8 * 1024 * 1024 },
+  fileFilter: function (req, file, cb) {
+    const okTypes = ['image/jpeg', 'image/png', 'image/webp'];
+    if (okTypes.indexOf(file.mimetype) >= 0) {
+      cb(null, true);
+    } else {
+      cb(new BizError(ERR.PARAM, '只支持 jpg / png / webp 格式的图片'));
+    }
+  },
+});
+
+/**
+ * GET /admin/api/assets?kind=
+ */
+api.get('/assets', async (req, res, next) => {
+  try {
+    res.json(ok(await service.listAssets(req.query.kind)));
+  } catch (e) {
+    next(e);
+  }
+});
+
+/**
+ * POST /admin/api/assets  （multipart/form-data，字段名 file）
+ * 其余字段放 query：kind / note / weight / handwrite
+ */
+api.post('/assets', upload.single('file'), async (req, res, next) => {
+  try {
+    if (!req.file) throw new BizError(ERR.PARAM, '没有收到文件');
+
+    const ext = (req.file.originalname || 'x.jpg').split('.').pop();
+    const kind = req.query.kind || 'photo';
+    const url = await service.uploadToCos(req.file.buffer, ext, kind === 'avatar' ? 'avatar' : 'photo');
+
+    const r = await service.addAsset({
+      kind: kind,
+      photoUrl: url,
+      note: req.query.note || '',
+      weight: req.query.weight,
+      handwrite: req.query.handwrite || '',
+    });
+
+    res.json(ok({ id: r.id, url: url }, '素材已保存'));
+  } catch (e) {
+    if (e && e.code === 'LIMIT_FILE_SIZE') {
+      res.status(400).json({ code: ERR.PARAM, msg: '图片不能超过 8MB', data: null });
+      return;
+    }
+    next(e);
+  }
+});
+
+/**
+ * DELETE /admin/api/assets/:id
+ */
+api.delete('/assets/:id', async (req, res, next) => {
+  try {
+    res.json(ok(await service.deleteAsset(req.params.id), '已删除'));
   } catch (e) {
     next(e);
   }

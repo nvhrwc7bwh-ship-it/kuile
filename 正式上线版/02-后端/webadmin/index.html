@@ -126,6 +126,7 @@
     <div class="tabs">
       <button class="on" data-tab="audit">人工审核</button>
       <button data-tab="accounts">内测账号</button>
+      <button data-tab="assets">素材库</button>
       <button data-tab="history">审核历史</button>
     </div>
 
@@ -206,6 +207,50 @@
             <tbody id="accBody"></tbody>
           </table>
         </div>
+      </div>
+    </div>
+
+    <!-- ================= 素材库 ================= -->
+    <div id="tab-assets" class="hidden">
+      <div class="card">
+        <h2>上传素材（打卡用的照片）</h2>
+        <div class="hint" style="margin-bottom:10px">
+          打卡必须有照片 —— 打卡照就是物证。上传后可以在「内测账号」里用它打卡。
+        </div>
+        <div class="grid g2">
+          <div><label>选择图片</label><input id="asFile" type="file" accept="image/jpeg,image/png,image/webp"></div>
+          <div><label>类型</label><select id="asKind"><option value="photo">打卡照</option><option value="avatar">头像</option></select></div>
+          <div><label>体重（可留空）</label><input id="asWeight" type="number" step="0.1" placeholder="如 68.5"></div>
+          <div><label>手写词（可留空）</label><input id="asHandwrite" placeholder="留空则用当日打卡词"></div>
+        </div>
+        <div style="height:10px"></div>
+        <div><label>备注</label><input id="asNote" placeholder="可留空"></div>
+        <div style="height:12px"></div>
+        <button class="primary" id="btnUploadAsset">上传</button>
+      </div>
+
+      <div class="card">
+        <div class="row">
+          <h2 style="margin:0">素材列表</h2>
+          <span class="sp" style="flex:1"></span>
+          <span class="kv" id="assetCount"></span>
+        </div>
+        <div style="height:10px"></div>
+        <div class="scroll">
+          <table>
+            <thead>
+              <tr>
+                <th style="width:70px">预览</th>
+                <th style="width:90px">体重</th>
+                <th>备注</th>
+                <th style="width:70px">已用</th>
+                <th style="width:70px">操作</th>
+              </tr>
+            </thead>
+            <tbody id="assetBody"></tbody>
+          </table>
+        </div>
+        <div class="empty" id="assetEmpty">还没有素材</div>
       </div>
     </div>
 
@@ -349,10 +394,11 @@
     b.onclick = function () {
       document.querySelectorAll('.tabs button').forEach(function (x) { x.classList.remove('on'); });
       b.classList.add('on');
-      ['audit', 'accounts', 'history'].forEach(function (t) {
+      ['audit', 'accounts', 'assets', 'history'].forEach(function (t) {
         $('tab-' + t).classList.toggle('hidden', t !== b.dataset.tab);
       });
       if (b.dataset.tab === 'history') loadHistory();
+      if (b.dataset.tab === 'assets') loadAssets();
     };
   });
 
@@ -362,7 +408,6 @@
     loadPending(PENDING_TYPE);
     loadAccounts();
   }
-
   function loadStats() {
     req('/stats').then(function (s) {
       var a = s.audit || {};
@@ -561,10 +606,11 @@
       + '<div style="height:14px"></div>'
       + '<div class="row">'
       + '<button class="primary" id="btnMakeFlag">建局</button>'
+      + '<button class="ghost" id="btnDoCheckin">打卡</button>'
       + '<button class="ghost" id="btnCloseModal2">关闭</button>'
       + '</div>'
-      + '<div style="height:10px"></div>'
-      + '<div class="hint">提示：先建局，再给这个号打卡。打卡需要先准备素材（去 devtool 传图）。</div>';
+      + '<div style="height:12px"></div>'
+      + '<div class="hint">流程：先「建局」，再「打卡」。打卡需要先在「素材库」上传照片。</div>';
     openModal(h);
     $('btnCloseModal2').onclick = closeModal;
     $('btnMakeFlag').onclick = function () {
@@ -586,6 +632,73 @@
         loadAccounts();
       }).catch(fail);
     };
+    $('btnDoCheckin').onclick = function () { openCheckinDialog(no); };
+  }
+
+  /* ---------------- 打卡 ---------------- */
+  function openCheckinDialog(no) {
+    /* 并行拉「这个号的局」和「素材列表」—— 都要用才知道能打哪一天 */
+    Promise.all([req('/flags'), req('/assets')]).then(function (rs) {
+      var flags = (rs[0] || []).filter(function (f) { return f.accountNo === no; });
+      var assets = rs[1] || [];
+
+      if (!flags.length) { toast('这个号还没有局 —— 先建局', 'warn'); return; }
+      if (!assets.length) { toast('素材库是空的 —— 先去「素材库」上传照片', 'warn'); return; }
+
+      var flagOpts = flags.map(function (f) {
+        return '<option value="' + esc(f.id) + '">' + esc(f.title)
+          + '（' + esc(f.statusText || f.status) + '，已打 ' + esc(f.checkedDays) + ' 天）</option>';
+      }).join('');
+      var assetOpts = assets.map(function (a) {
+        return '<option value="' + esc(a.id) + '">'
+          + (a.weight === null ? '无体重' : a.weight + 'kg')
+          + (a.note ? ' · ' + esc(a.note) : '')
+          + '（已用 ' + esc(a.usedCount) + ' 次）</option>';
+      }).join('');
+
+      var h = '<h2 style="font-size:15px">账号 ' + esc(no) + ' —— 打卡</h2>'
+        + '<div class="grid g2">'
+        + '<div><label>选哪个局</label><select id="ckFlag">' + flagOpts + '</select></div>'
+        + '<div><label>第几天</label><input id="ckDay" type="number" value="1" min="1"></div>'
+        + '<div><label>用哪个素材</label><select id="ckAsset">' + assetOpts + '</select></div>'
+        + '<div><label>体重（留空用素材的）</label><input id="ckWeight" type="number" step="0.1" placeholder="留空则用素材体重"></div>'
+        + '<div><label>心情 / 体悟</label><input id="ckNote" placeholder="可留空"></div>'
+        + '</div>'
+        + '<div style="height:14px"></div>'
+        + '<div class="row">'
+        + '<button class="primary" id="btnSubmitCheckin">提交打卡</button>'
+        + '<button class="ghost" id="btnCloseModal3">关闭</button>'
+        + '</div>'
+        + '<div class="hint" style="margin-top:10px">打卡会触发 AI 判定 —— 判定不通过照片不会入库。</div>';
+
+      openModal(h);
+      $('btnCloseModal3').onclick = closeModal;
+      $('btnSubmitCheckin').onclick = function () {
+        var body = {
+          accountNo: no,
+          flagId: $('ckFlag').value,
+          day: Number($('ckDay').value) || 1,
+          assetId: $('ckAsset').value,
+          note: $('ckNote').value,
+        };
+        var w = $('ckWeight').value;
+        if (w !== '') body.weight = Number(w);
+
+        $('btnSubmitCheckin').disabled = true;
+        req('/checkin', { method: 'POST', body: body })
+          .then(function (r) {
+            $('btnSubmitCheckin').disabled = false;
+            toast(r.statusText || '已打卡', r.status === 'ok' ? 'ok' : 'warn');
+            closeModal();
+            loadAccounts();
+            loadStats();
+          })
+          .catch(function (e) {
+            $('btnSubmitCheckin').disabled = false;
+            fail(e);
+          });
+      };
+    }).catch(fail);
   }
 
   $('btnInitAccounts').onclick = function () {
@@ -605,6 +718,62 @@
         + ((r.adopted && r.adopted.length) || 0) + ' 个', 'ok');
       loadAccounts();
     }).catch(fail);
+  };
+
+  /* ---------------- 素材库 ---------------- */
+  function loadAssets() {
+    req('/assets').then(function (list) {
+      var body = $('assetBody');
+      body.innerHTML = '';
+      $('assetCount').textContent = '共 ' + (list || []).length + ' 个';
+      $('assetEmpty').style.display = (list && list.length) ? 'none' : 'block';
+      (list || []).forEach(function (a) {
+        var tr = document.createElement('tr');
+        tr.innerHTML =
+          '<td>' + (a.photoUrl
+            ? '<img class="thumb" src="' + esc(a.photoUrl) + '" onclick="zoom(this.src)">'
+            : '—') + '</td>' +
+          '<td>' + esc(a.weight === null ? '—' : a.weight) + '</td>' +
+          '<td>' + esc(a.note || '—') + '</td>' +
+          '<td>' + esc(a.usedCount) + '</td>' +
+          '<td><button class="ghost" data-del="' + esc(a.id) + '">删除</button></td>';
+        body.appendChild(tr);
+      });
+      body.querySelectorAll('button[data-del]').forEach(function (b) {
+        b.onclick = function () {
+          if (!confirm('删除这个素材？')) return;
+          req('/assets/' + b.dataset.del, { method: 'DELETE' })
+            .then(function () { toast('已删除', 'ok'); loadAssets(); })
+            .catch(fail);
+        };
+      });
+    }).catch(fail);
+  }
+
+  $('btnUploadAsset').onclick = function () {
+    var f = $('asFile').files && $('asFile').files[0];
+    if (!f) { toast('先选一张图片', 'warn'); return; }
+    var fd = new FormData();
+    fd.append('file', f);
+    var qs = '?kind=' + encodeURIComponent($('asKind').value)
+      + '&note=' + encodeURIComponent($('asNote').value)
+      + '&weight=' + encodeURIComponent($('asWeight').value)
+      + '&handwrite=' + encodeURIComponent($('asHandwrite').value);
+    $('btnUploadAsset').disabled = true;
+    fetch('/admin/api/assets' + qs, {
+      method: 'POST',
+      headers: { 'X-Admin-Token': TOKEN },
+      body: fd,
+    }).then(function (r) { return r.json(); }).then(function (j) {
+      $('btnUploadAsset').disabled = false;
+      if (j.code !== 0) { toast(j.msg || '上传失败', 'err'); return; }
+      toast('素材已保存', 'ok');
+      $('asFile').value = '';
+      loadAssets();
+    }).catch(function (e) {
+      $('btnUploadAsset').disabled = false;
+      fail(e);
+    });
   };
 
   /* ---------------- 审核历史 ---------------- */
