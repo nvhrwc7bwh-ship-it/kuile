@@ -12,6 +12,8 @@
 *.cer
 certs/
 HTTPS 证书.zip
+HTTPS 证书-*.zip
+*.zip
 
 # ---- 云账号密钥（文件名开头是 ★）----
 ★*.txt
