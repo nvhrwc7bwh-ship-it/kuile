@@ -8,13 +8,51 @@
  *   这里只补【原生 checkbox 的隐藏】和【slot 容器的排版】。
  * ========================================================================== */
 
-/* 原生 checkbox：完全隐藏，但保留在布局里（能点） */
+/* --------------------------------------------------------------------------
+ * 方框的外层（2026-12-06 新增）
+ * ------------------------------------------------------------------------
+ * 【为什么必须有这一层】
+ *   原生 checkbox 用的是 position:absolute + left:0/top:0。
+ *   绝对定位是相对【最近的【有 position】的祖先】算的 ——
+ *   而 .check 自己【没有 position】（tokens 里的 .check 只有 display:flex），
+ *   于是那个 checkbox 会跑到更外层的定位祖先上去，
+ *   位置完全对不上那个方框 → 【看得到勾选框、点不动】。
+ *
+ *   ⚠️ 异议页「异议理由无法点选」就是这个原因：
+ *     .page → .pad → .card → .list → .row → k-check
+ *     整条链上【一个定位祖先都没有】，
+ *     原生 checkbox 直接跑到【视口左上角】去了。
+ *     （登录页碰巧没事 —— .login-card 有 position:relative。）
+ *
+ * 【修法】
+ *   给方框包一层 .k-check-box，并给它 position:relative，
+ *   把原生 checkbox-group 放进去 —— 它就成了这一层的定位基准，
+ *   【无论外面有没有定位祖先】都精准盖在方框上。
+ * --------------------------------------------------------------------- */
+.k-check-box {
+  position: relative;
+  /* 不设 flex —— 它是 .check 的第一个 flex item，
+     宽度由里面的 .box（42rpx）撑开，跟原来的视觉宽度一致。 */
+  flex: 0 0 auto;
+}
+
+/* 原生 checkbox：完全隐藏，但保留在布局里（能点）
+ *
+ * ⚠️【为什么要往外扩 4rpx】
+ *   .check .box 在 tokens 里带 margin-top:2rpx，
+ *   而原生 checkbox 是 left:0/top:0 —— 两者【差了 2rpx】，
+ *   严格对齐就得写死一个 2rpx（跟 tokens 耦合，tokens 一改就错位）。
+ *   改成【四边各外扩 4rpx】：
+ *     · 【一定】完整盖住那个方框（多盖一点无所谓，反正透明的）
+ *     · 【点击热区更大】—— 42rpx ≈ 21px 本身偏小，
+ *       扩到 50rpx ≈ 25px，接近小程序推荐的 44px 触摸目标
+ *   —— 移动端「点不准」多半就是热区太小造成的。 */
 .k-check-native {
   position: absolute;
-  left: 0;
-  top: 0;
-  width: 42rpx;
-  height: 42rpx;
+  left: -4rpx;
+  top: -4rpx;
+  width: 50rpx;
+  height: 50rpx;
   opacity: 0;
   z-index: 2;
 }

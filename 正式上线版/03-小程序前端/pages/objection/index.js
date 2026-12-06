@@ -26,13 +26,32 @@
  */
 const api = require('../../utils/api');
 
-/* 异议理由（demo: OBJECTION_REASONS + 后端的 reason_code） */
+/* 异议理由（demo: OBJECTION_REASONS + 后端的 reason_code）
+ *
+ * ⚠️【2026-12-06 加了 key 字段 —— 这是修一个真 bug】
+ *   原来只有 code，而【五条理由里有三条都是 photo_fake】。
+ *   后果有两处，都直接导致「异议理由无法点选」：
+ *     ① WXML 里是 wx:key="code" —— 三条的 key 一样，
+ *        小程序的列表 diff 会把它们当成【同一项】，
+ *        勾选状态在三条之间互相串。
+ *     ② onReasonToggle 里按 code 回写：
+ *            this.data.reasons.map(r => r.code !== code ? r : {...r, checked})
+ *        三条 code 相同 → 勾一条，【三条一起变 checked】
+ *        → 看起来就是「点了没反应 / 点不动」。
+ *   —— 现在每条给一个唯一的 key（id），
+ *      勾选状态按 key 回写，code 只用来给后端。
+ *
+ * 【code 和 key 的分工】
+ *   key  —— 前端唯一标识，用于 wx:key 和勾选状态回写（必须唯一）
+ *   code —— 后端 reason_code（weight_fake / photo_fake / identity_fake / other）
+ *           后端只认这四个（见 02-后端/src/routes/social.js 的 REASON_CODES），
+ *           所以多条理由映射到同一个 code 是【允许的】。 */
 const REASONS = [
-  { code: 'weight_fake', t: '体重秤读数被修改', d: '换秤 / 垫脚 / 遮挡数字' },
-  { code: 'photo_fake', t: '照片与前几日不连续', d: '衣着 / 角度变化' },
-  { code: 'identity_fake', t: '疑似他人代称', d: '体重与本人对不上' },
-  { code: 'photo_fake', t: '修图伪造物证', d: '秤面读数被改过' },
-  { code: 'photo_fake', t: '复用旧图', d: '今天的照片跟前几天是同一张' },
+  { key: 'r1', code: 'weight_fake', t: '体重秤读数被修改', d: '换秤 / 垫脚 / 遮挡数字' },
+  { key: 'r2', code: 'photo_fake', t: '照片与前几日不连续', d: '衣着 / 角度变化' },
+  { key: 'r3', code: 'identity_fake', t: '疑似他人代称', d: '体重与本人对不上' },
+  { key: 'r4', code: 'photo_fake', t: '修图伪造物证', d: '秤面读数被改过' },
+  { key: 'r5', code: 'photo_fake', t: '复用旧图', d: '今天的照片跟前几天是同一张' },
 ];
 
 /* 照片格数（demo: SLOTS = 4） */
@@ -55,7 +74,8 @@ Page({
     this.setData({
       flagId: opts.id || '',
       reasons: REASONS.map(function (r) {
-        return { code: r.code, t: r.t, d: r.d, checked: false };
+        /* ⚠️ key 必须带上（唯一标识）—— 原因见 REASONS 上面的注释 */
+        return { key: r.key, code: r.code, t: r.t, d: r.d, checked: false };
       }),
     });
     this.load();
@@ -95,10 +115,14 @@ Page({
   /* ---------------- 表单 ---------------- */
 
   onReasonToggle(e) {
-    const code = e.currentTarget.dataset.code;
+    /* ⚠️ 2026-12-06：按【key】回写，不按 code
+     *   —— 五条理由里有三条都是 photo_fake，
+     *      按 code 回写会一次改掉三条 → 看起来像「点了没反应」。
+     *      详见 REASONS 上面的注释。 */
+    const key = e.currentTarget.dataset.key;
     const checked = e.detail.checked;
     const reasons = this.data.reasons.map(function (r) {
-      if (r.code !== code) return r;
+      if (r.key !== key) return r;
       return Object.assign({}, r, { checked: checked });
     });
     this.setData({ reasons: reasons });

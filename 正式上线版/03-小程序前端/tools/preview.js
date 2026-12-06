@@ -307,7 +307,19 @@ function unwrapBraces(raw) {
 /* 二、WXML → HTML                                                            */
 /* -------------------------------------------------------------------------- */
 
-/** WXML 标签 → HTML 标签 */
+/** WXML 标签 → HTML 标签
+ *
+ * ⚠️【2026-12-06】这里必须跟 HTML_TAG_MAP 保持一致。
+ *   原因：CSS 选择器里的标签名是按 HTML_TAG_MAP 换算的
+ *   （见 wxssSelectorToHtml）——
+ *   如果【渲染出来的标签】和【选择器里写的标签】对不上，
+ *   那条样式在预览里就【不生效】，
+ *   看起来像「样式没写」，其实只是名字对错了。
+ *   —— 这就是原来 tagToHtml 只映射了 4 个、而 HTML_TAG_MAP 也只映射 4 个
+ *      却能凑合工作的原因：两边【都只认这 4 个】。
+ *      现在 HTML_TAG_MAP 补全了，tagToHtml 也必须补全，
+ *      否则会出现【选择器写 div、渲染出来是 scroll-view】的新错位。
+ */
 function tagToHtml(tag) {
   switch (tag) {
     case 'view': return 'div';
@@ -317,6 +329,28 @@ function tagToHtml(tag) {
     /* scroll-view 在 HTML 里没有对应标签 —— 用 div 顶上（横滚在预览里不生效，
        但版式是对的：里面的 .wf-step 是 inline-block，会自然排成一行）。 */
     case 'scroll-view': return 'div';
+    /* ⚠️ 2026-12-06：下面这些必须跟 HTML_TAG_MAP 一致 */
+    case 'swiper': return 'div';
+    case 'swiper-item': return 'div';
+    case 'cover-view': return 'div';
+    case 'cover': return 'div';
+    case 'movable-area': return 'div';
+    case 'movable-view': return 'div';
+    case 'icon': return 'span';
+    case 'progress': return 'div';
+    case 'slider': return 'div';
+    case 'switch': return 'div';
+    case 'picker': return 'div';
+    case 'picker-view': return 'div';
+    case 'navigator': return 'div';
+    case 'camera': return 'video';
+    case 'map': return 'div';
+    case 'rich-text': return 'div';
+    case 'slot': return 'div';
+    /* 小程序的 <block> 不产生任何节点（只挂 wx:if / wx:for）——
+       预览器【本来就不渲染它】，
+       但这里必须给个对应值，避免走 default 分支把 <block> 漏到 HTML 里。 */
+    case 'block': return 'div';
     default: return tag;
   }
 }
@@ -1061,8 +1095,15 @@ function renderCustomComponent(tagName, attrs, mock, innerHtml) {
     const body = innerHtml
       ? innerHtml.replace(/<div class="check-body">|<\/div>/g, '')
       : '';
-    return '<div class="check' + (checked ? ' check-on' : '') + clsAttr + '">' +
-      '<div class="box">' + (checked ? ICON_CHECK : '') + '</div>' +
+    /* ⚠️ 2026-12-06：结构跟组件保持一致 ——
+     *   方框外面多了一层 .k-check-box（position:relative），
+     *   原生 checkbox 就靠它定位到方框上。
+     *   —— 预览里虽然不能真勾选，但【结构必须一致】，
+     *      不然量出来的间距/宽度跟真机对不上。 */
+    return '<div class="check k-check' + (checked ? ' check-on' : '') + clsAttr + '">' +
+      '<div class="k-check-box">' +
+        '<div class="box">' + (checked ? ICON_CHECK : '') + '</div>' +
+      '</div>' +
       '<div class="check-body">' + body + '</div></div>';
   }
 
@@ -1269,18 +1310,92 @@ function rpxToPx(css) {
  *   预览时它们被转成了 <div> / <span>，
  *   所以 WXSS 里的 `view` / `text` 选择器要跟着换成 div / span，
  *   否则像 `.bar>view` 这种规则在预览里不生效（看着像样式没写，其实写了）。
+ *
+ * ⚠️【2026-12-06 修的坑：整条规则被一个标签拖垮】
+ *   原来的写法是「把标签名换成 HTML_TAG_MAP[tag]」，
+ *   而 HTML_TAG_MAP 只定义了 view/text/image/button 四个。
+ *   别的标签（scroll-view / swiper / input / textarea / block …）
+ *   一查就是 undefined —— 于是选择器被改写成：
+ *       view, text, button, input, textarea, image, scroll-view, swiper, undefined
+ *
+ *   【为什么这是个大问题】
+ *     CSS 里【任何一个选择器无效，整条规则就作废】——
+ *     浏览器会把整条声明丢掉，不是只丢掉 invalid 的那一部分。
+ *     而这条规则正是 app.wxss 里的【全局 box-sizing: border-box】：
+ *         view, text, button, input, textarea, image, scroll-view, swiper, swiper-item {
+ *           box-sizing: border-box;
+ *         }
+ *     —— 于是【整个预览里所有元素都退回 content-box】，
+ *        凡是写了 width:100% + padding 的地方，宽度都会【比真机宽出一截】。
+ *        （真机小程序里是 border-box。）
+ *     预览里量出来的尺寸跟真机对不上 —— 之前几次「间距不对」的判断，
+ *     有一半是被这个污染过的。
+ *
+ * 【修法】
+ *   把所有会用到的标签都补进 HTML_TAG_MAP（见下面），
+ *   并且对【真的没有对应 HTML 标签】的（block / swiper-item 等）
+ *   用【同义的 HTML 标签】代替，而不是 undefined：
+ *     · block      → div      （小程序里 <block> 不产生节点，只做 wx:if 分支；
+ *                              预览器本来就不渲染它，见 tagToHtml 的 default 分支）
+ *     · swiper-item→ div
+ *     · scroll-view→ div      （预览里横滚不生效，但版式要对）
+ *     · input/textarea→ 保持原样（HTML 里有同名标签）
+ *   —— 宁可映射成一个「看起来差不多」的标签，也不能留 undefined。
  * ------------------------------------------------------------------------- */
 function wxssSelectorToHtml(css) {
   return css.replace(/(^|[\s>+~])(view|text|image|button|scroll-view|swiper|swiper-item|cover-view|cover|movable-area|movable-view|icon|progress|slider|switch|input|textarea|form|label|picker|picker-view|navigator|video|audio|camera|canvas|map|rich-text|slot|block)(?=[\s>+~:.]|$)/g,
-    (m, pre, tag) => pre + HTML_TAG_MAP[tag]);
+    (m, pre, tag) => pre + (HTML_TAG_MAP[tag] || 'div'));
 }
 
-/* 小程序标签 → HTML 标签（必须和 tagToHtml 保持一致） */
+/* 小程序标签 → HTML 标签（必须和 tagToHtml 保持一致）
+ *
+ * ⚠️【2026-12-06】这里必须【列全】——
+ *   少了任何一个，上面的 wxssSelectorToHtml 就会把它替换成 undefined，
+ *   然后【整条 CSS 规则作废】（CSS 的规则：一个选择器无效 = 整条丢弃）。
+ *   —— 曾经就因为少了 scroll-view / swiper-item，
+ *      app.wxss 的全局 box-sizing:border-box 整条失效，
+ *      预览里所有元素退回 content-box，量出来的宽度全都不准。
+ *
+ *   映射原则：
+ *     · 小程序里【不产生节点】的（block）→ div（只是占位，版式上等价）
+ *     · HTML 里【没有同名标签】的（swiper-item / movable-area …）→ div
+ *     · HTML 里【有同名标签】的（input / textarea / label …）→ 原样
+ */
 const HTML_TAG_MAP = {
   view: 'div',
   text: 'span',
   image: 'img',
   button: 'button',
+  /* ---- 以下是 2026-12-06 补全的：原来漏掉 → undefined → 整条规则作废 ---- */
+  'scroll-view': 'div',
+  swiper: 'div',
+  'swiper-item': 'div',
+  'cover-view': 'div',
+  cover: 'div',
+  'movable-area': 'div',
+  'movable-view': 'div',
+  icon: 'span',
+  progress: 'div',
+  slider: 'div',
+  switch: 'div',
+  input: 'input',
+  textarea: 'textarea',
+  form: 'form',
+  label: 'label',
+  picker: 'div',
+  'picker-view': 'div',
+  navigator: 'div',
+  video: 'video',
+  audio: 'audio',
+  camera: 'video',
+  canvas: 'canvas',
+  map: 'div',
+  'rich-text': 'div',
+  slot: 'div',
+  /* ⚠️ 小程序的 <block> 不产生任何节点（只用来挂 wx:if / wx:for），
+   *   预览器本来就不渲染它 —— 但【选择器里】必须有个对应，
+   *   否则会退化成 undefined 把整条规则带崩。 */
+  block: 'div',
 };
 
 /* -------------------------------------------------------------------------- */
@@ -2103,6 +2218,45 @@ const MOCKS = {
     loading: false,
   },
   /* ==================================================================
+   * 提出异议页（2026-12-06 新增）
+   * ------------------------------------------------------------------
+   * 【为什么以前没有预览】
+   *   pages/objection 一直在 MOCKS 里【缺席】——
+   *   预览器按「mock 名字的前缀」去找页面目录，
+   *   没有 objection 这个 mock，就从来没生成过 objection.html。
+   *   —— 结果这个页面的两个问题【从来没被肉眼验收过】：
+   *      · 「今天的照片」和下面理由卡片贴着
+   *      · 异议理由【根本点不动】
+   *
+   * 【mock 数据要跟 pages/objection/index.js 的结构一致】
+   *   photos    —— 今天的照片（{ src, day }）
+   *   emptySlots—— 空位
+   *   reasons   —— 异议理由（{ code, t, d, checked }）
+   * ================================================================== */
+  objection: {
+    loading: false,
+    flagId: 'flg_demo2',
+    photos: [
+      { src: 'demo/assets/checkin/ck03.jpg', day: 12 },
+      { src: 'demo/assets/life/lf01.jpg', day: 12 },
+      { src: 'demo/assets/life/lf02.jpg', day: 12 },
+    ],
+    emptySlots: [{ index: 0 }],
+    /* ⚠️ checked 全是 false —— 默认一条都不选，
+     *   这样能看出「勾选框到底能不能点」。
+     *   （用户报的问题是「异议理由目前无法点选」） */
+    reasons: [
+      { code: 'weight_fake', t: '体重秤读数被修改', d: '换秤 / 垫脚 / 遮挡数字', checked: false },
+      { code: 'photo_fake', t: '照片与前几日不连续', d: '衣着 / 角度变化', checked: false },
+      { code: 'identity_fake', t: '疑似他人代称', d: '体重与本人对不上', checked: false },
+      { code: 'photo_fake', t: '修图伪造物证', d: '秤面读数被改过', checked: false },
+      { code: 'photo_fake', t: '复用旧图', d: '今天的照片跟前几天是同一张', checked: false },
+    ],
+    note: '',
+    uploads: [],
+    evidenceUrl: '',
+  },
+  /* ==================================================================
    * 立 Flag 三步向导（Phase 2）
    * ------------------------------------------------------------------
    * 【为什么要拆成 3 个 mock】
@@ -2920,12 +3074,56 @@ function deriveFlagViews(flag) {
     });
   });
 
+  /* ⚠️ 2026-12-06【新增：按天分组的行（dayRows）】
+   * 【为什么以前预览里「展开日历」是空的】
+   *   折叠区展开后显示的是 .day-row —— 一天一行，
+   *   数据来自 pages/flag/index.js 的 derive() 里的 dayRows。
+   *   而预览器的 deriveFlagViews()【从来没派生过这个】，
+   *   所以 calOpen: true 时，折叠区里【一行都没有】，
+   *   整个日历卡片看起来就是「只有标题、正文空的」。
+   *   —— 也就是说「展开日历」这个状态【从来没被肉眼验收过】。
+   *   用户报的「日历卡片太窄」「图例文案要删」都在这一块，
+   *   没有预览根本改不对。
+   *
+   * 【规则跟 pages/flag/index.js 的 derive() 保持一致】
+   *   · 每行一天，行内 3+1（生活照优先、打卡照排最后）
+   *   · 断卡判定：status='rejected' 或（status='pending' 且没照片）
+   *   · 倒排（最近的在上）
+   */
+  const dayRows = [];
+  list.forEach(c => {
+    const ckPhotos = [];
+    (c.photos || []).forEach(p => {
+      if (ckPhotos.length >= 3) return;
+      if (!p || !p.url) return;
+      ckPhotos.push({ kind: 'life', src: p.url, raw: p.url });
+    });
+    const hasPhoto = !!c.photoUrl;
+    if (hasPhoto) ckPhotos.push({ kind: 'checkin', src: c.photoUrl, raw: c.photoUrl });
+    const missed = c.status === 'rejected' || (c.status === 'pending' && !hasPhoto);
+    const slots = [];
+    for (let i = ckPhotos.length; i < 4; i++) slots.push({ index: i });
+    dayRows.push({
+      day: c.day,
+      date: c.date || '',
+      weightText: c.weight ? (Number(c.weight).toFixed(1) + 'kg') : '',
+      missed: missed,
+      makeup: !!c.isMakeup,
+      photos: ckPhotos,
+      slots: slots,
+    });
+  });
+  dayRows.reverse();
+
   return {
     todayPhotos,
     todaySlots,
     todayNote: (todayCk && todayCk.note) || '',
     photoStrip,
     lifePhotos,
+    dayRows: dayRows,
+    /* ⚠️ 真机默认 showDays = FIRST_SHOW_DAYS = 7 */
+    visibleDayRows: dayRows.slice(0, 7),
     calendar: deriveCalendar(flag),
   };
 }

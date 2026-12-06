@@ -1,16 +1,36 @@
 <!-- 勾选框（对应 demo 的 <label class="check">） -->
-<view class="check {{checked ? 'check-on' : ''}} {{cls}}">
-  <!-- 原生 checkbox：负责交互与取值，外观完全隐藏 -->
-  <checkbox-group class="k-check-native" bindchange="onChange">
-    <checkbox class="k-check-input"
-              value="{{value}}"
-              checked="{{checked}}"
-              disabled="{{disabled}}" />
-  </checkbox-group>
+<view class="check k-check {{checked ? 'check-on' : ''}} {{cls}}">
+  <!-- ⚠️ 2026-12-06【结构改动：把原生 checkbox 挪进 .k-check-box】
+       【为什么要改】
+         原来原生 <checkbox-group> 是 .check 的【直接子元素】，
+         用 position:absolute + left:0/top:0 定位。
+         ⚠️ 问题：绝对定位是相对【最近的定位祖先】算的，
+         而 .check 自己【没有 position】（tokens 里的 .check 只有 display:flex）——
+         于是这个 checkbox 根本不在那个方框的位置上，
+         它会跑到【更外层的定位祖先】的左上角去
+         （登录页是 .login-card，异议页整条链上【一个定位祖先都没有】
+          → 相对整个视口左上角）。
+         —— 结果就是【看得到勾选框、点不动】。
+         （异议页的「异议理由无法点选」就是这个原因。）
 
-  <!-- 自绘的勾选框（demo 的 .check .box） -->
-  <view class="box">
-    <k-icon wx:if="{{checked}}" name="check" color="#FFFFFF" size="22" />
+       【改法】
+         给方框外面包一层 .k-check-box（position:relative），
+         把原生 checkbox-group 放进去 —— 这样它就精准盖在方框上，
+         无论 .check 外面有没有定位祖先都不影响。
+         —— .check-body（说明文字）留在 .check 里，间距不变。 -->
+  <view class="k-check-box">
+    <!-- 原生 checkbox：负责交互与取值，外观完全隐藏 -->
+    <checkbox-group class="k-check-native" bindchange="onChange">
+      <checkbox class="k-check-input"
+                value="{{value}}"
+                checked="{{checked}}"
+                disabled="{{disabled}}" />
+    </checkbox-group>
+
+    <!-- 自绘的勾选框（demo 的 .check .box） -->
+    <view class="box">
+      <k-icon wx:if="{{checked}}" name="check" color="#FFFFFF" size="22" />
+    </view>
   </view>
 
   <!-- 说明文字（slot） -->

@@ -63,19 +63,24 @@
         <text class="tiny muted">至少选一条</text>
       </view>
       <view class="list obj-list">
-        <view class="row" wx:for="{{reasons}}" wx:key="code">
+        <!-- ⚠️ 2026-12-06：wx:key 从 "code" 改成 "key"
+             原来五条理由里有三条都是 photo_fake → wx:key 重复，
+             小程序会把它们当成同一项，勾选状态互相串。
+             现在 key 是每条唯一的（见 index.js 的 REASONS）。 -->
+        <view class="row" wx:for="{{reasons}}" wx:key="key">
           <view class="row-main">
             <text class="row-title">{{item.t}}</text>
             <text class="row-sub">{{item.d}}</text>
           </view>
+          <!-- ⚠️ data-key 是唯一标识；data-code 只在提交时用 -->
           <k-check checked="{{item.checked}}" value="{{item.code}}"
-                   bind:change="onReasonToggle" data-code="{{item.code}}" />
+                   bind:change="onReasonToggle" data-key="{{item.key}}" />
         </view>
       </view>
 
       <!-- 补充说明 -->
       <view class="obj-sec-head">
-        <text class="obj-sec-t">补充说明</text>
+        <text class="obj-sec-t">其他理由</text>
         <text class="tiny muted">选填</text>
       </view>
       <textarea class="textarea" maxlength="500" placeholder="说说你的怀疑依据…"

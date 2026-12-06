@@ -264,10 +264,24 @@
               </view>
             </view>
 
-            <view class="cal-legend" wx:if="{{dayRows.length > 0}}">
-              <text><text class="cal-dot-mark"></text>断卡当天</text>
-              <text>打卡照片与生活照在平台内公开。</text>
-            </view>
+            <!-- ⚠️ 2026-12-06 用户口径：
+                 「展开日历，删除掉『断卡当天、打卡照片。。。公开』这句文案。」
+                 —— 整块图例【删除】。
+                 【为什么整块删，而不是只删后半句】
+                   这两行本来就是【同一个图例】里的两个条目：
+                     · 红点 + 「断卡当天」  —— 解释那个红块是什么意思
+                     · 「打卡照片与生活照在平台内公开。」 —— 一句说明文案
+                   用户说的「断卡当天、打卡照片。。。公开」指的正是这两行。
+                   而【断卡当天】这个红块本身在 .day-miss 里已经写着
+                   「这一天没有打卡」，红点也自解释 ——
+                   所以整块图例属于【冗余】，删掉最干净。
+                   （如果只删后半句，剩下一个孤零零的「断卡当天」红点，
+                     反而更让人困惑：既然下面每行都写了「这一天没有打卡」，
+                     为什么还要一个红点图例？）
+
+                 ⚠️ 原来这里的 wx:if="{{dayRows.length > 0}}" 也没了 ——
+                    整块都不渲染了，条件也就没有意义了。 -->
+            <!-- ↑ 图例已删除（2026-12-06）· 断卡那天在 .day-miss 里已写明「这一天没有打卡」 -->
           </view>
         </view>
       </view>
@@ -388,7 +402,7 @@
         </view>
         <view class="verdict-cell">
           <text class="verdict-v brand">{{verdictNode.verdict.actualJudge}}</text>
-          <text class="verdict-l">实判人数</text>
+          <text class="verdict-l">已判人数</text>
         </view>
       </view>
 
