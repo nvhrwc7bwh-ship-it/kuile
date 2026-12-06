@@ -228,7 +228,7 @@ api.post('/flags', async (req, res, next) => {
 
 /**
  * POST /admin/api/checkin
- * body: { accountNo, flagId, day, weight, assetId, note }
+ * body: { accountNo, flagId, day, weight, photoUrl, note }
  */
 api.post('/checkin', async (req, res, next) => {
   try {

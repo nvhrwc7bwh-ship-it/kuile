@@ -918,42 +918,19 @@ async function witnessSetup(p) {
 }
 
 /* ---------------------------------------------------------------------------
- * 素材（打卡用的照片）
+ * 上传图片到 COS
  * ---------------------------------------------------------------------------
- * 【为什么后台也需要素材】
- *   打卡必须有照片（打卡照就是物证），没有照片就打卡不了。
- *   而「传素材」这个能力原本只在 devtool 里 —— devtool 绑 127.0.0.1，
- *   线上根本访问不到。
- *   所以这里把素材管理也搬进后台，让后台能【独立完成全流程】：
- *     建号 → 建局 → 传素材 → 打卡 → 审核 → 编排见证席
- *   不需要再开 devtool。
- */
-
-/** 列出素材 */
-async function listAssets(kind) {
-  const devtoolService = require('../devtool/service');
-  return devtoolService.listAssets(kind);
-}
-
-/**
- * 存一个素材
+ * ⚠️ 2026-12-07【素材库整个删掉了】
+ *   原来的「素材库」是一个中间层：选图 → 传素材 → 再选素材 → 打卡。
+ *   用户明确不要它：「不要素材库，相当于二次转发」。
  *
- * ⚠️ 这里【只存 URL】，不负责把文件传到 COS ——
- *   上传是 multipart 文件上传，浏览器里用 <input type="file"> +
- *   FormData 提交，交给路由层处理。
- */
-async function addAsset(p) {
-  const devtoolService = require('../devtool/service');
-  return devtoolService.addAsset(p || {});
-}
-
-/**
- * 删一个素材
- */
-async function deleteAsset(id) {
-  const devtoolService = require('../devtool/service');
-  return devtoolService.deleteAsset(id);
-}
+ *   现在改成【直接上传、直接用】：
+ *     · 头像   —— 账号列表点头像 → 上传 → 直接设（?sub=avatar）
+ *     · 打卡照 —— 打卡弹窗点照片框 → 上传 → 直接打卡
+ *
+ *   所以 listAssets / addAsset / deleteAsset 三个方法【全部删掉】，
+ *   只留下 uploadToCos（它是上面两条链路共用的底层能力）。
+ * ------------------------------------------------------------------------- */
 
 /**
  * 上传图片到 COS，返回可访问的 URL
@@ -1012,10 +989,7 @@ module.exports = {
   batchCheckin,
   timeline,
   witnessSetup,
-  /* 素材 */
-  listAssets,
-  addAsset,
-  deleteAsset,
+  /* 上传 */
   uploadToCos,
   listTestFlags,
   /* 其他 */
