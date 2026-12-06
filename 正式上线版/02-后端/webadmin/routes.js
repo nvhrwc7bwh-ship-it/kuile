@@ -79,7 +79,9 @@ api.get('/stats', async (req, res, next) => {
  * ========================================================================= */
 
 /**
- * GET /admin/api/audit/pending?bizType=&limit=&offset=
+ * GET /admin/api/audit/pending?bizType=&reason=&sort=&limit=&offset=
+ *
+ * ⚠️ 2026-12-07 新增 reason（按审核原因筛）和 sort（排序）两个参数。
  */
 api.get('/audit/pending', async (req, res, next) => {
   try {
@@ -252,6 +254,37 @@ api.post('/checkin/by-url', async (req, res, next) => {
 });
 
 /**
+ * GET /admin/api/accounts/:no/checkin/today
+ *
+ * ⚠️ 2026-12-07 新增
+ *   账号列表里打过卡的账号，按钮从「打卡」变成「查看详情」，
+ *   点它就调这个接口，拿到今天这条打卡记录（照片 / 体重 / 判定）。
+ */
+api.get('/accounts/:no/checkin/today', async (req, res, next) => {
+  try {
+    res.json(ok(await service.getTodayCheckin(req.params.no)));
+  } catch (e) {
+    next(e);
+  }
+});
+
+/**
+ * POST /admin/api/witness/quick
+ * body: { accountNo, flagId, nodeIndex, decision, reason }
+ *
+ * ⚠️ 2026-12-07 新增
+ *   「见证」列里的「待见证」点一下 → 直接在这里投票。
+ *   走既有 /api/witness/verdict，规则原样生效。
+ */
+api.post('/witness/quick', async (req, res, next) => {
+  try {
+    res.json(ok(await service.quickWitness(req.body || {}), '判定已提交'));
+  } catch (e) {
+    next(e);
+  }
+});
+
+/**
  * POST /admin/api/flags/batch
  * body: { fromNo, toNo, titleTpl, periodDays, startWeight, targetWeight,
  *         depositAmount, witnessCount, witnessMode, witnessAccountNos }
@@ -307,12 +340,22 @@ api.post('/witness/setup', async (req, res, next) => {
 });
 
 /* ===========================================================================
- * 素材（打卡用的照片）
+ * 上传（到 COS）
  * ---------------------------------------------------------------------------
- * 【为什么后台要管素材】
- *   打卡必须有照片（打卡照就是物证），没照片就打卡不了。
- *   这个能力原本只在 devtool 里，而 devtool 绑 127.0.0.1 —— 线上访问不到。
- *   所以搬进后台，让后台能独立完成全流程。
+ * ⚠️ 2026-12-07【头像库整个删掉了】
+ *   用户要求：「后台整体删除头像库相关展示与功能」。
+ *
+ *   原来的「素材库」同时管头像和打卡照，是个中间层：
+ *     选图 → 传素材 → 再选素材 → 打卡
+ *   —— 两次转发，正是用户抱怨「不要素材库，相当于二次转发」的那件事。
+ *
+ *   现在改成：
+ *     · 头像 —— 账号列表里点头像 → 直接上传 → 直接设（?sub=avatar）
+ *     · 打卡照 —— 打卡弹窗里点照片框 → 直接上传 → 直接打卡
+ *   都没有中间表，所以素材库这层整个不需要了。
+ *
+ *   ⚠️ /upload/photo 【保留】—— 它是上面两条链路共用的「上传到 COS」能力，
+ *      跟「素材库」不是一回事。
  * ========================================================================= */
 
 /* multer：内存存储，不落磁盘 */
@@ -327,58 +370,6 @@ const upload = multer({
       cb(new BizError(ERR.PARAM, '只支持 jpg / png / webp 格式的图片'));
     }
   },
-});
-
-/**
- * GET /admin/api/assets?kind=
- */
-api.get('/assets', async (req, res, next) => {
-  try {
-    res.json(ok(await service.listAssets(req.query.kind)));
-  } catch (e) {
-    next(e);
-  }
-});
-
-/**
- * POST /admin/api/assets  （multipart/form-data，字段名 file）
- * 其余字段放 query：kind / note / weight / handwrite
- */
-api.post('/assets', upload.single('file'), async (req, res, next) => {
-  try {
-    if (!req.file) throw new BizError(ERR.PARAM, '没有收到文件');
-
-    const ext = (req.file.originalname || 'x.jpg').split('.').pop();
-    const kind = req.query.kind || 'photo';
-    const url = await service.uploadToCos(req.file.buffer, ext, kind === 'avatar' ? 'avatar' : 'photo');
-
-    const r = await service.addAsset({
-      kind: kind,
-      photoUrl: url,
-      note: req.query.note || '',
-      weight: req.query.weight,
-      handwrite: req.query.handwrite || '',
-    });
-
-    res.json(ok({ id: r.id, url: url }, '素材已保存'));
-  } catch (e) {
-    if (e && e.code === 'LIMIT_FILE_SIZE') {
-      res.status(400).json({ code: ERR.PARAM, msg: '图片不能超过 8MB', data: null });
-      return;
-    }
-    next(e);
-  }
-});
-
-/**
- * DELETE /admin/api/assets/:id
- */
-api.delete('/assets/:id', async (req, res, next) => {
-  try {
-    res.json(ok(await service.deleteAsset(req.params.id), '已删除'));
-  } catch (e) {
-    next(e);
-  }
 });
 
 /**

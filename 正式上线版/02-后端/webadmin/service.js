@@ -55,6 +55,52 @@ const BIZ_TABLE = {
   objection: 'objection',
 };
 
+/* ---------------------------------------------------------------------------
+ * 审核原因分类（2026-12-07 新增）
+ * ---------------------------------------------------------------------------
+ * 【用户口径】异议 / 作弊 / 存疑 / AI 判定错误
+ *
+ * 【为什么需要分类】
+ *   原来待审列表只有「类型」（打卡材料 / 异议），
+ *   审核员看不出【这条为什么要人审】——
+ *   是用户提了异议？是见证席判了作弊？是模型自己拿不准？
+ *   这三种的处理方式完全不同，必须在列表上直接标出来。
+ *
+ * 【分类是怎么判出来的】
+ *   异议（objection）  → 业务类型就是 objection，原因 = 异议
+ *   作弊（cheat）      → 这个局有见证席判了作弊（verdict.decision='cheat'）
+ *   存疑（doubt）      → 这个局有见证席判了存疑（verdict.decision='doubt'）
+ *   AI 判定错误        → 打卡材料本身，AI 给的结论是「照片不合格」那类
+ *                        （ai_reason 里有明确的照片问题）
+ *
+ * 【优先级】异议 > 作弊 > 存疑 > AI 判定错误
+ *   —— 异议是用户主动提的，最该先看。
+ * ------------------------------------------------------------------------- */
+const AUDIT_REASONS = {
+  objection: '异议',
+  cheat: '作弊',
+  doubt: '存疑',
+  aiError: 'AI 判定错误',
+  manual: '人工复核',
+};
+
+/* ---------------------------------------------------------------------------
+ * 审核人（2026-12-07 新增）
+ * ---------------------------------------------------------------------------
+ * 【为什么要有姓名】
+ *   audit.reviewer 存的是 ID（'admin'），那是给排查用的。
+ *   后台「审核历史」要同时显示【审核人 ID】和【审核人姓名】——
+ *   光有 ID 看不出是谁审的。
+ *
+ * 【为什么不做成「多管理员登录」
+ *   后台现在是【单管理员】（一个密码），
+ *   所以姓名是固定的 —— 写死一个显示名就够了，
+ *   不用为此引入账号体系。等真要多人协作时再扩展。
+ * ------------------------------------------------------------------------- */
+const REVIEWER_ID = 'admin';
+const REVIEWER_NAME = '管理员';
+
+
 /* ===========================================================================
  * 模块 1：人工审核
  * ========================================================================= */
@@ -89,9 +135,9 @@ async function enqueueAudit(bizType, bizId) {
   const id = newId('aud');
   try {
     await db.execute(
-      `INSERT INTO audit (id, biz_type, biz_id, status, review_note, pending_key, reviewer)
-       VALUES (?, ?, ?, 'pending', '', ?, 'admin')`,
-      [id, bizType, bizId, bizId]
+      `INSERT INTO audit (id, biz_type, biz_id, status, review_note, pending_key, reviewer, reviewer_name)
+       VALUES (?, ?, ?, 'pending', '', ?, ?, ?)`,
+      [id, bizType, bizId, bizId, REVIEWER_ID, REVIEWER_NAME]
     );
   } catch (e) {
     /* 并发插入时唯一键会拦下来 —— 查一下返回已有的那条 */
@@ -111,8 +157,22 @@ async function enqueueAudit(bizType, bizId) {
 /**
  * 待审列表
  *
+ * ⚠️ 2026-12-07：支持【筛选】和【排序】
+ *   筛选：bizType（业务类型）/ reason（审核原因）
+ *   排序：oldest（最久没处理，默认）/ newest（最新优先）
+ *
+ * 【为什么 reason 筛选放在 SQL 里做不到，改在 JS 里做】
+ *   「审核原因」是从业务内容推出来的（见证席有没有判作弊、
+ *   AI 有没有给结论），不是 audit 表上的一个字段 ——
+ *   硬要在 SQL 里做，得 JOIN 好几张表再套一层 CASE WHEN，
+ *   写出来又长又难懂，而且原因判定规则一改 SQL 就得跟着改。
+ *   —— 所以先把 pending 的全量拉出来（上限 200 条，够用），
+ *      在 JS 里过滤 + 排序。
+ *
  * @param {object} p
  * @param {string} p.bizType  '' = 全部
+ * @param {string} p.reason   '' = 全部
+ * @param {string} p.sort     'oldest' | 'newest'
  * @param {number} p.limit
  * @param {number} p.offset
  * @returns {Promise<{total:number, list:Array}>}
@@ -120,6 +180,8 @@ async function enqueueAudit(bizType, bizId) {
 async function listPending(p) {
   const opt = p || {};
   const bizType = String(opt.bizType || '');
+  const reason = String(opt.reason || '');
+  const sort = String(opt.sort || 'oldest');
   const limit = Math.max(1, Math.min(200, Number(opt.limit) || 50));
   const offset = Math.max(0, Number(opt.offset) || 0);
 
@@ -136,19 +198,46 @@ async function listPending(p) {
     params
   );
 
+  /* ⚠️ 一次拉 200 条 —— 审核原因要靠业务内容算，
+   *   没法在 SQL 里筛（见函数头注释）。
+   *   超过 200 条待审的情况在当前规模下不会发生。 */
   const rows = await db.query(
     `SELECT a.* FROM audit a ${whereSql}
       ORDER BY a.created_at ASC
-      LIMIT ${limit} OFFSET ${offset}`,
+      LIMIT 200`,
     params
   );
 
-  const list = [];
+  let list = [];
   for (const a of rows || []) {
     list.push(await decorateAudit(a));
   }
 
-  return { total: Number(totalRow ? totalRow.n : 0), list: list };
+  /* ---- 按审核原因过滤（JS 层）---- */
+  if (reason) {
+    list = list.filter(function (it) { return it.reason === reason; });
+  }
+
+  /* ---- 排序 ---- */
+  if (sort === 'newest') {
+    list.reverse();
+  } else if (sort === 'oldest') {
+    /* 默认就是最久没处理的在前 —— created_at ASC 已经排好了，
+     * 这里不用再动。 */
+  } else if (sort === 'reason') {
+    /* 按原因分组：异议优先（用户主动提的，最该先看） */
+    const ORDER = ['objection', 'cheat', 'doubt', 'aiError', 'manual'];
+    list.sort(function (x, y) {
+      const xi = ORDER.indexOf(x.reason);
+      const yi = ORDER.indexOf(y.reason);
+      return (xi < 0 ? 99 : xi) - (yi < 0 ? 99 : yi);
+    });
+  }
+
+  const total = list.length;
+  const page = list.slice(offset, offset + limit);
+
+  return { total: total, list: page, allTotal: Number(totalRow ? totalRow.n : 0) };
 }
 
 /**
@@ -219,7 +308,9 @@ async function getAuditDetail(auditId) {
       status: h.status,
       statusText: h.status === 'approved' ? '通过' : (h.status === 'rejected' ? '驳回' : '待审'),
       reviewNote: h.review_note,
+      /* ---- 审核人 ID + 姓名（2026-12-07 新增）---- */
       reviewer: h.reviewer,
+      reviewerName: h.reviewer_name || (h.reviewer === REVIEWER_ID ? REVIEWER_NAME : h.reviewer),
       reviewedAt: h.reviewed_at,
       createdAt: h.created_at,
     };
@@ -243,10 +334,27 @@ async function decorateAudit(a) {
     statusText: a.status === 'pending' ? '待审'
       : (a.status === 'approved' ? '通过' : '驳回'),
     reviewNote: a.review_note,
+    /* ---- 审核人：ID + 姓名（2026-12-07 新增）---- */
     reviewer: a.reviewer,
+    reviewerName: a.reviewer_name || (a.reviewer === REVIEWER_ID ? REVIEWER_NAME : a.reviewer),
     reviewedAt: a.reviewed_at,
     createdAt: a.created_at,
     content: null,
+    /* ---- 审核原因（2026-12-07 新增）---- */
+    reason: '',
+    reasonText: '',
+    /* ---- 列表要显示的关键字段（2026-12-07 新增）----
+     * 审核员在列表上就要能判断「这条要不要现在处理」，
+     * 不能点进详情才知道。 */
+    summary: {
+      userName: '',
+      userId: '',
+      checkedDays: 0,      /* 打卡天数 */
+      periodDays: 0,       /* 周期天数 */
+      depositAmount: 0,    /* 押金 */
+      creditScore: 0,      /* 信用分 */
+      flagTitle: '',
+    },
   };
 
   if (a.biz_type === 'checkin') {
@@ -254,6 +362,22 @@ async function decorateAudit(a) {
   } else if (a.biz_type === 'objection') {
     base.content = await loadObjectionContent(a.biz_id);
   }
+
+  const c = base.content;
+  if (c) {
+    base.summary = {
+      userName: c.userNickname || '',
+      userId: c.userId || '',
+      checkedDays: Number(c.checkedDays) || 0,
+      periodDays: Number(c.periodDays) || 0,
+      depositAmount: Number(c.depositAmount) || 0,
+      creditScore: Number(c.creditScore) || 0,
+      flagTitle: c.flagTitle || '',
+    };
+    base.reason = c.reason || '';
+    base.reasonText = c.reasonText || '';
+  }
+
   return base;
 }
 
@@ -263,7 +387,9 @@ async function decorateAudit(a) {
 async function loadCheckinContent(checkinId) {
   const ck = await db.queryOne(
     `SELECT c.*, f.title AS flag_title, f.user_id AS flag_user_id,
-            u.nickname AS user_nickname, u.avatar_url
+            f.checked_days AS flag_checked_days, f.period_days AS flag_period_days,
+            f.deposit_amount AS flag_deposit_amount,
+            u.nickname AS user_nickname, u.avatar_url, u.credit_score AS user_credit_score
        FROM checkin c
        JOIN flag f ON f.id = c.flag_id
        JOIN \`user\` u ON u.id = c.user_id
@@ -277,6 +403,14 @@ async function loadCheckinContent(checkinId) {
     [checkinId]
   );
 
+  /* ---- 审核原因（2026-12-07 新增）----
+   * 打卡材料本身没有「异议」属性，
+   * 原因只有两种可能：
+   *   ① 这个局有见证席判了作弊 / 存疑 → 那一票要人确认
+   *   ② 模型判定拿不准 → AI 判定错误，人来看一眼
+   */
+  const reasonInfo = await classifyCheckinReason(ck.flag_id, ck.ai_verdict, ck.ai_reason);
+
   return {
     kind: 'checkin',
     checkinId: ck.id,
@@ -285,6 +419,14 @@ async function loadCheckinContent(checkinId) {
     userId: ck.user_id,
     userNickname: ck.user_nickname,
     userAvatar: ck.avatar_url || '',
+    /* ---- 列表要显示的字段（2026-12-07 新增）---- */
+    creditScore: Number(ck.user_credit_score) || 0,
+    depositAmount: Number(ck.flag_deposit_amount) || 0,
+    checkedDays: Number(ck.flag_checked_days) || 0,
+    periodDays: Number(ck.flag_period_days) || 0,
+    /* ---- 审核原因 ---- */
+    reason: reasonInfo.reason,
+    reasonText: reasonInfo.reasonText,
     dayIndex: Number(ck.day_index),
     checkDate: ck.check_date,
     weight: Number(ck.weight),
@@ -304,7 +446,48 @@ async function loadCheckinContent(checkinId) {
     aiVerdict: ck.ai_verdict,
     aiScore: ck.ai_score === null ? null : Number(ck.ai_score),
     aiReason: ck.ai_reason,
+    /* ⚠️ 提交时间 = 打卡记录创建时间（不是审核入队时间）——
+     *   审核员要知道「这条是什么时候提交的」。 */
+    submittedAt: ck.created_at,
   };
+}
+
+/**
+ * 打卡材料的审核原因分类
+ *
+ * 【判定顺序】
+ *   ① 这个局有见证席判了作弊  → 作弊
+ *   ② 这个局有见证席判了存疑  → 存疑
+ *   ③ AI 判定有具体问题      → AI 判定错误
+ *   ④ 兜底                  → 人工复核
+ *
+ * @param {string} flagId
+ * @param {string} aiVerdict
+ * @param {string} aiReason
+ */
+async function classifyCheckinReason(flagId, aiVerdict, aiReason) {
+  const verdicts = await db.query(
+    `SELECT decision, COUNT(*) AS n
+       FROM verdict WHERE flag_id = ? AND decision IS NOT NULL
+      GROUP BY decision`,
+    [flagId]
+  );
+  const map = {};
+  (verdicts || []).forEach(function (v) { map[v.decision] = Number(v.n) || 0; });
+
+  if (map.cheat > 0) {
+    return { reason: 'cheat', reasonText: AUDIT_REASONS.cheat };
+  }
+  if (map.doubt > 0) {
+    return { reason: 'doubt', reasonText: AUDIT_REASONS.doubt };
+  }
+
+  /* AI 判定有过明确结论（不是空的）→ 说明是模型判出来的问题 */
+  if (aiVerdict || aiReason) {
+    return { reason: 'aiError', reasonText: AUDIT_REASONS.aiError };
+  }
+
+  return { reason: 'manual', reasonText: AUDIT_REASONS.manual };
 }
 
 /**
@@ -313,7 +496,9 @@ async function loadCheckinContent(checkinId) {
 async function loadObjectionContent(objectionId) {
   const o = await db.queryOne(
     `SELECT o.*, f.title AS flag_title, f.user_id AS flag_user_id,
-            u.nickname AS user_nickname, u.avatar_url
+            f.checked_days AS flag_checked_days, f.period_days AS flag_period_days,
+            f.deposit_amount AS flag_deposit_amount,
+            u.nickname AS user_nickname, u.avatar_url, u.credit_score AS user_credit_score
        FROM objection o
        JOIN flag f ON f.id = o.flag_id
        JOIN \`user\` u ON u.id = o.user_id
@@ -329,18 +514,42 @@ async function loadObjectionContent(objectionId) {
     other: '其他',
   };
 
+  /* ⚠️ 2026-12-07：【提交人是谁】跟【被异议的人是谁】是两回事
+   *   o.user_id 是【提出异议的人】（可能是监督席，不是发起人）。
+   *   列表上「用户名」要显示【被审的那个局的主人】——
+   *   审核员处理的是「这个人的局被人提异议」，不是「这个人提了异议」。
+   *   所以这里额外查一下局主人的昵称和信用分。 */
+  const owner = await db.queryOne(
+    `SELECT u.nickname, u.credit_score, u.avatar_url
+       FROM \`user\` u WHERE u.id = ?`,
+    [o.flag_user_id]
+  );
+
   return {
     kind: 'objection',
     objectionId: o.id,
     flagId: o.flag_id,
     flagTitle: o.flag_title,
+    /* ---- 提出异议的人 ---- */
     userId: o.user_id,
     userNickname: o.user_nickname,
     userAvatar: o.avatar_url || '',
+    /* ---- 被异议的局的主人（列表上显示的是这个）---- */
+    ownerId: o.flag_user_id,
+    ownerName: owner ? (owner.nickname || '') : '',
+    ownerAvatar: owner ? (owner.avatar_url || '') : '',
+    /* ---- 列表要显示的字段（2026-12-07 新增）---- */
+    creditScore: Number(owner ? owner.credit_score : 0) || 0,
+    depositAmount: Number(o.flag_deposit_amount) || 0,
+    checkedDays: Number(o.flag_checked_days) || 0,
+    periodDays: Number(o.flag_period_days) || 0,
+    /* ---- 审核原因：异议 ---- */
+    reason: 'objection',
+    reasonText: AUDIT_REASONS.objection,
     type: o.type,
     typeText: o.type === 'doubt' ? '质疑' : '举报',
     reasonCode: o.reason_code,
-    reasonText: reasonMap[o.reason_code] || o.reason_code,
+    reasonTextDetail: reasonMap[o.reason_code] || o.reason_code,
     content: o.content,
     evidenceUrl: o.evidence_url,
     bizStatus: o.status,
@@ -349,6 +558,11 @@ async function loadObjectionContent(objectionId) {
         : (o.status === 'withdrawn' ? '已撤回' : '待核实')),
     handledAt: o.handled_at,
     handleNote: o.handle_note,
+    /* ⚠️ 2026-12-07：【提出异议的时间】——
+     *   审核详情里要能看到「他是什么时候提的」，
+     *   跟【审核时间】（reviewed_at）是两个时间，不能混。 */
+    objectionRaisedAt: o.created_at,
+    submittedAt: o.created_at,
   };
 }
 
@@ -394,9 +608,9 @@ async function review(p) {
   await db.execute(
     `UPDATE audit
         SET status = ?, review_note = ?, pending_key = NULL,
-            reviewer = 'admin', reviewed_at = NOW(), updated_at = NOW()
+            reviewer = ?, reviewer_name = ?, reviewed_at = NOW(), updated_at = NOW()
       WHERE id = ? AND status = 'pending'`,
-    [approved ? 'approved' : 'rejected', note, auditId]
+    [approved ? 'approved' : 'rejected', note, REVIEWER_ID, REVIEWER_NAME, auditId]
   );
 
   logger.info('网页后台：完成审核', {
@@ -633,11 +847,42 @@ async function doCheckin(p) {
  *
  * ⚠️ 这是「二次转发」问题的解法：
  *   浏览器选图 → 立刻上传 COS → 拿到 URL → 直接打卡。
- *   中间不落 test_asset 表，省掉「先传素材、再选素材」两次操作。
+   *   中间不落 test_asset 表，省掉「先传素材、再选素材」两次操作。
  */
 async function doCheckinByUrl(p) {
   const devtoolService = require('../devtool/service');
   return devtoolService.doCheckinByUrl(p || {});
+}
+
+/**
+ * 取某个账号【今天】的打卡详情（2026-12-07 新增）
+ *
+ * ⚠️ 用途：账号列表里，打过卡的按钮从「打卡」变成「查看详情」，
+ *   点开就能看到今天这条打卡记录（照片 / 体重 / 判定结果），
+ *   同时防止重复打卡。
+ */
+async function getTodayCheckin(accountNo) {
+  const devtoolService = require('../devtool/service');
+  return devtoolService.getTodayCheckin(accountNo);
+}
+
+/**
+ * 快速见证 —— 给见证席账号直接投票（2026-12-07 新增）
+ *
+ * ⚠️ 为什么要单独做一个「快速见证」
+ *   账号列表里「见证」列显示「待见证」，
+ *   用户点一下就希望能直接投票，不用再走一遍完整的见证面板。
+ *
+ * 【规则跟小程序完全一样】
+ *   走的是既有 /api/witness/verdict 接口（进程内自调用），
+ *   所以「不能判自己的局」「局结束了不能判」「没打卡通过不能判」
+ *   「不能重复判同一个节点」这些硬边界【原样生效】。
+ *
+ * @param {object} p { accountNo, flagId, nodeIndex, decision, reason }
+ */
+async function quickWitness(p) {
+  const devtoolService = require('../devtool/service');
+  return devtoolService.witnessVerdict(p || {});
 }
 
 /**
@@ -761,6 +1006,8 @@ module.exports = {
   createFlag,
   doCheckin,
   doCheckinByUrl,
+  getTodayCheckin,
+  quickWitness,
   batchCreateFlags,
   batchCheckin,
   timeline,

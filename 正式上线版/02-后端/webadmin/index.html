@@ -166,6 +166,19 @@
   .avatar-cell .thumb{width:40px;height:40px}
   .avatar-cell:hover .thumb{outline:2px solid var(--acc);outline-offset:1px}
 
+  /* ===================================================================
+   * 状态 + 动作按钮（2026-12-07）
+   * -------------------------------------------------------------------
+   * 打卡列：药丸（已打卡 / 待打卡）+ 一个小按钮（打卡 / 查看详情）
+   * 见证列：待见证本身就是个按钮 —— 点一下直接跳快速见证
+   * =================================================================== */
+  .cell-act{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+  button.xs{padding:2px 8px;font-size:12px;border-radius:5px;line-height:1.5}
+  button.pill{padding:3px 9px;font-size:12px;border-radius:99px;
+             background:var(--card2);border:1px solid var(--line);color:var(--dim)}
+  button.pill.warn{color:var(--warn);border-color:var(--warn);background:transparent}
+  button.pill.warn:hover{background:rgba(245,166,35,.12)}
+
   /* 结果卡 */
   .result-card{background:var(--card2);border:1px solid var(--line);border-radius:10px;
                padding:16px;margin-bottom:12px}
@@ -201,82 +214,111 @@
 
   <div class="wrap">
 
-    <!-- ---------- 标签页 ---------- -->
+    <!-- ---------- 标签页 ----------
+     * ⚠️ 2026-12-07 大改：
+     *   ① 总览拆成【正式用户总览】和【内测账户总览】两个【独立页面】，
+     *      菜单分开入口、数据完全隔离（不是一个页面里上下两块）。
+     *   ② 删掉「头像库」—— 头像改成在账号列表里点一下就换，
+     *      素材库这套「二次转发」没人用。
+     -->
     <div class="tabs">
-      <button class="on" data-tab="overview">总览</button>
+      <button class="on" data-tab="overviewReal">正式用户总览</button>
+      <button data-tab="overviewTest">内测账户总览</button>
       <button data-tab="audit">人工审核</button>
       <button data-tab="accounts">内测账号</button>
-      <button data-tab="assets">头像库</button>
       <button data-tab="history">审核历史</button>
     </div>
 
-    <!-- ================= 模块 0：总览 =================
-     * ⚠️ 2026-12-06 拆成两块：
-     *   这个后台正式上线后也要用，那时主要看【正式用户】的数据；
-     *   内测阶段的【内测账号】数据另开一块。
-     *   两套口径的指标是一样的，只是统计范围不同。
+    <!-- ================= 模块 0-A：正式用户总览 =================
+     * ⚠️ 2026-12-07：从原来那个「上下两块的总览」里拆出来，变成独立页面。
+     *   数据口径：user_type = 'real'（微信真实用户）。
+     *   —— 正式上线后日常盯的就是这块。
      * ============================================ -->
-    <div id="tab-overview">
+    <div id="tab-overviewReal">
       <div class="card">
         <h2>正式用户</h2>
         <div class="hint" style="margin-bottom:12px">
           微信真实用户（user_type = real）—— 正式上线后日常盯的就是这块。
         </div>
         <div class="kpi-grid" id="kpiRealFlags"></div>
-        <div style="height:14px"></div>
-        <div class="kpi-grid" id="kpiRealMoney"></div>
-        <div style="height:14px"></div>
-        <div class="kpi-grid" id="kpiRealCredit"></div>
-        <div style="height:14px"></div>
-        <div class="kpi-grid" id="kpiRealUsers"></div>
       </div>
 
       <div class="card">
-        <h2>正式用户 · Flag 状态分布</h2>
-        <div class="dist" id="realFlagDist"></div>
-        <div class="dist-legend" id="realFlagDistLegend"></div>
+        <h2>今日打卡</h2>
+        <div class="hint" style="margin-bottom:12px">
+          「该打卡」= 今天在某个进行中局的打卡周期内。没建局 / 局已结束的号不计入。
+        </div>
+        <div class="kpi-grid" id="kpiRealToday"></div>
       </div>
 
       <div class="card">
-        <h2>正式用户 · 打卡状态分布</h2>
-        <div class="dist" id="realCkDist"></div>
-        <div class="dist-legend" id="realCkDistLegend"></div>
+        <h2>失败原因分类</h2>
+        <div class="hint" style="margin-bottom:12px">
+          按结算原因归类。「未达到目标体重」等其它原因不在此三类里，所以合计可能小于失败总数。
+        </div>
+        <div class="kpi-grid" id="kpiRealFail"></div>
       </div>
+    </div>
 
+    <!-- ================= 模块 0-B：内测账户总览 =================
+     * ⚠️ 2026-12-07：同上，独立页面，数据口径 user_type = 'test'。
+     * ============================================ -->
+    <div id="tab-overviewTest" class="hidden">
       <div class="card">
         <h2>内测账号</h2>
         <div class="hint" style="margin-bottom:12px">
           测试账号（user_type = test）—— 内测阶段的假用户，数据不污染正式用户。
         </div>
         <div class="kpi-grid" id="kpiTestFlags"></div>
-        <div style="height:14px"></div>
-        <div class="kpi-grid" id="kpiTestMoney"></div>
-        <div style="height:14px"></div>
-        <div class="kpi-grid" id="kpiTestCredit"></div>
-        <div style="height:14px"></div>
-        <div class="kpi-grid" id="kpiTestUsers"></div>
       </div>
 
       <div class="card">
-        <h2>内测账号 · Flag 状态分布</h2>
-        <div class="dist" id="testFlagDist"></div>
-        <div class="dist-legend" id="testFlagDistLegend"></div>
+        <h2>今日打卡</h2>
+        <div class="hint" style="margin-bottom:12px">
+          「该打卡」= 今天在某个进行中局的打卡周期内。没建局 / 局已结束的号不计入。
+        </div>
+        <div class="kpi-grid" id="kpiTestToday"></div>
       </div>
 
       <div class="card">
-        <h2>内测账号 · 打卡状态分布</h2>
-        <div class="dist" id="testCkDist"></div>
-        <div class="dist-legend" id="testCkDistLegend"></div>
+        <h2>失败原因分类</h2>
+        <div class="hint" style="margin-bottom:12px">
+          按结算原因归类。「未达到目标体重」等其它原因不在此三类里，所以合计可能小于失败总数。
+        </div>
+        <div class="kpi-grid" id="kpiTestFail"></div>
       </div>
     </div>
 
-    <!-- ================= 模块 1：人工审核 ================= -->
+    <!-- ================= 模块 1：人工审核 =================
+     * ⚠️ 2026-12-07 大改：
+     *   ① 展示【全部待审条目】—— 原来默认按类型分开三个按钮，
+     *      现在「全部待审」是默认视图，类型筛选只是可选的过滤器。
+     *   ② 加了【审核原因】列（异议 / 作弊 / 存疑 / AI 判定错误）
+     *   ③ 加了【用户名】【打卡天数】【押金】【信用分】【提交时间】列
+     *   ④ 支持【筛选】和【排序】
+     * ============================================ -->
     <div id="tab-audit">
       <div class="card">
         <div class="row">
-          <button class="ghost" id="btnPendingAll">全部待审</button>
+          <button class="ghost on" id="btnPendingAll">全部待审</button>
           <button class="ghost" id="btnPendingCheckin">打卡材料</button>
           <button class="ghost" id="btnPendingObjection">异议</button>
+          <span style="width:12px"></span>
+          <label style="margin:0">审核原因</label>
+          <select id="selAuditReason" style="width:auto;min-width:120px">
+            <option value="">全部</option>
+            <option value="objection">异议</option>
+            <option value="cheat">作弊</option>
+            <option value="doubt">存疑</option>
+            <option value="aiError">AI 判定错误</option>
+            <option value="manual">人工复核</option>
+          </select>
+          <label style="margin:0">排序</label>
+          <select id="selAuditSort" style="width:auto;min-width:130px">
+            <option value="oldest">最久未处理</option>
+            <option value="newest">最新提交</option>
+            <option value="reason">按审核原因</option>
+          </select>
           <span class="sp" style="flex:1"></span>
           <button class="ghost" id="btnResync" title="把该审但漏入队的记录补进来">补扫待审</button>
         </div>
@@ -290,10 +332,14 @@
             <thead>
               <tr>
                 <th style="width:90px">类型</th>
+                <th style="width:96px">审核原因</th>
                 <th style="width:110px">编号</th>
                 <th>内容摘要</th>
-                <th style="width:150px">提交人</th>
-                <th style="width:140px">时间</th>
+                <th style="width:110px">用户名</th>
+                <th style="width:88px">打卡天数</th>
+                <th style="width:82px">押金</th>
+                <th style="width:66px">信用分</th>
+                <th style="width:130px">提交时间</th>
                 <th style="width:80px">操作</th>
               </tr>
             </thead>
@@ -310,6 +356,12 @@
      *   理由：管理 50 个号的日常动作其实是【改单个账号的资料】和
      *        【看这个号今天打没打卡】，批量操作反而用不上。
      *   账号列表改成【就地编辑】—— 点哪改哪，不用进详情页。
+     *
+     * ⚠️ 2026-12-07 再改：
+     *   ① 打卡状态只显示「已打卡 / 待打卡」（去掉 ✓ ! ? 那些符号）
+     *   ② 新增「见证状态」列：待见证 / 无
+     *      —— 点「待见证」直接跳快速见证操作
+     *   ③ 头像列【保留】（在列表里能看见头像，点一下就换）
      * ============================================ -->
     <div id="tab-accounts" class="hidden">
       <div class="card">
@@ -327,70 +379,25 @@
             <thead>
               <tr>
                 <th style="width:56px">头像</th>
-                <th style="width:130px">昵称</th>
-                <th style="width:170px">签名</th>
-                <th style="width:70px">信用分</th>
-                <th style="width:230px">当前局</th>
-                <th style="width:100px">今日打卡</th>
+                <th style="width:120px">昵称</th>
+                <th style="width:150px">签名</th>
+                <th style="width:66px">信用分</th>
+                <th style="width:210px">当前局</th>
+                <th style="width:84px">打卡</th>
+                <th style="width:84px">见证</th>
                 <th style="width:70px">操作</th>
               </tr>
             </thead>
             <tbody id="accBody"></tbody>
           </table>
         </div>
-        <div class="dist-legend" style="margin-top:10px">
-          <span><i style="background:var(--ok)"></i>正常</span>
-          <span><i style="background:var(--warn)"></i>有断卡</span>
-          <span><i style="background:var(--err)"></i>有待审</span>
-          <span><i style="background:#4a5262"></i>空闲</span>
-        </div>
       </div>
     </div>
 
-    <!-- ================= 头像库 =================
-     * ⚠️ 2026-12-06：原来叫「素材库」，同时管头像和打卡照。
-     *   打卡照现在改成【在打卡弹窗里直接选图】，
-     *   所以这个页面只管头像了 —— 不再有「二次转发」。
+    <!-- ================= 审核历史 =================
+     * ⚠️ 2026-12-07：加了【审核人 ID】和【审核人姓名】两列。
+     *   ID 是给排查用的，姓名是给人看的 —— 两个都要。
      * ============================================ -->
-    <div id="tab-assets" class="hidden">
-      <div class="card">
-        <h2>上传头像</h2>
-        <div class="hint" style="margin-bottom:10px">
-          这里【只管头像】。打卡照不用在这里传了 —— 在「内测账号 → 操作 → 打卡」里直接选图，选完立刻上传。
-        </div>
-        <div class="grid g2">
-          <div><label>选择图片</label><input id="asFile" type="file" accept="image/jpeg,image/png,image/webp"></div>
-          <div><label>类型</label><input id="asKind" value="头像" readonly disabled style="opacity:.6"></div>
-        </div>
-        <div style="height:12px"></div>
-        <button class="primary" id="btnUploadAsset">上传</button>
-      </div>
-
-      <div class="card">
-        <div class="row">
-          <h2 style="margin:0">头像列表</h2>
-          <span class="sp" style="flex:1"></span>
-          <span class="kv" id="assetCount"></span>
-        </div>
-        <div style="height:10px"></div>
-        <div class="scroll">
-          <table>
-            <thead>
-              <tr>
-                <th style="width:70px">预览</th>
-                <th style="width:80px">类型</th>
-                <th style="width:70px">已用</th>
-                <th style="width:70px">操作</th>
-              </tr>
-            </thead>
-            <tbody id="assetBody"></tbody>
-          </table>
-        </div>
-        <div class="empty" id="assetEmpty">还没有图片</div>
-      </div>
-    </div>
-
-    <!-- ================= 审核历史 ================= -->
     <div id="tab-history" class="hidden">
       <div class="card">
         <h2>审核历史（可追溯）</h2>
@@ -402,7 +409,8 @@
                 <th style="width:110px">编号</th>
                 <th style="width:70px">结论</th>
                 <th>备注</th>
-                <th style="width:70px">审核人</th>
+                <th style="width:100px">审核人 ID</th>
+                <th style="width:100px">审核人姓名</th>
                 <th style="width:140px">审核时间</th>
                 <th style="width:70px">操作</th>
               </tr>
@@ -430,7 +438,12 @@
   'use strict';
 
   var TOKEN = '';
+
+  /* 待审列表的当前筛选条件
+   * ⚠️ 2026-12-07 新增：审核原因 + 排序 */
   var PENDING_TYPE = '';
+  var PENDING_REASON = '';
+  var PENDING_SORT = 'oldest';
 
   /* 当前账号列表的缓存
    * ⚠️ 为什么需要缓存：
@@ -441,8 +454,10 @@
 
   /* 全部标签页 id —— 切换时按这个列表显示/隐藏
    * ⚠️ 新增标签页时【一定要同步改这里】，否则点了没反应。
-   * ⚠️ 2026-12-06 删掉了「时间轴」标签。 */
-  var TABS = ['overview', 'audit', 'accounts', 'assets', 'history'];
+   * ⚠️ 2026-12-06 删掉了「时间轴」标签。
+   * ⚠️ 2026-12-07：总览拆成 overviewReal / overviewTest 两个独立标签，
+   *   并删掉了「头像库」（assets）。 */
+  var TABS = ['overviewReal', 'overviewTest', 'audit', 'accounts', 'history'];
 
   /* ---------------- API 前缀自动探测 ----------------
    * 后台有两种访问方式，两种都要能用：
@@ -578,9 +593,8 @@
         $('tab-' + t).classList.toggle('hidden', t !== b.dataset.tab);
       });
       if (b.dataset.tab === 'history') loadHistory();
-      if (b.dataset.tab === 'assets') loadAssets();
       if (b.dataset.tab === 'accounts') loadAccounts();
-      if (b.dataset.tab === 'overview') loadOverview();
+      if (b.dataset.tab === 'overviewReal' || b.dataset.tab === 'overviewTest') loadOverview();
     };
   });
 
@@ -599,10 +613,27 @@
   /* ===================================================================
    * 总览页
    * ===================================================================
-   * ⚠️ 2026-12-06：拆成「正式用户」和「内测账号」两块。
-   *   这个后台正式上线后也要用 —— 那时主要看正式用户的数据。
-   *   两块的指标完全一样，只是统计范围不同（real / test），
-   *   所以用一个通用函数 renderScope() 渲染两遍。
+   * ⚠️ 2026-12-07 大改：
+   *   原来是一个「总览」页面里上下两块（正式用户 / 内测账号）。
+   *   现在拆成【两个独立页面】，菜单分开入口，数据完全隔离。
+   *
+   * 【两个页面的指标完全一样，只是统计范围不同】
+   *   正式用户总览 → real（user_type = 'real'）
+   *   内测账户总览 → test（user_type = 'test'）
+   *   —— 所以用一个通用函数 renderScope() 渲染两遍。
+   *
+   * 【布局（两页统一）】
+   *   ① Flag 状态：总数 / 筹备中 / 进行中 / 成功 / 失败 / 结算中 / 已取消
+   *      每个数字下面带百分比下标
+   *   ② 今日打卡：已打卡 / 没打卡（不打勾、不打感叹号、不打问号）
+   *   ③ 失败原因分类：断卡 / 用户异议判定失败 / 作弊
+   *
+   * 【移除了什么】
+   *   · 押金金额（押金约定总额 / 实收 / 待收）
+   *   · 平均周期
+   *   · 信用分统计（平均 / 最低 / 最高 / 低信用 / 见证席 / 候选池）
+   *   · 独立的「Flag 状态分布」条 和「打卡状态分布」条
+   *     —— 状态已经进 KPI 卡片了，分布条是重复信息。
    */
   function loadOverview() {
     req('/stats').then(function (s) {
@@ -625,72 +656,78 @@
     }).catch(fail);
   }
 
-  /** 渲染一个口径（real 或 test）的全部指标 */
+  /**
+   * 渲染一个口径（real 或 test）的全部指标
+   *
+   * @param {string} pfx  'Real' / 'Test'（对应 DOM id 前缀）
+   * @param {object} d    该口径的统计数据
+   */
   function renderScope(pfx, d) {
-    /* ---- Flag 指标 ---- */
+    /* ---- Flag 状态指标（带百分比下标）----
+     * 百分比的分母 = Flag 总数。
+     * —— 每个状态数字下面写清楚「占全部局的百分之多少」，
+     *   这样不用自己去拿计算器。 */
+    var total = Number(d.flags) || 0;
     kpi($('kpi' + pfx + 'Flags'), [
-      { n: d.flags, t: 'Flag 总数', k: '' },
-      { n: d.flagRunning, t: '进行中', k: 'ok' },
-      { n: d.flagPrep, t: '筹备中', k: '' },
-      { n: d.flagSuccess, t: '已成功', k: 'ok' },
-      { n: d.flagFailed, t: '已失败', k: d.flagFailed ? 'err' : '' },
-      { n: d.totalCheckedDays, t: '累计打卡天数', k: '' },
-      { n: d.totalBreaks, t: '断卡总数', k: d.totalBreaks ? 'warn' : '' },
+      { n: d.flags, t: 'Flag 总数', k: '', p: '' },
+      { n: d.flagPrep, t: '筹备中', k: '', p: pct(d.flagPrep, total) },
+      { n: d.flagRunning, t: '进行中', k: 'ok', p: pct(d.flagRunning, total) },
+      { n: d.flagSuccess, t: '成功', k: 'ok', p: pct(d.flagSuccess, total) },
+      { n: d.flagFailed, t: '失败', k: d.flagFailed ? 'err' : '', p: pct(d.flagFailed, total) },
+      { n: d.flagSettling, t: '结算中', k: '', p: pct(d.flagSettling, total) },
+      { n: d.flagCancelled, t: '已取消', k: '', p: pct(d.flagCancelled, total) },
     ]);
 
-    /* ---- 金额指标 ---- */
-    kpi($('kpi' + pfx + 'Money'), [
-      { n: '￥' + money(d.depositAmount), t: '押金约定总额', k: '' },
-      { n: '￥' + money(d.depositPaid), t: '押金实收', k: d.depositPaid ? 'ok' : '' },
-      { n: '￥' + money(Math.max(0, d.depositAmount - d.depositPaid)), t: '待收押金', k: '' },
-      { n: d.avgPeriodDays, t: '平均周期（天）', k: '' },
+    /* ---- 今日打卡 ----
+     * ⚠️【去掉所有打勾 / 感叹号 / 问号标识】
+     *   原来写的是「✓ 今天已打卡」「! 今天没打卡」「? 今天待审」——
+     *   用户明确要求去掉这些符号，只留文字。
+     *   「没打卡」的分母是【该打卡的人数】（不是 Flag 总数）。 */
+    var should = Number(d.todayShouldCheck) || 0;
+    kpi($('kpi' + pfx + 'Today'), [
+      { n: d.todayChecked, t: '已打卡', k: 'ok', p: pct(d.todayChecked, should) },
+      { n: d.todayNotChecked, t: '没打卡', k: d.todayNotChecked ? 'warn' : '', p: pct(d.todayNotChecked, should) },
     ]);
 
-    /* ---- 信用分指标 ---- */
-    kpi($('kpi' + pfx + 'Credit'), [
-      { n: d.creditAvg, t: '信用分（平均）', k: '' },
-      { n: d.creditMin, t: '信用分（最低）', k: d.creditMin < 50 ? 'err' : '' },
-      { n: d.creditMax, t: '信用分（最高）', k: '' },
-      { n: d.creditRisky, t: '低信用（<50）', k: d.creditRisky ? 'warn' : '' },
-      { n: d.witnesses, t: '见证席总数', k: '' },
-      { n: d.poolMembers, t: '候选池人数', k: '' },
-    ]);
-
-    /* ---- 用户与打卡指标 ---- */
-    kpi($('kpi' + pfx + 'Users'), [
-      { n: d.users, t: '用户数', k: '' },
-      { n: d.checkedToday, t: '今天打卡人数', k: d.checkedToday ? 'ok' : '' },
-      { n: d.checkins, t: '打卡记录', k: '' },
-      { n: d.checkinOk, t: '打卡通过', k: 'ok' },
-      { n: d.checkinPending, t: '打卡待审', k: d.checkinPending ? 'warn' : '' },
-      { n: d.checkinRejected, t: '打卡被驳回', k: d.checkinRejected ? 'err' : '' },
-      { n: d.verdicts, t: '见证评价', k: '' },
-    ]);
-
-    /* ---- 状态分布条 ---- */
-    /* ⚠️ id 命名规则：realFlagDist / testFlagDist / realCkDist / testCkDist */
-    dist($(pfx.toLowerCase() + 'FlagDist'), $(pfx.toLowerCase() + 'FlagDistLegend'), [
-      { n: d.flagRunning, t: '进行中', c: '#4c8dff' },
-      { n: d.flagPrep, t: '筹备中', c: '#f5a623' },
-      { n: d.flagSuccess, t: '成功', c: '#2ecc71' },
-      { n: d.flagFailed, t: '失败', c: '#ff5c5c' },
-      { n: d.flagSettling, t: '结算中', c: '#9b7bff' },
-      { n: d.flagCancelled, t: '已取消', c: '#6b7382' },
-    ]);
-
-    dist($(pfx.toLowerCase() + 'CkDist'), $(pfx.toLowerCase() + 'CkDistLegend'), [
-      { n: d.checkinOk, t: '通过', c: '#2ecc71' },
-      { n: d.checkinPending, t: '待审', c: '#4c8dff' },
-      { n: d.checkinRejected, t: '被驳回', c: '#ff5c5c' },
+    /* ---- 失败原因分类 ----
+     * 分母用【失败总数】—— 这三类是失败的子集，
+     * 用失败总数做分母才看得出「失败里有多少是断卡」。 */
+    var failed = Number(d.flagFailed) || 0;
+    kpi($('kpi' + pfx + 'Fail'), [
+      { n: d.failBreak, t: '断卡', k: '', p: pct(d.failBreak, failed) },
+      { n: d.failObjection, t: '用户异议判定失败', k: '', p: pct(d.failObjection, failed) },
+      { n: d.failCheat, t: '作弊', k: d.failCheat ? 'err' : '', p: pct(d.failCheat, failed) },
     ]);
   }
 
-  /** 指标卡片 */
+  /**
+   * 算百分比下标
+   *
+   * @param {number} n     分子
+   * @param {number} total 分母
+   * @returns {string} '12.5%'；分母为 0 时返回空串
+   *   —— 分母为 0 还显示「0.0%」会让人误以为「占 0%」，
+   *      不如什么都不显示。
+   */
+  function pct(n, total) {
+    n = Number(n) || 0;
+    total = Number(total) || 0;
+    if (!total) return '';
+    return (n / total * 100).toFixed(1) + '%';
+  }
+
+  /**
+   * 指标卡片
+   *
+   * ⚠️ 2026-12-07：加了百分比下标（it.p）
+   *   —— 每个状态数字下面写清楚「占百分之多少」。
+   */
   function kpi(el, items) {
     el.innerHTML = items.map(function (it) {
       return '<div class="kpi ' + (it.k || '') + '">'
         + '<div class="n">' + esc(it.n) + '</div>'
         + '<div class="t">' + esc(it.t) + '</div>'
+        + (it.p ? '<div class="s">' + esc(it.p) + '</div>' : '')
         + '</div>';
     }).join('');
   }
@@ -730,10 +767,23 @@
     return v.toFixed(2).replace(/\.00$/, '');
   }
 
-  /* ---------------- 待审列表 ---------------- */
+  /* ---------------- 待审列表 ----------------
+   * ⚠️ 2026-12-07 大改：
+   *   ① 支持【筛选】（业务类型 + 审核原因）和【排序】
+   *   ② 列改成：类型 / 审核原因 / 编号 / 内容摘要 / 用户名 /
+   *      打卡天数 / 押金 / 信用分 / 提交时间 / 操作
+   */
   function loadPending(bizType) {
     PENDING_TYPE = bizType || '';
-    var q = PENDING_TYPE ? '?bizType=' + PENDING_TYPE : '';
+
+    /* 组装查询串 —— 空值不传，省得后端收到一堆空参数 */
+    var qs = [];
+    if (PENDING_TYPE) qs.push('bizType=' + encodeURIComponent(PENDING_TYPE));
+    if (PENDING_REASON) qs.push('reason=' + encodeURIComponent(PENDING_REASON));
+    if (PENDING_SORT) qs.push('sort=' + encodeURIComponent(PENDING_SORT));
+    qs.push('limit=200');
+    var q = '?' + qs.join('&');
+
     req('/audit/pending' + q).then(function (r) {
       var body = $('pendingBody');
       body.innerHTML = '';
@@ -749,17 +799,22 @@
             + ' · ' + (it.content.weight ? it.content.weight + 'kg' : '')
             + (it.content.note ? ' · ' + esc(it.content.note) : '');
         } else if (it.content && it.content.kind === 'objection') {
-          summary = '<b>' + esc(it.content.typeText) + '</b> · ' + esc(it.content.reasonText)
+          summary = '<b>' + esc(it.content.typeText) + '</b> · ' + esc(it.content.reasonTextDetail || '')
             + ' · ' + esc(it.content.flagTitle || '')
             + (it.content.content ? ' · ' + esc(it.content.content) : '');
         }
+        var s = it.summary || {};
         tr.innerHTML =
-          '<td>' + esc(it.bizTypeText) + '</td>' +
-          '<td><code>' + esc(it.bizId) + '</code></td>' +
-          '<td>' + summary + '</td>' +
-          '<td>' + esc(it.content ? (it.content.userNickname || '') : '') + '</td>' +
-          '<td>' + esc(fmtTime(it.createdAt)) + '</td>' +
-          '<td><button class="primary" data-open="' + esc(it.id) + '">审核</button></td>';
+          '<td>' + esc(it.bizTypeText) + '</td>'
+          + '<td>' + esc(it.reasonText || '—') + '</td>'
+          + '<td><code>' + esc(it.bizId) + '</code></td>'
+          + '<td>' + summary + '</td>'
+          + '<td>' + esc(s.userName || '—') + '</td>'
+          + '<td>' + esc(s.checkedDays || 0) + (s.periodDays ? ' / ' + esc(s.periodDays) : '') + ' 天</td>'
+          + '<td>' + (Number(s.depositAmount) ? '￥' + esc(money(s.depositAmount)) : '—') + '</td>'
+          + '<td>' + esc(s.creditScore || 0) + '</td>'
+          + '<td>' + esc(fmtTime(it.createdAt)) + '</td>'
+          + '<td><button class="primary" data-open="' + esc(it.id) + '">审核</button></td>';
         body.appendChild(tr);
       });
 
@@ -769,9 +824,28 @@
     }).catch(fail);
   }
 
-  $('btnPendingAll').onclick = function () { loadPending(''); };
-  $('btnPendingCheckin').onclick = function () { loadPending('checkin'); };
-  $('btnPendingObjection').onclick = function () { loadPending('objection'); };
+  /* ---- 类型筛选按钮（高亮当前选中的那个）---- */
+  function markPendingTypeBtn(type) {
+    var map = { btnPendingAll: '', btnPendingCheckin: 'checkin', btnPendingObjection: 'objection' };
+    Object.keys(map).forEach(function (id) {
+      $(id).classList.toggle('on', map[id] === type);
+    });
+  }
+
+  $('btnPendingAll').onclick = function () { markPendingTypeBtn(''); loadPending(''); };
+  $('btnPendingCheckin').onclick = function () { markPendingTypeBtn('checkin'); loadPending('checkin'); };
+  $('btnPendingObjection').onclick = function () { markPendingTypeBtn('objection'); loadPending('objection'); };
+
+  /* ---- 审核原因筛选 + 排序 ---- */
+  $('selAuditReason').onchange = function () {
+    PENDING_REASON = this.value;
+    loadPending(PENDING_TYPE);
+  };
+  $('selAuditSort').onchange = function () {
+    PENDING_SORT = this.value;
+    loadPending(PENDING_TYPE);
+  };
+
   $('btnResync').onclick = function () {
     req('/audit/resync', { method: 'POST', body: { limit: 200 } })
       .then(function (r) {
@@ -781,11 +855,23 @@
       }).catch(fail);
   };
 
-  /* ---------------- 审核详情 ---------------- */
+  /* ---------------- 审核详情 ----------------
+   * ⚠️ 2026-12-07：加了【审核原因】【押金】【信用分】【打卡天数】
+   *   以及【提出异议时间】（异议类才有）——
+   *   「提出异议时间」和「审核时间」是两个时间，不能混。
+   */
   function openDetail(auditId) {
     req('/audit/' + auditId).then(function (it) {
       var c = it.content || {};
       var h = '';
+
+      /* ---- 顶部：审核原因 + 关键信息 ---- */
+      h += '<div class="grid g2" style="margin-bottom:12px">'
+        + kv('审核原因', it.reasonText)
+        + kv('业务类型', it.bizTypeText)
+        + kv('编号', it.bizId)
+        + kv('提交时间', fmtTime(it.createdAt))
+        + '</div>';
 
       if (c.kind === 'checkin') {
         h += '<div class="grid g2" style="margin-bottom:12px">'
@@ -793,6 +879,9 @@
           + kv('提交人', c.userNickname)
           + kv('第几天', '第 ' + c.dayIndex + ' 天' + (c.isNodeDay ? '（节点日）' : ''))
           + kv('打卡日期', c.checkDate)
+          + kv('打卡天数', (c.checkedDays || 0) + ' / ' + (c.periodDays || 0) + ' 天')
+          + kv('押金', Number(c.depositAmount) ? '￥' + money(c.depositAmount) : '—')
+          + kv('信用分', c.creditScore)
           + kv('体重', c.weight ? c.weight + ' kg' : '—')
           + kv('手写词', c.handwrite || '—')
           + kv('当日打卡词', c.randomWord || '—')
@@ -815,11 +904,18 @@
       } else if (c.kind === 'objection') {
         h += '<div class="grid g2" style="margin-bottom:12px">'
           + kv('目标', c.flagTitle)
+          + kv('局的主人', c.ownerName)
           + kv('提出人', c.userNickname)
           + kv('类型', c.typeText)
-          + kv('理由', c.reasonText)
+          + kv('理由', c.reasonTextDetail)
+          + kv('押金', Number(c.depositAmount) ? '￥' + money(c.depositAmount) : '—')
+          + kv('信用分', c.creditScore)
+          + kv('打卡天数', (c.checkedDays || 0) + ' / ' + (c.periodDays || 0) + ' 天')
           + kv('当前状态', c.bizStatusText)
-          + kv('提交时间', fmtTime(c.createdAt))
+          /* ⚠️ 2026-12-07：【提出异议时间】——
+           *   这是「他什么时候提的异议」，跟上面的【提交时间】一样，
+           *   但跟【审核时间】（这条记录被审掉的时间）是两回事。 */
+          + kv('提出异议时间', fmtTime(c.objectionRaisedAt))
           + '</div>';
         if (c.content) h += '<div class="kv" style="margin-bottom:8px">补充说明：' + esc(c.content) + '</div>';
         if (c.evidenceUrl) {
@@ -830,10 +926,12 @@
 
       h += '<h2 style="font-size:13px;margin:16px 0 6px">审核历史</h2>';
       if ((it.history || []).length) {
-        h += '<div class="scroll"><table><thead><tr><th>结论</th><th>备注</th><th>审核人</th><th>时间</th></tr></thead><tbody>';
+        h += '<div class="scroll"><table><thead><tr><th>结论</th><th>备注</th><th>审核人 ID</th><th>审核人姓名</th><th>时间</th></tr></thead><tbody>';
         it.history.forEach(function (x) {
           h += '<tr><td>' + esc(x.statusText) + '</td><td>' + esc(x.reviewNote || '—')
-            + '</td><td>' + esc(x.reviewer) + '</td><td>' + esc(fmtTime(x.reviewedAt)) + '</td></tr>';
+            + '</td><td><code>' + esc(x.reviewer) + '</code></td>'
+            + '<td>' + esc(x.reviewerName || x.reviewer) + '</td>'
+            + '<td>' + esc(fmtTime(x.reviewedAt)) + '</td></tr>';
         });
         h += '</tbody></table></div>';
       } else {
@@ -882,6 +980,11 @@
    *   ② 加了「头像」列
    *   ③ 昵称 / 签名 / 信用分 / 头像 【就地点击编辑】
    *   ④ 「当前局」列里加了「今天打卡没」
+   *
+   * ⚠️ 2026-12-07 再改：
+   *   ① 打卡状态拆成两列：【打卡】（已打卡 / 待打卡）+【见证】（待见证 / 无）
+   *   ② 去掉所有 ✓ ! ? 符号
+   *   ③ 点「待见证」直接跳快速见证操作
    */
   $('btnRefreshAcc').onclick = loadAccounts;
 
@@ -899,12 +1002,25 @@
           '<td>' + editableText(a, 'bio', a.bio, '签名') + '</td>' +
           '<td>' + editableCredit(a) + '</td>' +
           '<td>' + curFlagHtml(a) + '</td>' +
-          '<td>' + todayCheckinHtml(a) + '</td>' +
+          '<td>' + checkinStatusHtml(a) + '</td>' +
+          '<td>' + witnessStatusHtml(a) + '</td>' +
           '<td><button class="ghost" data-no="' + esc(a.accountNo) + '">操作</button></td>';
         body.appendChild(tr);
       });
       body.querySelectorAll('button[data-no]').forEach(function (b) {
         b.onclick = function () { openAccountMenu(b.dataset.no); };
+      });
+      /* ---- 点「待见证」跳快速见证操作 ---- */
+      body.querySelectorAll('button[data-witness]').forEach(function (b) {
+        b.onclick = function () { openWitnessDialog(b.dataset.wno, b.dataset.witness); };
+      });
+      /* ---- 点「打卡」开打卡弹窗 ---- */
+      body.querySelectorAll('button[data-checkin]').forEach(function (b) {
+        b.onclick = function () { openCheckinDialog(b.dataset.checkin); };
+      });
+      /* ---- 点「查看详情」看今天的打卡记录 ---- */
+      body.querySelectorAll('button[data-detail]').forEach(function (b) {
+        b.onclick = function () { openCheckinDetail(b.dataset.detail); };
       });
       bindEditable(body);
       bindAvatarPick(body);
@@ -937,19 +1053,68 @@
       + esc(a.liveCredit) + '</div>';
   }
 
-  /** 「今天打卡没」单元格 */
-  function todayCheckinHtml(a) {
+  /**
+   * 「打卡」状态单元格
+   *
+   * ⚠️ 2026-12-07：文字精简成【已打卡 / 待打卡】两种，
+   *   并且【去掉所有 ✓ ! ? 符号】（用户明确要求）。
+   *
+   * 【状态怎么定】
+   *   done    —— 今天已经打过卡了（通过或待审都算「打了」）
+   *   pending —— 今天打了，但还在等审核
+   *   none    —— 今天该打但没打
+   *   na      —— 今天不是打卡日 / 没有进行中的局
+   *
+   * 【为什么 pending 也算「已打卡」】
+   *   用户问的是「今天打没打」，不是「今天过没过审」。
+   *   —— 打了就是打了，审不审是另一回事。
+   *
+   * 【按钮联动 —— 2026-12-07】
+   *   打过卡 → 按钮变成【查看详情】，不再显示【打卡】
+   *   —— 防止重复打卡提交。
+   */
+  function checkinStatusHtml(a) {
     var st = a.todayCheckin || 'na';
-    if (st === 'done') {
-      return '<span class="pill ok">✓ 今天已打卡</span>';
+    var done = (st === 'done' || st === 'pending');
+
+    /* ⚠️ 没有进行中的局 → 今天本来就不该打卡，显示「—」，
+     *   也不给「打卡」按钮 —— 否则点了会弹「这个号还没有局 —— 先建局」。
+     *   （这不是报错，是正常状态：号是空的，等建局。） */
+    if (st === 'na') return '<span class="kv">—</span>';
+
+    var pill = done
+      ? '<span class="pill ok">已打卡</span>'
+      : '<span class="pill warn">待打卡</span>';
+
+    var btn = done
+      ? '<button class="ghost xs" data-detail="' + esc(a.accountNo) + '">查看详情</button>'
+      : '<button class="ghost xs" data-checkin="' + esc(a.accountNo) + '">打卡</button>';
+
+    return '<div class="cell-act">' + pill + btn + '</div>';
+  }
+
+  /**
+   * 「见证」状态单元格
+   *
+   * ⚠️ 2026-12-07 新增：待见证 / 无
+   *   待见证 —— 这个号是某个进行中局的见证席，但还没给出判定
+   *   无     —— 不是见证席，或者已经判完了
+   *
+   * 【可点击】
+   *   「待见证」做成按钮 —— 点一下直接打开快速见证弹窗，
+   *   不用先点「操作」再找「见证席」。
+   */
+  function witnessStatusHtml(a) {
+    if (!a.witnessPending) {
+      return '<span class="kv">无</span>';
     }
-    if (st === 'pending') {
-      return '<span class="pill warn">? 今天待审</span>';
-    }
-    if (st === 'none') {
-      return '<span class="pill err">! 今天没打卡</span>';
-    }
-    return '<span class="kv">—</span>';
+    /* ⚠️ 这里用 wno 而不是 no ——
+     *   「操作」按钮用的是 data-no，如果这里也用 data-no，
+     *   两个绑定都会命中同一个按钮，后绑的那个会把先绑的覆盖掉。
+     *   （曾导致点「待见证」时弹的是快捷操作弹窗。） */
+    return '<button class="pill warn" data-witness="' + esc(a.witnessFlagId) + '" '
+      + 'data-wno="' + esc(a.accountNo) + '" '
+      + 'title="' + esc(a.witnessFlagTitle || '') + '">待见证</button>';
   }
 
   /**
@@ -1150,11 +1315,204 @@
     return h;
   }
 
+  /**
+   * 「已建局」提示 —— 持久保存，刷新页面也在
+   *
+   * ⚠️ 2026-12-07 用户要求：
+   *   「点击建局后的『已建局』提示持久保存，页面退出重进仍可见」
+   *
+   * 【为什么要在【本地】也存一份】
+   *   后端返回的 hasActiveFlag 才是真相（别的设备建的局也知道）。
+   *   但「刚建完局」这一刻，后端列表还没刷新，
+   *   如果只看后端，用户会看到按钮又变回可点 —— 像没生效。
+   *   所以本地也记一份：
+   *     · 本地记着 → 直接显示「已建局」，按钮置灰
+   *     · 后端也说有 → 同样置灰
+   *   两个条件【任一】成立就置灰。
+   */
+  function flagKey(no) { return 'admin_flag_' + no; }
+
+  function localFlagState(no) {
+    try {
+      return JSON.parse(localStorage.getItem(flagKey(no)) || 'null');
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function saveLocalFlag(no, flagId) {
+    try {
+      localStorage.setItem(flagKey(no), JSON.stringify({
+        flagId: flagId || '',
+        at: new Date().toISOString(),
+      }));
+    } catch (e) { /* 隐私模式下 localStorage 可能不可用 —— 不影响主流程 */ }
+  }
+
+  function clearLocalFlag(no) {
+    try { localStorage.removeItem(flagKey(no)); } catch (e) {}
+  }
+
+  /**
+   * 「查看详情」—— 看某个账号今天的打卡记录
+   *
+   * ⚠️ 2026-12-07 新增
+   *   用户要求：「打卡上传照片完成后状态改为已打卡，按钮切换为查看详情，
+   *   禁止重复打卡提交」。
+   *   —— 打完之后不能再点「打卡」，只能看详情。
+   */
+  function openCheckinDetail(no) {
+    req('/accounts/' + encodeURIComponent(no) + '/checkin/today').then(function (r) {
+      if (!r) {
+        openModal('<h2 style="font-size:15px">账号 ' + esc(no) + '</h2>'
+          + '<div class="hint" style="margin-top:12px">今天还没有打卡记录。</div>'
+          + '<div style="height:14px"></div>'
+          + '<button class="ghost" onclick="document.getElementById(\'modal\').classList.remove(\'on\')">关闭</button>');
+        return;
+      }
+
+      var h = '<h2 style="font-size:15px">账号 ' + esc(no) + ' —— 今天的打卡</h2>'
+        + '<div class="grid g2" style="margin-top:12px">'
+        + '<div><label>所属局</label><div class="kv">' + esc(r.flagTitle || '—') + '</div></div>'
+        + '<div><label>第几天</label><div class="kv">第 ' + esc(r.day) + ' / ' + esc(r.periodDays) + ' 天</div></div>'
+        + '<div><label>体重</label><div class="kv">' + esc(r.weight) + ' kg</div></div>'
+        + '<div><label>状态</label><div class="kv">' + esc(r.statusText || r.status) + '</div></div>'
+        + '<div><label>打卡词</label><div class="kv">' + esc(r.randomWord || '—') + '</div></div>'
+        + '<div><label>手写词</label><div class="kv">' + esc(r.handwrite || '—') + '</div></div>'
+        + '</div>'
+        + (r.note ? '<div style="height:12px"></div><div><label>心情 / 体悟</label><div class="kv">' + esc(r.note) + '</div></div>' : '')
+        + '<div style="height:14px"></div>'
+        + '<label style="font-size:13px;color:var(--txt);font-weight:600">打卡照</label>'
+        + '<div style="height:6px"></div>';
+
+      var photos = (r.photos && r.photos.length) ? r.photos : (r.photoUrl ? [{ url: r.photoUrl, isCover: true }] : []);
+      if (photos.length) {
+        h += '<div class="photo-grid">';
+        photos.forEach(function (p) {
+          h += '<div class="photo-slot"><img src="' + esc(p.url) + '" onclick="zoom(this.src)"></div>';
+        });
+        h += '</div>';
+      } else {
+        h += '<div class="hint">没有照片</div>';
+      }
+
+      if (r.aiReason) {
+        h += '<div style="height:12px"></div><div class="result-line"><span class="k">AI 判定依据</span><span>' + esc(r.aiReason) + '</span></div>';
+      }
+
+      h += '<div style="height:16px"></div>'
+        + '<button class="ghost" id="btnCloseDetail">关闭</button>';
+
+      openModal(h);
+      $('btnCloseDetail').onclick = closeModal;
+    }).catch(fail);
+  }
+
+  /**
+   * 「待见证」—— 快速见证弹窗
+   *
+   * ⚠️ 2026-12-07 新增
+   *   用户要求：「点击待见证跳转快速见证操作」。
+   *   —— 不用进完整的见证面板，直接在这里投票。
+   *
+   * 【规则跟小程序完全一样】
+   *   后端走既有 /api/witness/verdict，
+   *   「不能判自己的局」「局结束了不能判」「没打卡通过不能判」
+   *   「不能重复判同一个节点」这些硬边界原样生效。
+   */
+  function openWitnessDialog(no, flagId) {
+    var acc = ACCOUNTS.filter(function (x) { return x.accountNo === no; })[0];
+    var nodeIndex = (acc && acc.witnessNodeIndex) ? acc.witnessNodeIndex : 1;
+    var flagTitle = (acc && acc.witnessFlagTitle) ? acc.witnessFlagTitle : '';
+
+    var h = '<h2 style="font-size:15px">账号 ' + esc(no) + ' —— 快速见证</h2>'
+      + '<div class="hint" style="margin-top:6px">'
+      + (flagTitle ? '局：' + esc(flagTitle) + '　' : '')
+      + '节点：第 ' + esc(nodeIndex) + ' 步</div>'
+      + '<div style="height:14px"></div>'
+      + '<label style="font-size:13px;color:var(--txt);font-weight:600">判定</label>'
+      + '<div class="row" style="margin-top:8px">'
+      + '<button class="primary" data-wd="pass">通过</button>'
+      + '<button class="ghost" data-wd="cheat">判作弊</button>'
+      + '<button class="ghost" data-wd="doubt">存疑</button>'
+      + '</div>'
+      + '<div style="height:14px"></div>'
+      + '<label>理由（可选）</label>'
+      + '<input id="wReason" placeholder="比如：秤面读数与照片对不上">'
+      + '<div style="height:16px"></div>'
+      + '<div class="row">'
+      + '<button class="ghost" id="btnCloseWitness">关闭</button>'
+      + '</div>';
+
+    openModal(h);
+    $('btnCloseWitness').onclick = closeModal;
+
+    document.querySelectorAll('#modalBox button[data-wd]').forEach(function (b) {
+      b.onclick = function () {
+        var decision = b.dataset.wd;
+        b.disabled = true;
+        req('/witness/quick', {
+          method: 'POST',
+          body: {
+            accountNo: no,
+            flagId: flagId,
+            nodeIndex: nodeIndex,
+            decision: decision,
+            reason: $('wReason').value || '',
+          },
+        }).then(function () {
+          toast('见证已提交', 'ok');
+          closeModal();
+          loadAccounts();
+          loadOverview();
+        }).catch(function (e) {
+          b.disabled = false;
+          fail(e);
+        });
+      };
+    });
+  }
+
+  /**
+   * 账号快捷操作弹窗
+   *
+   * ⚠️ 2026-12-07 改的：
+   *   ① 建局按钮在【这个号已经有局】时置灰（不能重复建）
+   *   ② 已经建过局的号，直接显示「已建局」卡片 + 引导去打卡
+   */
   function openAccountMenu(no) {
+    var acc = ACCOUNTS.filter(function (x) { return x.accountNo === no; })[0];
+    var local = localFlagState(no);
+    /* 本地记着 或 后端说有未结束的局 → 这个号已经有局了 */
+    var hasFlag = !!(local || (acc && acc.hasActiveFlag));
+
     var h = '<h2 style="font-size:15px">账号 ' + esc(no) + ' —— 快捷操作</h2>'
       + '<div class="hint">所有操作走小程序的真实业务链路，规则完全一致。</div>'
-      + '<div style="height:12px"></div>'
-      + '<div class="grid g2">'
+      + '<div style="height:12px"></div>';
+
+    /* ---- 已经有局：直接显示「已建局」卡片 ---- */
+    if (hasFlag) {
+      var flagId = (local && local.flagId) || (acc ? acc.activeFlagId : '');
+      var title = (local ? '' : (acc ? acc.activeFlagTitle : ''));
+      h += '<div class="result-card ok" id="flagResult">'
+        + '<h3>已建局</h3>'
+        + (title ? '<div class="result-line"><span class="k">标题</span><span>' + esc(title) + '</span></div>' : '')
+        + (flagId ? '<div class="result-line"><span class="k">局 ID</span><span><code>' + esc(flagId) + '</code></span></div>' : '')
+        + '<div class="result-line"><span class="k">说明</span><span>一个账号同时只能有一个局，建局按钮已锁定</span></div>'
+        + '<div style="height:12px"></div>'
+        + '<div class="row">'
+        + '<button class="primary" id="btnDoCheckin2">打卡</button>'
+        + '<button class="ghost" id="btnCloseModal2">关闭</button>'
+        + '</div>'
+        + '</div>';
+      openModal(h);
+      $('btnCloseModal2').onclick = closeModal;
+      $('btnDoCheckin2').onclick = function () { openCheckinDialog(no, flagId); };
+      return;
+    }
+
+    /* ---- 还没有局：给建局表单 ---- */
+    h += '<div class="grid g2">'
       + '<div><label>标题</label><input id="fTitle" value="测试减肥目标 ' + esc(no) + '"></div>'
       + '<div><label>周期（天）</label><select id="fDays"><option>7</option><option selected>14</option><option>30</option></select></div>'
       + '<div><label>起始体重</label><input id="fSw" type="number" value="60"></div>'
@@ -1165,7 +1523,6 @@
       + '<div style="height:14px"></div>'
       + '<div class="row">'
       + '<button class="primary" id="btnMakeFlag">建局</button>'
-      + '<button class="ghost" id="btnDoCheckin">打卡</button>'
       + '<button class="ghost" id="btnCloseModal2">关闭</button>'
       + '</div>'
       + '<div id="flagResult" style="margin-top:14px"></div>'
@@ -1192,6 +1549,8 @@
       }).then(function (r) {
         btn.disabled = false;
         btn.textContent = '建局';
+        /* ⚠️ 存本地 —— 刷新页面后「已建局」还在 */
+        saveLocalFlag(no, r.id || r.flagId || '');
         showFlagResult(no, r);
         loadAccounts();
         loadOverview();
@@ -1201,7 +1560,6 @@
         fail(e);
       });
     };
-    $('btnDoCheckin').onclick = function () { openCheckinDialog(no); };
   }
 
   /**
@@ -1230,7 +1588,6 @@
     h += '<div style="height:12px"></div>'
       + '<div class="row">'
       + '<button class="primary" id="btnResCheckin">立即打卡</button>'
-      + '<button class="ghost" id="btnResMore">再建一局</button>'
       + '<button class="ghost" id="btnResClose">关闭</button>'
       + '</div>'
       + '</div>';
@@ -1241,12 +1598,7 @@
     $('btnResCheckin').onclick = function () {
       openCheckinDialog(no, flagId);
     };
-    $('btnResMore').onclick = function () {
-      el.innerHTML = '';
-      $('btnMakeFlag').click();
-    };
     $('btnResClose').onclick = function () {
-      el.innerHTML = '';
       closeModal();
     };
   }
@@ -1316,14 +1668,19 @@
       mainInput.accept = 'image/jpeg,image/png,image/webp';
       mainInput.multiple = true;
       mainInput.onchange = function () { handleFiles(mainInput.files, mainPhotos, 1, true); };
-      mainInput.click();
+      /* ⚠️ 2026-12-07：不要一打开弹窗就自动弹系统选图框。
+       *   用户明确要求「打卡点击后不自动跳转选图页」。
+       *   原来这里有 mainInput.click() / extraInput.click()，
+       *   会在弹窗刚出现时就弹出系统文件选择器，
+       *   人还没反应过来就得面对一个文件对话框 —— 很突兀，
+       *   而且如果用户只是想先看看今天要打第几天，就得先应付这个框。
+       *   现在改成：用户自己点照片框（+）才选图。 */
 
       var extraInput = document.createElement('input');
       extraInput.type = 'file';
       extraInput.accept = 'image/jpeg,image/png,image/webp';
       extraInput.multiple = true;
       extraInput.onchange = function () { handleFiles(extraInput.files, extraPhotos, 3, false); };
-      extraInput.click();
 
       function renderGrid(gridEl, arr, max, isMain) {
         var h = '';
@@ -1434,62 +1791,9 @@
     }).catch(fail);
   }
 
-  /* ---------------- 头像库 ----------------
-   * ⚠️ 2026-12-06：原来叫「素材库」，同时管头像和打卡照。
-   *   打卡照现在在打卡弹窗里直接选图上传，所以这里只管头像。 */
-  function loadAssets() {
-    req('/assets').then(function (list) {
-      var body = $('assetBody');
-      body.innerHTML = '';
-      $('assetCount').textContent = '共 ' + (list || []).length + ' 个';
-      $('assetEmpty').style.display = (list && list.length) ? 'none' : 'block';
-      (list || []).forEach(function (a) {
-        var tr = document.createElement('tr');
-        tr.innerHTML =
-          '<td>' + (a.photoUrl
-            ? '<img class="thumb" src="' + esc(a.photoUrl) + '" onclick="zoom(this.src)">'
-            : '—') + '</td>' +
-          '<td>' + esc(a.kind === 'avatar' ? '头像' : '打卡照') + '</td>' +
-          '<td>' + esc(a.usedCount) + '</td>' +
-          '<td><button class="ghost" data-del="' + esc(a.id) + '">删除</button></td>';
-        body.appendChild(tr);
-      });
-      body.querySelectorAll('button[data-del]').forEach(function (b) {
-        b.onclick = function () {
-          if (!confirm('删除这个素材？')) return;
-          req('/assets/' + b.dataset.del, { method: 'DELETE' })
-            .then(function () { toast('已删除', 'ok'); loadAssets(); })
-            .catch(fail);
-        };
-      });
-    }).catch(fail);
-  }
-
-  $('btnUploadAsset').onclick = function () {
-    var f = $('asFile').files && $('asFile').files[0];
-    if (!f) { toast('先选一张图片', 'warn'); return; }
-    var fd = new FormData();
-    fd.append('file', f);
-    /* ⚠️ 这里固定 kind=avatar —— 页面只管头像，打卡照走打卡弹窗 */
-    var qs = '?kind=avatar';
-    $('btnUploadAsset').disabled = true;
-    fetch(API_BASE + '/assets' + qs, {
-      method: 'POST',
-      headers: { 'X-Admin-Token': TOKEN },
-      body: fd,
-    }).then(function (r) { return r.json(); }).then(function (j) {
-      $('btnUploadAsset').disabled = false;
-      if (j.code !== 0) { toast(j.msg || '上传失败', 'err'); return; }
-      toast('素材已保存', 'ok');
-      $('asFile').value = '';
-      loadAssets();
-    }).catch(function (e) {
-      $('btnUploadAsset').disabled = false;
-      fail(e);
-    });
-  };
-
-  /* ---------------- 审核历史 ---------------- */
+  /* ---------------- 审核历史 ----------------
+   * ⚠️ 2026-12-07：加了两列 —— 审核人 ID + 审核人姓名。
+   *   ID 给排查用（对应 audit.reviewer），姓名给人看（audit.reviewer_name）。 */
   function loadHistory() {
     req('/audit/history?limit=100').then(function (r) {
       var body = $('histBody');
@@ -1503,7 +1807,8 @@
           '<td><code>' + esc(it.bizId) + '</code></td>' +
           '<td>' + esc(it.statusText) + '</td>' +
           '<td>' + esc(it.reviewNote || '—') + '</td>' +
-          '<td>' + esc(it.reviewer) + '</td>' +
+          '<td><code>' + esc(it.reviewer || '—') + '</code></td>' +
+          '<td>' + esc(it.reviewerName || '—') + '</td>' +
           '<td>' + esc(fmtTime(it.reviewedAt)) + '</td>' +
           '<td><button class="ghost" data-open="' + esc(it.id) + '">详情</button></td>';
         body.appendChild(tr);

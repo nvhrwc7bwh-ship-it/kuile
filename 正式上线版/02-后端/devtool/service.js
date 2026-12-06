@@ -64,6 +64,20 @@ const POOL_MIN_INTERACTIONS = 10;
 /** COS 上测试素材的专用前缀 —— 上线前在控制台按前缀批量删 */
 const COS_PREFIX = 'devtool';
 
+/**
+ * 从 start_date 到今天过了多少天（UTC 口径，跟建局日期算法一致）
+ *
+ * @param {string} startDate  'YYYY-MM-DD'
+ * @returns {number} 今天是这个局的第几天（1 起）；start_date 为空返回 0
+ */
+function daysSince(startDate) {
+  if (!startDate) return 0;
+  const s0 = new Date(String(startDate).slice(0, 10) + 'T00:00:00Z').getTime();
+  const n0 = new Date(new Date().toISOString().slice(0, 10) + 'T00:00:00Z').getTime();
+  if (isNaN(s0) || isNaN(n0)) return 0;
+  return Math.floor((n0 - s0) / 86400000) + 1;
+}
+
 /* ---------------------------------------------------------------------------
  * 二、进程内 HTTP 自调用（见证席流程走既有接口）
  * ---------------------------------------------------------------------------
@@ -173,6 +187,31 @@ async function listAccounts() {
   });
 
   /* ---------------------------------------------------------------------
+   * 「未结束的局」= 筹备中 / 进行中 / 结算中
+   * ---------------------------------------------------------------------
+   * ⚠️ 2026-12-07 新增
+   *   用户要求：「同一账号同一时间只能有一个局，建局后建局按钮置灰」。
+   *   —— 能不能再建局，要看这个号【有没有还没结束的局】。
+   *
+   * 【为什么不能用 runningByUser】
+   *   runningByUser 只查 status='running'，
+   *   但「筹备中（prep）」的局也是【还没结束】——
+   *   这时候再给同一个号建一个局，就会出现两个并行局，
+   *   打卡页会不知道该往哪个局里打。所以口径要放宽到 prep/running/settling。
+   */
+  const activeRows = await db.query(
+    `SELECT f.id, f.user_id, f.title, f.status, f.period_days, f.checked_days,
+            f.breaks, f.start_date, f.end_date, f.deposit_amount, f.deposit_paid
+       FROM flag f
+      WHERE f.status IN ('prep','running','settling')
+      ORDER BY f.created_at DESC`
+  );
+  const activeByUser = {};
+  (activeRows || []).forEach(function (f) {
+    if (!activeByUser[f.user_id]) activeByUser[f.user_id] = f;
+  });
+
+  /* ---------------------------------------------------------------------
    * 「今天打卡没」
    * ---------------------------------------------------------------------
    * ⚠️ 为什么单独查而不是用子查询：
@@ -191,6 +230,109 @@ async function listAccounts() {
   (todayCkRows || []).forEach(function (c) {
     /* 一个局今天可能有多条（补卡）—— 取最后一条 */
     todayByFlag[c.flag_id] = c;
+  });
+
+  /* ---------------------------------------------------------------------
+   * 见证状态（2026-12-07 新增）
+   * ---------------------------------------------------------------------
+   * 【用户口径】待见证 / 无
+   *   待见证 —— 这个号是某个进行中局的见证席，但还没给出判定
+   *   无     —— 不是见证席，或者已经判完了
+   *
+   * 【怎么算「待见证」】
+   *   ① 他接受了某个进行中局的见证席邀请（flag_witness.status='accepted'）
+   *   ② 但在这个局上还没给过任何一票（没有 decision IS NOT NULL 的 verdict）
+   *   —— 满足这两条就是「待见证」。
+   *
+   * 【为什么不用「今天待审」那套】
+   *   原来账号列表里的「今日待审」指的是【他提交的打卡材料在等人审】，
+   *   跟见证席完全不是一回事。用户明确要求：见证状态 = 待见证 / 无，
+   *   原来的「今日待审」归到见证状态里。
+   */
+  const witnessRows = await db.query(
+    `SELECT fw.user_id, fw.flag_id, fw.status,
+            f.title AS flag_title, f.period_days, f.start_date, f.checked_days,
+            f.status AS flag_status
+       FROM flag_witness fw
+       JOIN flag f ON f.id = fw.flag_id
+      WHERE fw.status = 'accepted'
+        AND f.status IN ('prep','running','settling')`
+  );
+
+  /* 取出所有已给出的判定（witness_id + flag_id） */
+  const doneVerdicts = await db.query(
+    `SELECT witness_id, flag_id FROM verdict
+      WHERE decision IS NOT NULL`
+  );
+  const doneSet = new Set();
+  (doneVerdicts || []).forEach(function (v) {
+    doneSet.add(v.witness_id + '|' + v.flag_id);
+  });
+
+  /* ---------------------------------------------------------------------
+   * 待判节点要【精确】算出来，不能拍脑袋
+   * ---------------------------------------------------------------------
+   * ⚠️ 2026-12-07 修正
+   *   原来是用「开始日过了几天 ÷ 周期÷3」粗算节点号 —— 那是猜的，
+   *   猜出来的节点号经常不是真正待判的那一步，
+   *   点「待见证 → 快速见证」直接就被后端挡回来
+   *   （「这个节点还没打卡，不用判定」）。
+   *
+   * 【正确的口径】跟 src/routes/witness.js 的 buildWitnessGroup 一致：
+   *   ① 节点日 = PERIODS[周期].nodeDays[i]
+   *   ② 那个节点日的打卡必须 status='ok'（照片已落库，才有的判）
+   *   ③ 见证席在这个节点上还没投过票
+   *   满足 ①②③ 的【最小节点号】就是「待见证的那一步」。
+   */
+  const pendingNodeRows = await db.query(
+    `SELECT c.flag_id, c.day_index, c.status
+       FROM checkin c
+      WHERE c.status = 'ok'`
+  );
+  /* flagId|dayIndex → 打卡状态 */
+  const okCheckins = new Set();
+  (pendingNodeRows || []).forEach(function (c) {
+    okCheckins.add(c.flag_id + '|' + c.day_index);
+  });
+
+  /* 我投过的票（flagId + nodeIndex） */
+  const myVerdictRows = await db.query(
+    `SELECT flag_id, node_index FROM verdict
+      WHERE decision IS NOT NULL`
+  );
+  const myVerdictSet = new Set();
+  (myVerdictRows || []).forEach(function (v) {
+    myVerdictSet.add(v.flag_id + '|' + v.node_index);
+  });
+
+  /* user_id → { pending: bool, flagId, flagTitle, nodeIndex } */
+  const witnessState = {};
+  (witnessRows || []).forEach(function (w) {
+    const key = w.user_id;
+    if (doneSet.has(w.user_id + '|' + w.flag_id)) return;  /* 这个局判完了 */
+    if (witnessState[key]) return;  /* 已经有待见证的局了 */
+
+    /* 待判的是第几个节点 —— 精确按节点日 + 打卡通过 + 我没投过票来找 */
+    const period = R.PERIODS[Number(w.period_days)] || R.PERIODS[7];
+    let nodeIndex = 0;
+    for (let i = 0; i < period.nodeDays.length; i++) {
+      const idx = i + 1;
+      const day = period.nodeDays[i];
+      if (!okCheckins.has(w.flag_id + '|' + day)) continue;   /* 没打卡通过，没得判 */
+      if (myVerdictSet.has(w.flag_id + '|' + idx)) continue;   /* 我已经判过这一步 */
+      nodeIndex = idx;
+      break;                                                  /* 取最小的那一步 */
+    }
+
+    /* 一个能判的节点都没有 → 这个号在这个局上【没有待见证的事】 */
+    if (!nodeIndex) return;
+
+    witnessState[key] = {
+      pending: true,
+      flagId: w.flag_id,
+      flagTitle: w.flag_title,
+      nodeIndex: nodeIndex,
+    };
   });
 
   return (rows || []).map(function (r) {
@@ -216,12 +358,12 @@ async function listAccounts() {
     }
 
     /* ---- 今天打卡状态 ----
-     * ⚠️ 三种情况：
+     * ⚠️ 四种情况：
      *   done    —— 今天打了（通过或待审都算「打了」）
      *   pending —— 打了但还在等审核（红点提醒）
      *   none    —— 今天该打但没打（最需要提醒的）
-     *   none    —— 今天不是打卡日 / 没有进行中的局 → 不提醒 */
-    let todayCheckin = 'none';
+     *   na      —— 没有进行中的局 / 今天不在打卡周期内 → 不提醒 */
+    let todayCheckin = 'na';
     let todayCheckinText = '';
     if (cur) {
       const tc = todayByFlag[cur.id];
@@ -269,6 +411,18 @@ async function listAccounts() {
       /* ---- 今天打卡没（done / pending / none / na）---- */
       todayCheckin: todayCheckin,
       todayCheckinText: todayCheckinText,
+      /* ---- 见证状态（2026-12-07 新增）---- */
+      witnessPending: !!(witnessState[r.user_id] && witnessState[r.user_id].pending),
+      witnessFlagId: witnessState[r.user_id] ? witnessState[r.user_id].flagId : '',
+      witnessFlagTitle: witnessState[r.user_id] ? witnessState[r.user_id].flagTitle : '',
+      witnessNodeIndex: witnessState[r.user_id] ? witnessState[r.user_id].nodeIndex : 0,
+      /* ---- 未结束的局（2026-12-07 新增）----
+       *   有它 → 这个号已经有局了，不能再建（按钮要置灰）。
+       *   没有 → 可以建。 */
+      hasActiveFlag: !!activeByUser[r.user_id],
+      activeFlagId: activeByUser[r.user_id] ? activeByUser[r.user_id].id : '',
+      activeFlagTitle: activeByUser[r.user_id] ? activeByUser[r.user_id].title : '',
+      activeFlagStatus: activeByUser[r.user_id] ? activeByUser[r.user_id].status : '',
       currentFlag: cur ? {
         id: cur.id,
         title: cur.title,
@@ -289,6 +443,65 @@ async function listAccounts() {
       } : null,
     };
   });
+}
+
+/**
+ * 取某个账号【今天】的打卡详情
+ *
+ * ⚠️ 2026-12-07 新增
+ *   用户要求：「打卡上传照片完成后状态改为已打卡，按钮切换为查看详情，
+ *   禁止重复打卡提交」。
+ *   —— 「查看详情」要能看到今天这条打卡记录：照片、体重、判定结果。
+ *
+ * 【为什么按日期查而不是按 day_index 查】
+ *   补卡会让 day_index 跟今天对不上（今天补的是第 3 天）。
+ *   用户在列表上看到的是「今天打没打」，所以按 check_date 查最准。
+ *
+ * @param {string} accountNo
+ * @returns {Promise<object|null>}
+ */
+async function getTodayCheckin(accountNo) {
+  const acc = await findAccountByNo(accountNo);
+  if (!acc) throw new BizError(ERR.NOT_FOUND, '找不到测试账号：' + accountNo);
+
+  const ck = await db.queryOne(
+    `SELECT c.*, f.title AS flag_title, f.period_days
+       FROM checkin c
+       JOIN flag f ON f.id = c.flag_id
+      WHERE c.user_id = ? AND c.check_date = CURDATE()
+      ORDER BY c.created_at DESC
+      LIMIT 1`,
+    [acc.user_id]
+  );
+  if (!ck) return null;
+
+  const photos = await db.query(
+    `SELECT slot, photo_url, is_cover FROM checkin_photo
+      WHERE checkin_id = ? ORDER BY slot ASC`,
+    [ck.id]
+  );
+
+  return {
+    id: ck.id,
+    flagId: ck.flag_id,
+    flagTitle: ck.flag_title,
+    day: Number(ck.day_index),
+    periodDays: Number(ck.period_days),
+    date: ck.check_date,
+    weight: Number(ck.weight),
+    note: ck.note,
+    handwrite: ck.handwrite,
+    randomWord: ck.random_word,
+    status: ck.status,
+    statusText: CHECKIN_STATUS_TEXT[ck.status] || ck.status,
+    photoUrl: ck.photo_url,
+    photos: (photos || []).map(function (p) {
+      return { url: p.photo_url, isCover: !!p.is_cover };
+    }),
+    aiVerdict: ck.ai_verdict,
+    aiReason: ck.ai_reason,
+    createdAt: ck.created_at,
+  };
 }
 
 /**
@@ -1832,6 +2045,62 @@ async function statsByType(userType) {
     uidP
   );
 
+  /* ---------------------------------------------------------------------
+   * 今日打卡统计（已打卡 / 没打卡）—— 2026-12-07 新增
+   * ---------------------------------------------------------------------
+   * 【口径说明】
+   *   「今天打卡人数」= 今天提交过打卡记录的人数。
+   *   「今天没打卡」= 今天【应该】打卡、但没提交的人数。
+   *
+   * 【怎么算「应该打卡」】
+   *   拿这个人口下【进行中】的局，用 start_date 推算今天是不是在打卡周期内：
+   *     今天第 N 天 = 今天 - start_date + 1
+   *   在周期内（1 ≤ N ≤ period_days）才算「今天该打卡」。
+   *   —— 那些还没建局、或者局已经结束的号，不算「没打卡」，
+   *      否则正式用户刚上线时「没打卡」会是一个吓人的大数字。
+   */
+  const todayDetail = await todayCheckinStats(uidSql, uidP);
+
+  /* ---------------------------------------------------------------------
+   * 失败原因分类 —— 2026-12-07 新增
+   * ---------------------------------------------------------------------
+   * 【用户口径】断卡 / 用户异议判定失败 / 作弊
+   *
+   * 【映射规则】
+   *   断卡（break）        flag.result = 'break'
+   *   作弊（cheat）        flag.result = 'cheat'
+   *   异议判定失败         flag.result 不是上面两个，
+   *                        但这个局【有成立的异议】（objection.status='upheld'）
+   *   —— 只有「异议成立」才把这一局算到「异议判定失败」名下。
+   *
+   * 【为什么不能只看 flag.result】
+   *   异议成立后如果局被判负，result 存的可能是 'failed' 或 'not_reached'，
+   *   光看 result 分不出「是断卡导致的失败」还是「是异议导致的失败」。
+   */
+  const failReasons = await failureReasonStats(uidSql, uidP);
+
+  /* ---------------------------------------------------------------------
+   * 见证席待办 —— 2026-12-07 新增
+   * ---------------------------------------------------------------------
+   *   pendingWitness = 见证席已接受邀请，但还没给出判定（verdict.decision IS NULL）
+   *   —— 对应账号列表里的「待见证」。
+   */
+  const pendingWitnessRow = await db.queryOne(
+    `SELECT COUNT(DISTINCT fw.user_id) AS n
+       FROM flag_witness fw
+       JOIN flag f ON f.id = fw.flag_id
+      WHERE fw.user_id IN (${uidSql})
+        AND fw.status = 'accepted'
+        AND f.status = 'running'
+        AND NOT EXISTS (
+          SELECT 1 FROM verdict v
+           WHERE v.flag_id = fw.flag_id
+             AND v.witness_id = fw.user_id
+             AND v.decision IS NOT NULL
+        )`,
+    uidP
+  );
+
   return {
     users: users,
     flags: flags,
@@ -1870,6 +2139,158 @@ async function statsByType(userType) {
 
     /* ---- 今天有几个人打卡 ---- */
     checkedToday: Number(todayRow ? todayRow.n : 0) || 0,
+
+    /* ---- 今日打卡统计（2026-12-07 新增）---- */
+    todayChecked: todayDetail.checked,
+    todayNotChecked: todayDetail.notChecked,
+    todayShouldCheck: todayDetail.shouldCheck,
+
+    /* ---- 失败原因分类（2026-12-07 新增）---- */
+    failBreak: failReasons.break,
+    failObjection: failReasons.objection,
+    failCheat: failReasons.cheat,
+
+    /* ---- 待见证人数（2026-12-07 新增）---- */
+    pendingWitness: Number(pendingWitnessRow ? pendingWitnessRow.n : 0) || 0,
+  };
+}
+
+/* ===========================================================================
+ * 统计辅助函数（2026-12-07 新增）
+ * ========================================================================= */
+
+/**
+ * 今日打卡统计：已打卡 / 没打卡
+ *
+ * @param {string} uidSql  用户筛选 SQL 片段（内含 IN (...)）
+ * @param {Array}  uidP    对应参数
+ * @returns {Promise<{checked:number, notChecked:number, shouldCheck:number}>}
+ */
+async function todayCheckinStats(uidSql, uidP) {
+  /* ---- ① 今天提交过打卡的人 ---- */
+  const checkedRow = await db.queryOne(
+    `SELECT COUNT(DISTINCT c.user_id) AS n
+       FROM checkin c
+      WHERE c.user_id IN (${uidSql})
+        AND c.check_date = CURDATE()`,
+    uidP
+  );
+
+  /* ---- ② 今天【应该】打卡的人（进行中的局，今天在周期内）---- */
+  const runningRows = await db.query(
+    `SELECT f.id, f.user_id, f.period_days, f.start_date
+       FROM flag f
+      WHERE f.user_id IN (${uidSql})
+        AND f.status = 'running'`,
+    uidP
+  );
+
+  /* 今天是几号 —— 用服务器本地日期，跟 check_date 的口径保持一致 */
+  const today = new Date();
+  const todayStr = today.getFullYear() + '-'
+    + String(today.getMonth() + 1).padStart(2, '0') + '-'
+    + String(today.getDate()).padStart(2, '0');
+
+  /* 该打卡的人 → Set（一个号可能有多个局，任意一个局该打卡就算） */
+  const shouldUsers = new Set();
+  (runningRows || []).forEach(function (f) {
+    if (!f.start_date) return;
+    const s0 = new Date(String(f.start_date) + 'T00:00:00Z').getTime();
+    const n0 = new Date(todayStr + 'T00:00:00Z').getTime();
+    const dayIndex = Math.floor((n0 - s0) / 86400000) + 1;
+    if (dayIndex >= 1 && dayIndex <= Number(f.period_days)) {
+      shouldUsers.add(f.user_id);
+    }
+  });
+
+  /* ---- ③ 今天打了的人 ---- */
+  const checkedUsers = new Set();
+  const checkedRows = await db.query(
+    `SELECT DISTINCT c.user_id
+       FROM checkin c
+      WHERE c.user_id IN (${uidSql})
+        AND c.check_date = CURDATE()`,
+    uidP
+  );
+  (checkedRows || []).forEach(function (r) { checkedUsers.add(r.user_id); });
+
+  /* 没打卡 = 该打卡的人里，今天没提交记录的 */
+  let notChecked = 0;
+  shouldUsers.forEach(function (uid) {
+    if (!checkedUsers.has(uid)) notChecked++;
+  });
+
+  return {
+    checked: Number(checkedRow ? checkedRow.n : 0) || 0,
+    notChecked: notChecked,
+    shouldCheck: shouldUsers.size,
+  };
+}
+
+/**
+ * 失败原因分类：断卡 / 异议判定失败 / 作弊
+ *
+ * ⚠️ 三类加起来可能小于「失败总数」——
+ *   因为还有「未达到目标体重」「缺少最终体重数据」等失败原因，
+ *   用户只要求统计这三类，剩下的不归类。
+ *
+ * @param {string} uidSql
+ * @param {Array}  uidP
+ */
+async function failureReasonStats(uidSql, uidP) {
+  /* ---- ① 按 result 直接分的（断卡 / 作弊）---- */
+  const resultRows = await db.query(
+    `SELECT f.result, COUNT(*) AS n
+       FROM flag f
+      WHERE f.user_id IN (${uidSql})
+        AND f.status = 'failed'
+      GROUP BY f.result`,
+    uidP
+  );
+  const byResult = {};
+  (resultRows || []).forEach(function (r) {
+    byResult[r.result || ''] = Number(r.n) || 0;
+  });
+
+  /* ---- ② 有「异议成立」的局 ---- */
+  const objRow = await db.queryOne(
+    `SELECT COUNT(DISTINCT f.id) AS n
+       FROM flag f
+      WHERE f.user_id IN (${uidSql})
+        AND f.status = 'failed'
+        AND EXISTS (
+          SELECT 1 FROM objection o
+           WHERE o.flag_id = f.id
+             AND o.status = 'upheld'
+        )`,
+    uidP
+  );
+
+  const objection = Number(objRow ? objRow.n : 0) || 0;
+  const cheat = byResult.cheat || 0;
+  /* 断卡 = result='break' 的，减去其中同时有异议成立的（那归到异议名下）*/
+  const breakRaw = byResult.break || 0;
+
+  /* 交集：既是 break 又有异议成立 —— 优先算「异议判定失败」 */
+  const bothRow = await db.queryOne(
+    `SELECT COUNT(*) AS n
+       FROM flag f
+      WHERE f.user_id IN (${uidSql})
+        AND f.status = 'failed'
+        AND f.result = 'break'
+        AND EXISTS (
+          SELECT 1 FROM objection o
+           WHERE o.flag_id = f.id
+             AND o.status = 'upheld'
+        )`,
+    uidP
+  );
+  const both = Number(bothRow ? bothRow.n : 0) || 0;
+
+  return {
+    break: Math.max(0, breakRaw - both),
+    objection: objection,
+    cheat: cheat,
   };
 }
 
@@ -2268,6 +2689,7 @@ module.exports = {
   doCheckinByUrl,
   batchCheckin,
   forcePass,
+  getTodayCheckin,
   /* 批量建局 */
   batchCreateFlags,
   /* 时间轴 */
