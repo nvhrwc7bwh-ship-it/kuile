@@ -451,9 +451,17 @@ async function pendingInviteNotifs(userId) {
       ts: r.invited_at,
       tsText: relTime(r.invited_at),
       unread: true,
-      /* 接受 / 拒绝两个按钮 —— demo 的 notifRow 对 replyInvite 特殊处理 */
+      /* ⚠️ 2026-12-06 用户口径：
+       *   「按钮出现『拒绝』、『接受/拒绝』。按钮重复了，
+       *     只需要一个『拒绝』、一个『接受』就行。」
+       * —— 原来 actLabel 写的是 '接受 / 拒绝'，
+       *    而前端还额外渲染了一个写死的「拒绝」按钮，
+       *    结果一行上出现「拒绝」+「接受 / 拒绝」两个东西。
+       * —— 这里 actLabel 只给「接受」两个字，
+       *    「拒绝」由前端那一支负责（成对出现，才好点）。
+       *    详见 pages/notifs/index.wxml 的 notif-acts。 */
       act: expired ? '' : 'replyInvite',
-      actLabel: expired ? '已过期' : '接受 / 拒绝',
+      actLabel: expired ? '已过期' : '接受',
       expired,
       done: false,
       go: expired ? '' : 'flag',

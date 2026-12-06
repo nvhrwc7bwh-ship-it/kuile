@@ -146,8 +146,7 @@
           <text class="wl-t">押的不是钱，是对那个更好的自己的承诺</text>
           <!-- ⚠️ 2026-12-06：isFree = 当前选中的是不是 0 元档
                isNewbie = 这一局是不是新人保护（第一个 Flag） -->
-          <text wx:if="{{isFree}}">你的第一个 Flag —— 押金 <text class="em-b">0 元</text>，照常加分，只有一次。</text>
-          <text wx:else>完成目标，押金 <text class="em-b">100% 退还</text>。失败按信用比例扣收。</text>
+          <text wx:>完成目标，押金 <text class="em-b">100% 退还</text>。失败按信用比例扣收。</text>
         </view>
       </view>
 
@@ -161,16 +160,21 @@
                 wx:for="{{depositOptions}}" wx:key="amount"
                 data-index="{{index}}" bindtap="selectDeposit">
             <text class="dep-v">{{item.amount}} 元</text>
-            <text class="dep-s" wx:if="{{item.amount === 0}}">首次免费</text>
+            <text class="dep-s" wx:if="{{item.amount === 0}}">首次可选</text>
             <text class="dep-s" wx:elif="{{item.disabled}}">信用分不够</text>
             <view class="dep-radio"></view>
           </view>
         </view>
         <!-- ⚠️ 2026-12-06【方案 B】新人保护局的说明：
-             名义押金照记用户选的金额，但【这一局不真的收钱】。 -->
-        <view class="note sky dep-note" wx:if="{{isNewbie && !isFree}}">
-          <text>新人保护 · 这是你的第一个 Flag —— 押金 <text class="em-b">{{depositAmount}} 元</text>照记，但<text class="em-b">这一局不真的收钱</text>，照常加分，只有一次。</text>
-        </view>
+             名义押金照记用户选的金额，但【这一局不真的收钱】。
+           ⚠️ 2026-12-06 用户口径：「新人保护。。。只有一次」这个文案整个删了，不需要。
+             —— 原来这里有一条蓝底说明条，把「新人保护」「这一局不真的收钱」「只有一次」
+                全写在档位卡片下面。
+             —— 用户不想看这个解释：解释放在下面的【打钩确认】里就够了
+                （那一栏本来就写着「押金 X 元照记但这一局不真的收钱」），
+                按钮文案也写着「确认立 Flag（免收押金）」—— 信息并不缺，
+                只是不需要在档位下面再重复一遍。
+             —— 所以整块删掉。 -->
       </view>
 
       <!-- 失败实际损失 -->

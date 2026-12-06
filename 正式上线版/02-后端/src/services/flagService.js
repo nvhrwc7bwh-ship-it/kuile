@@ -136,7 +136,7 @@ async function createFlag(p) {
    *   用户在第一个 Flag 里选了 200 元时：
    *     · 名义押金 deposit_amount = 200（记录「这一局本来要押多少」）
    *     · 实收     deposit_paid   = 0  （新人保护，实际一分钱没收）
-   *     · deposit_status = 'paid'   （直接置为已付，不走微信支付）
+   *     · deposit_status = 'free'   （专属标记「免收」，不走微信支付）
    *   —— 为什么要这样：
    *     ① 用户选了 200 就显示 200，界面和记录一致，不骗人；
    *     ② 但新人保护的本意是「第一局不收钱」，
@@ -166,13 +166,24 @@ async function createFlag(p) {
   const creditTier = R.creditTierOf(user.credit_score);
   const failRate = R.CREDIT_TIER_RULES[creditTier].failRate;
 
-  /* ⚠️ 方案 B：新人保护期 → 实收记 0，直接标记「已付（免收）」
-   *   deposit_status 枚举里没有专门的「免收」值，
-   *   用 'paid' + deposit_paid = 0 表示 —— 跟内测期建的局完全同义，
-   *   结算逻辑（只看 deposit_paid）不用改任何一行。 */
+  /* ⚠️ 方案 B：新人保护期 → 实收记 0，直接标记「免收」
+   *   deposit_status 用【专属值 'free'】表示「这一局永远不收钱」。
+   *
+   *   ⚠️【为什么不能复用 'paid'（2026-12-06 修的坑）】
+   *     'paid' + deposit_paid = 0 是【内测期免收】的写法，
+   *     含义是「内测阶段没收钱，等开关开了可以【补缴】」。
+   *     两者语义不同却撞在同一个值上，
+   *     导致 /api/pay/create 分不清「免收」还是「可补缴」——
+   *     结果就是内测期的局永远补不了缴（收不到钱）。
+   *     （被 tests/beta-deposit.test.js 的「内测期建过的局仍能补缴」抓出来的。）
+   *     —— 现在用 'free' 单独标记「新人保护免收」，两种语义彻底分开。
+   *     详见 migrations/010_deposit_status_free.sql。
+   *
+   *   结算逻辑（只看 deposit_paid 实收）一个字都不用改 ——
+   *   这一局实收 0，所以不会被扣、也不会退。 */
   const newbieFree = !!free.free;
   const realPaid = newbieFree ? 0 : amount;
-  const depositStatus = newbieFree ? 'paid' : 'none';
+  const depositStatus = newbieFree ? 'free' : 'none';
 
   const flagId = newId('flg');
   await db.execute(

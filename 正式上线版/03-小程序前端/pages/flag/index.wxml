@@ -97,8 +97,11 @@
        ⚠️ 2026-12-04 改成 3+1：生活照优先，打卡照排最后（产品是半展示型，
           围观者想看的是生活照，打卡照是物证）。
           —— 打卡照那格加「打卡照」角标，否则分不清哪个是物证。
-       ⚠️ 2026-12-04：已结束的局不显示这一块（改显示「这一局的结果」）。 -->
-  <view class="section" wx:else>
+       ⚠️ 2026-12-04：已结束的局不显示这一块（改显示「这一局的结果」）。
+       ⚠️ 2026-12-06 用户口径：「今天没打卡的时候，进入目标详情页
+          『今日没打卡』卡片距离下面的卡片太近了，贴着了。」
+          —— 加了 .section-today，具体间距在 index.wxss 里。 -->
+  <view class="section section-today" wx:else>
     <view class="section-head">
       <text class="section-title">{{flag.isMine ? '我今天的照片' : 'Ta 今天的照片'}}</text>
     </view>

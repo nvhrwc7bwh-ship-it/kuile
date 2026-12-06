@@ -1634,6 +1634,10 @@ const MOCKS = {
     prepCountdown: '23:45:12',
     loading: false,
     showAbout: false,
+    /* ⚠️ 2026-12-06：召集令已发布 → 按钮走 .btn-done（浅绿）那一支。
+     *   不给这个字段的话，预览里按钮一直是「发布见证席召集令」的白色态，
+     *   改了底色也看不出来。 */
+    recruitOn: true,
   },
   /* 进行中 */
   'index-running': {
@@ -2007,6 +2011,85 @@ const MOCKS = {
     breakDead: false,
     objectionText: '等待更多监督席投票',
     objectionReason: '体重造假',
+    canCancel: false,
+    calOpen: false,
+    messageInput: '',
+    replyTo: null,
+    replyText: '',
+    showReplyBox: false,
+    showWitnessList: false,
+    showVerdict: false,
+    showMsg: false,
+    verdictNode: null,
+    loading: false,
+  },
+  /* ==================================================================
+   * 目标详情页 · 今天还没打卡（2026-12-06 新增）
+   * ------------------------------------------------------------------
+   * 【为什么单独造一个 mock】
+   *   「Ta 今天的照片 / 我今天的照片」那块有两种状态：
+   *     · 今天打卡了 → 4 格照片（todayPhotos 有值）
+   *     · 今天还没打卡 → 一句「今天还没有打卡」（todayPhotos 为空）
+   *   之前两个 mock 都是「今天打卡了」，
+   *   所以「今天没打卡」那个分支【从来没被肉眼验收过】——
+   *   而用户报的「今日没打卡卡片距离下面的卡片太近了」正是这个分支的问题。
+   * ================================================================== */
+  'flag-notoday': {
+    flagId: 'flg_notoday',
+    flag: {
+      id: 'flg_notoday',
+      title: '婚礼前瘦到能穿回那件西装',
+      user: { id: 'usr_other', name: '林小满', avatar: '' },
+      days: 90,
+      totalDays: 90,
+      tier: 'T3',
+      tierName: '强见证',
+      depositPaid: 2000,
+      status: 'running',
+      startDate: '2026-09-01',
+      endDate: '2026-11-29',
+      checkedDays: 51,
+      dayNow: 52,
+      likeCount: 138,
+      supervisorCount: 21,
+      acceptedWitnessCount: 5,
+      settled: false,
+      isMine: false,
+      isSupervising: true,
+      startWeight: 72.5,
+      targetWeight: 63.2,
+      curWeight: 66.8,
+      breaks: 1,
+      breakLimit: 4,
+      objection: null,
+      activity: [],
+      nodes: [],
+      witnesses: [],
+      messages: [],
+      /* ⚠️ 给一条【过去的】打卡记录（不是今天）——
+       *   synthesizeCheckins 看到 checkins 非空就不会再合成，
+       *   所以今天（第 52 天）就【没有】打卡照 →
+       *   页面走「今天还没有打卡」那一支。
+       *   —— 不给的话它会自动补一条今天的，
+       *      这个 mock 就又变成「今天打卡了」，看不到要验的那块。 */
+      checkins: [
+        { day: 1, date: '', weight: 72.5, note: '', photoUrl: '', status: 'ok', isMakeup: false, photos: [] },
+      ],
+    },
+    progress: 58,
+    /* ⚠️ 关键：今天没有照片 → 走「今天还没有打卡」那一支 */
+    todayPhotos: [],
+    todaySlots: [{ index: 0 }, { index: 1 }, { index: 2 }, { index: 3 }],
+    todayNote: '',
+    photoStrip: [],
+    lifePhotos: [],
+    calendar: [],
+    calWeekdays: ['日', '一', '二', '三', '四', '五', '六'],
+    breakText: '断卡 1/4 次',
+    breakDanger: false,
+    breakDead: false,
+    objectionText: '',
+    objectionReason: '',
     canCancel: false,
     calOpen: false,
     messageInput: '',

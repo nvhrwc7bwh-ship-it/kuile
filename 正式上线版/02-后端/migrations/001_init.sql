@@ -97,8 +97,9 @@ CREATE TABLE `flag` (
   `deposit_amount` DECIMAL(10,2) NOT NULL DEFAULT 0.00 COMMENT '押金金额（元）',
   `deposit_paid`   DECIMAL(10,2) NOT NULL DEFAULT 0.00 COMMENT '实付押金（结算后仍保留，用于记录卡）',
   `deposit_rate`   DECIMAL(5,4)  NOT NULL DEFAULT 0.3500 COMMENT '失败扣收比例（发起时锁定）',
-  `deposit_status` ENUM('none','paying','paid','refunding','refunded','part_refunded')
-                    NOT NULL DEFAULT 'none',
+  `deposit_status` ENUM('none','free','paying','paid','refunding','refunded','part_refunded')
+                    NOT NULL DEFAULT 'none'
+                    COMMENT '押金状态：none未付/free新人保护免收/paying支付中/paid已付/refunding退款中/refunded已退/part_refunded部分退款',
 
   -- 打卡统计
   `checked_days`   TINYINT      NOT NULL DEFAULT 0 COMMENT '已打卡天数',

@@ -427,7 +427,11 @@ async function main() {
     );
     assert.strictEqual(Number(f.deposit_amount), 200, '名义押金应保留');
     assert.strictEqual(Number(f.deposit_paid), 0, '实收应为 0');
-    assert.strictEqual(f.deposit_status, 'paid', '状态应标为已支付（免收）');
+    /* ⚠️ 2026-12-06：内测期免收记 'paid'（可补缴），
+     *   新人保护免收记 'free'（永远免收）——
+     *   两种语义必须分开，否则内测期的局永远补不了缴。
+     *   详见 migrations/010_deposit_status_free.sql。 */
+    assert.strictEqual(f.deposit_status, 'paid', '内测期免收的状态应标为 paid（可补缴）');
   });
 
   await test('内测模式：没有生成任何微信支付订单', async () => {
@@ -470,6 +474,91 @@ async function main() {
     const res = await callRoute(payRouter, 'POST', '/create', { flagId: f.id }, 'usr_api');
     assert.ok(res && res.code === 0, `内测局应能补缴，实际：${JSON.stringify(res)}`);
     assert.strictEqual(res.data.amount, 200, '应付金额应是 200');
+  });
+
+  /* ==================================================================
+   * 新人保护局（方案 B）—— 2026-12-06
+   * ------------------------------------------------------------------
+   * 【为什么要单独测】
+   *   新人保护局和内测期免收，在 DB 里长得像（实收都是 0），
+   *   但语义【完全相反】：
+   *     · 内测期免收 → 以后开关开了可以【补缴】（要收钱）
+   *     · 新人保护免收 → 【永远】不收钱（不能收钱）
+   *   一旦撞车，要么内测局收不到钱，要么新手被要求付钱。
+   *   —— 所以这里给两条各写一条断言，把这个边界钉死。
+   * ================================================================== */
+  group('新人保护局（方案 B）：名义押金有值但不真的收');
+
+  await test('新人保护局：deposit_status 记 free（不是 paid）', async () => {
+    config.deposit.enabled = true;
+
+    /* usr_newbie 是【第 1 个 Flag】+ 7 天 → 命中新人保护 */
+    await memDb.execute(
+      `INSERT INTO user (id, openid, nickname, avatar_url, credit_score, flags_created)
+       VALUES (?, ?, ?, '', ?, ?)`,
+      ['usr_newbie', 'ox_newbie', '新人用户', 60, 0]
+    );
+    await memDb.execute('INSERT INTO user_stat (user_id) VALUES (?)', ['usr_newbie']);
+
+    const f = await flagService.createFlag({
+      userId: 'usr_newbie',
+      title: '新人保护局',
+      reason: '',
+      startWeight: 70,
+      targetWeight: 68,
+      periodDays: 7,
+      depositAmount: 200,
+    });
+
+    const row = await memDb.queryOne(
+      `SELECT deposit_amount, deposit_paid, deposit_status FROM flag WHERE id = ?`,
+      [f.id]
+    );
+    assert.strictEqual(Number(row.deposit_amount), 200, '名义押金应记用户选的 200');
+    assert.strictEqual(Number(row.deposit_paid), 0, '实收应为 0');
+    assert.strictEqual(row.deposit_status, 'free', '新人保护免收要用专属状态 free');
+  });
+
+  await test('新人保护局：/api/pay/create 直接放行，不调微信支付', async () => {
+    config.deposit.enabled = true;
+    const before = createPaymentCalls;
+
+    const f = await memDb.queryOne(
+      `SELECT id FROM flag WHERE title = ?`,
+      ['新人保护局']
+    );
+    const res = await callRoute(payRouter, 'POST', '/create', { flagId: f.id }, 'usr_newbie');
+    assert.ok(res && res.code === 0, `应返回成功，实际：${JSON.stringify(res)}`);
+    assert.strictEqual(res.data.free, true, '应标记为免收');
+    assert.strictEqual(res.data.newbieFree, true, '应带新人保护标记');
+    assert.strictEqual(res.data.amount, 0, '实收应为 0');
+    assert.strictEqual(res.data.nominalAmount, 200, '名义押金应保留并回传');
+    assert.strictEqual(createPaymentCalls, before, '新人保护局绝不能调微信支付下单');
+  });
+
+  await test('新人保护局：结算时实收 0 → 不扣收、不退款', async () => {
+    config.deposit.enabled = true;
+    const before = payCalls.length;
+
+    const f = await memDb.queryOne(
+      `SELECT id FROM flag WHERE title = ?`,
+      ['新人保护局']
+    );
+    /* ⚠️ 别把 status 设成 'failed' / 'success' / 'cancelled' ——
+     *   settleFlag 见到这三个状态会直接 return { skipped:true }，
+     *   根本不会走到押金结算那一步，断言就拿不到 deduct/refund 了。
+     *   这里只把打卡数据设成「必然失败」：
+     *   7 天周期的断卡上限是 0，breaks=5 一定判负。 */
+    await memDb.execute(
+      `UPDATE flag SET checked_days = 0, breaks = 5 WHERE id = ?`,
+      [f.id]
+    );
+
+    const r = await flagService.settleFlag(f.id, { finalWeight: 70 });
+    assert.strictEqual(r.skipped, undefined, '不应该被跳过（说明确实走到结算了）');
+    assert.strictEqual(r.deduct, 0, `不该扣钱，实际扣了 ${r.deduct}`);
+    assert.strictEqual(r.refund, 0, `不该退款（没收过钱），实际退了 ${r.refund}`);
+    assert.strictEqual(payCalls.length, before, '不该发起退款');
   });
 
   /* 收尾：把开关恢复成默认（内测） */
