@@ -215,6 +215,65 @@ swiper-item {
 }
 
 /* --------------------------------------------------------------------------
+ * 三之四、头像 <image> 免疫「容器里的 image 规则」
+ * ---------------------------------------------------------------------------
+ * 【问题】
+ *   demo 的头像本来是 <div>（文字圆），所以 demo CSS 里
+ *   「.feed-cover img{width:100%;height:100%}」这类规则
+ *   只影响封面照片，不会碰到头像。
+ *
+ *   但小程序现在头像改成了 <image class="avatar">（真的图片），
+ *   而 demo 转过来的那批规则用的是【后代选择器】：
+ *     .feed-cover image { width:100%; height:100%; }
+ *     .ps-cell   image { width:100%; height:100%; }
+ *     .tr-cell   image { width:100%; height:100%; }
+ *   —— 头像只要嵌在这些容器里，就会被一起拉成 100%×100%，
+ *   结果「头像变成一张盖住整个卡片的大图」。
+ *   （2026-12-07 广场卡片被头像糊住，就是这个原因。）
+ *
+ * 【修法】
+ *   在适配层（小程序专属）统一给 image.avatar 兜底：
+ *     ① 尺寸锁回 .avatar / .avatar-sm / .avatar-xs 自己定的值
+ *     ② position 回到 static —— 不再被 absolute 拉去铺满容器
+ *   这里【不能写死具体像素】，因为 .avatar-sm=64rpx、
+ *   .avatar-xs=48rpx、.avatar=80rpx 各不相同，
+ *   所以用 CSS 变量的方式由各个尺寸类自己填。
+ *
+ *   ⚠️ 小程序 WXSS 支持 var()，但为了稳妥，
+ *      这里改成「不写 width/height，只解除污染」——
+ *      让 .avatar-sm 等类自己的 width/height 生效就够了
+ *      （它们的特异性是 (0,1,0)，比 .feed-cover image 的 (0,1,1) 低，
+ *        所以必须用 image.avatar 提升到 (0,1,1) 才能压住它）。
+ * ------------------------------------------------------------------------- */
+
+/* 解除「被铺满容器」的污染 —— 但不写死尺寸 */
+image.avatar {
+  position: static;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  flex: 0 0 auto;
+}
+
+/* 各个尺寸类自己把宽高填回来（特异性同为 (0,1,1)，写在后面即生效） */
+image.avatar.avatar,
+image.avatar.avatar-lg,
+image.avatar.avatar-xl {
+  width: 80rpx;
+  height: 80rpx;
+}
+
+image.avatar.avatar-sm {
+  width: 64rpx;
+  height: 64rpx;
+}
+
+image.avatar.avatar-xs {
+  width: 48rpx;
+  height: 48rpx;
+}
+
+/* --------------------------------------------------------------------------
  * 四、底部固定操作条
  *   demo 没有这个 —— 小程序页面用固定底栏更符合习惯
  * ------------------------------------------------------------------------- */

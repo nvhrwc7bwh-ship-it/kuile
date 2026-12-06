@@ -58,7 +58,14 @@
   background: #FDFAF7;
 }
 
-.feed-grid .feed-cover image {
+/* ⚠️ 2026-12-07 修复：这里必须是【直接子元素】> image
+ *   原来写的是后代选择器「.feed-cover image」，
+ *   结果把 .feed-cover-top 里的【头像 <image>】也一起卷进来了 ——
+ *   头像被拉成 width:100%/height:100% + position:absolute，
+ *   直接盖住整张封面照片。
+ *   （小程序没有 :scope，用 > 限定直接子元素。）
+ *   —— 全局兜底见 styles/adapter.wxss 的「头像 <image> 免疫容器规则」。 */
+.feed-grid .feed-cover > image {
   position: absolute;
   left: 0;
   top: 0;
