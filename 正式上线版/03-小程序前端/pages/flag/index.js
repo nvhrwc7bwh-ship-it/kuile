@@ -239,6 +239,11 @@ Page({
       dayRows.push({
         day: c.day,
         date: c.date || '',
+        /* ⚠️ 2026-12-06 用户口径：
+         *   「点击『日历』现在是按第 1 天、第 2 天这样的，改成日期的，12-03，不用写年。」
+         *   —— 原来显示「第 N 天」，现在显示「12-03」这种月日。
+         *   dateText 是在这里算好（JS 侧），WXML 只管显示。 */
+        dateText: fmtMdShort(c.date),
         weightText: c.weight ? (Number(c.weight).toFixed(1) + 'kg') : '',
         missed: missed,
         makeup: !!c.isMakeup,
@@ -715,6 +720,26 @@ const dateUtil = require('../../utils/date');
 
 function fmtVerdictTime(raw) {
   return dateUtil.fmtDate(raw, '');
+}
+
+/**
+ * 日历里的日期 —— 「12-03」（只月日，不写年）
+ * ---------------------------------------------------------------------------
+ * 【⚠️ 2026-12-06 用户口径】
+ *   「点击『日历』现在是按第 1 天、第 2 天这样的，改成日期的，12-03，不用写年。」
+ *   —— 日历是【按天滚动】看的，用户想知道的是「哪天」，
+ *      「第 N 天」还得自己换算成日期，看的人更费劲。
+ *
+ * 【为什么月、日都补零】
+ *   「12-03」而不是「12-3」——
+ *   一列日期并排看的时候，位数不统一会歪。
+ *
+ * 【为什么不写年】
+ *   一个周期最长 90 天，跨年概率很低，
+ *   写上年份只会把每行撑长、挤掉旁边的体重数字。
+ */
+function fmtMdShort(raw) {
+  return dateUtil.fmtMdShort(raw);
 }
 
 /**

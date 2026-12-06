@@ -27,6 +27,19 @@ const path = require('path');
  *   这里直接复用小程序那套 iconSrc()，保证预览 = 真机。 */
 const { iconSrc } = require('../utils/icon');
 
+/* ⚠️ 2026-12-06：日期格式统一复用小程序那套 utils/date.js
+ *   —— 预览器跟真机必须用【同一个】格式化函数，
+ *      否则预览里显示「12-03」、真机上显示别的，验收时会对不上。 */
+const dateUtil = require('../utils/date');
+const fmtMdShort = dateUtil.fmtMdShort;
+
+/* 给「YYYY-MM-DD」加天数 —— 跟后端 utils.js 的 addDays 一个口径 */
+function addDaysStr(dateStr, days) {
+  const d = new Date(dateStr + 'T00:00:00Z');
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
 const MP_DIR = path.resolve(__dirname, '..');
 const OUT_DIR = path.join(MP_DIR, 'preview');
 
@@ -2971,6 +2984,14 @@ function synthesizeCheckins(flag) {
   for (let d = 1; d <= Math.min(dayNow, total); d++) {
     const isBreak = breakDays.indexOf(d) >= 0;
     const isMakeup = !isBreak && breakDays.indexOf(d - 1) >= 0;
+    /* ⚠️ 2026-12-06：日历左侧现在显示日期「12-03」，
+     *   所以 mock 必须给出【真实的 check_date】——
+     *   以前这里是空串，所以预览里那一列一直是空的，
+     *   「日历显示日期」这个改动在预览里根本看不出来。
+     *   —— 按生效日 + (第几天 - 1) 算，跟后端 ensureCheckin 同一个口径。 */
+    const checkDate = flag.startDate
+      ? dateUtil.fmtYmD(addDaysStr(flag.startDate, d - 1))
+      : '';
     /* ⚠️ 2026-12-06：今天（dayNow）一定要有照片 ——
      *   「Ta 今天的照片 / 我今天的照片」那 4 格是这两个视角的核心视觉，
      *   预览里看不到就等于没验收这一块。
@@ -2980,7 +3001,7 @@ function synthesizeCheckins(flag) {
     const hasPhoto = !isBreak && (isToday || d % 3 === 0);
     list.push({
       day: d,
-      date: '',
+      date: checkDate,
       weight: 68.4 - d * 0.15,
       handwrite: '青柑',
       randomWord: '青柑',
@@ -3106,6 +3127,11 @@ function deriveFlagViews(flag) {
     dayRows.push({
       day: c.day,
       date: c.date || '',
+      /* ⚠️ 2026-12-06：日历左侧显示日期「12-03」（只月日，不写年）
+       *   —— 口径跟 pages/flag/index.js 的 fmtMdShort 一致。
+       *   预览器必须跟真机一致，否则预览里看到的是「第 N 天」，
+       *   真机上是「12-03」，验收时会对不上。 */
+      dateText: fmtMdShort(c.date),
       weightText: c.weight ? (Number(c.weight).toFixed(1) + 'kg') : '',
       missed: missed,
       makeup: !!c.isMakeup,

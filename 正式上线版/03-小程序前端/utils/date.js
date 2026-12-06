@@ -75,6 +75,56 @@ function fmtDate(raw, fallback) {
 }
 
 /**
+ * 「12-03」—— 只月日，不写年
+ * ---------------------------------------------------------------------------
+ * 【⚠️ 2026-12-06 用户口径】
+ *   「点击『日历』现在是按第 1 天、第 2 天这样的，改成日期的，12-03，不用写年。」
+ *   —— 日历是【按天滚动】看的，用户想知道的是「哪天」，
+ *      不是「这是周期里的第几天」。而且「第 N 天」还得自己换算成日期，
+ *      看的人反而更费劲。
+ *
+ * 【为什么月、日都补零】
+ *   「12-03」而不是「12-3」——
+ *   一列日期并排看的时候，位数不统一会歪。
+ *   （跟 fmtMd 的补零逻辑是同一个理由。）
+ *
+ * 【为什么不写年】
+ *   一个周期最长 90 天，跨年的概率很低，
+ *   写上年份只会把每行撑长、挤掉旁边的体重数字。
+ *   —— 真跨年了，日期对不上时用户自己能看出来。
+ *
+ * @param {string|Date|number} raw 后端给的时间
+ * @returns {string} 形如「12-03」；解析不出来就原样返回
+ */
+function fmtMdShort(raw) {
+  if (!raw) return '';
+
+  let m = 0, d = 0;
+
+  if (raw instanceof Date) {
+    if (isNaN(raw.getTime())) return String(raw);
+    m = raw.getMonth() + 1;
+    d = raw.getDate();
+  } else {
+    const s = String(raw);
+    /* MySQL DATE / DATETIME 都是 "YYYY-MM-DD" 或 "YYYY-MM-DD HH:mm:ss" */
+    const mm = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+    if (mm) {
+      m = Number(mm[2]);
+      d = Number(mm[3]);
+    } else {
+      const t = new Date(s).getTime();
+      if (isNaN(t)) return s;
+      const dt = new Date(t);
+      m = dt.getMonth() + 1;
+      d = dt.getDate();
+    }
+  }
+
+  return pad2(m) + '-' + pad2(d);
+}
+
+/**
  * 「智能时间」—— 留言、动态、流水这类地方用的时间
  * ---------------------------------------------------------------------------
  * 【为什么需要】
@@ -260,6 +310,8 @@ function fmtDurationHours(deadlineAt, now) {
 module.exports = {
   pad2,
   fmtMd,
+  /* ⚠️ 2026-12-06：日历用「12-03」（只月日，不写年） */
+  fmtMdShort,
   fmtDate,
   fmtSmart,
   fmtYmD,

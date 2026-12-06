@@ -194,6 +194,35 @@ async function main() {
     );
   });
 
+  /* ⚠️ 2026-12-06 新增：体重上限校验
+   * 【为什么要有这条】
+   *   flag.start_weight 是 DECIMAL(6,2)，最大 9999.99。
+   *   用户填一个超大数字（比如 100000）时，
+   *   MySQL 抛的是「Out of range value」——
+   *   那是【数据错误】不是【业务错误】，
+   *   于是走了「未捕获异常」→ 接口 500：
+   *     [ERROR] 未捕获异常 {"path":"/api/flags","err":"Out of range value for column 'start_weight' at row 1"}
+   *   —— 非法输入应该回 400 + 中文提示，不该让接口挂掉。 */
+  await test('起始体重大于上限时拒绝（不能变成 500）', async () => {
+    await assert.rejects(
+      () => flagService.createFlag({
+        userId: 'usr_test', title: '反例', startWeight: 100000, targetWeight: 90000,
+        periodDays: 7, depositAmount: 100,
+      }),
+      /体重最多/
+    );
+  });
+
+  await test('目标体重大于上限时也拒绝', async () => {
+    await assert.rejects(
+      () => flagService.createFlag({
+        userId: 'usr_test', title: '反例', startWeight: 800, targetWeight: 5000,
+        periodDays: 7, depositAmount: 100,
+      }),
+      /体重最多/
+    );
+  });
+
   /* ---- 2. 筹备期转正 ---- */
   console.log('\n【筹备期转正】');
   await test('筹备期未到不转正', async () => {

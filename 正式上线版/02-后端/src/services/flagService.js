@@ -18,6 +18,22 @@ const cos = require('./cos');
 const { newId, BizError, ERR, todayStr, addDays, normalizeWeight } = require('../utils');
 const aiReview = require('./aiReview');
 
+/* ---------------------------------------------------------------------------
+ * 体重上限（2026-12-06 新增）
+ * ---------------------------------------------------------------------------
+ * 【为什么需要】
+ *   flag.start_weight / target_weight / cur_weight 都是 DECIMAL(6,2)，
+ *   理论上限 9999.99。用户填一个超大数字（比如 100000）时，
+ *   MySQL 抛的是「Data truncated / Out of range」——
+ *   这是【数据错误】不是【业务错误】，会被当成「未捕获异常」→ 接口 500。
+ *   —— 非法输入应该回 400 + 中文提示，不该让接口挂掉。
+ *
+ * 【为什么定 999.99 而不是 9999.99】
+ *   体重（kg）999 早就不是人的体重了，留一档余量，
+ *   以后就算要放宽数据库列宽，这里也不用再动。
+ * ------------------------------------------------------------------------- */
+const MAX_WEIGHT_KG = 999.99;
+
 /**
  * 算出这一局「当前」的档位（读时计算，不写库）
  * ---------------------------------------------------------------------------
@@ -108,6 +124,30 @@ async function createFlag(p) {
   if (reason && reason.length > 120) throw new BizError(ERR.PARAM, '理由最多 120 字');
   if (!(Number(startWeight) > 0) || !(Number(targetWeight) > 0)) {
     throw new BizError(ERR.PARAM, '请填写起始体重和目标体重');
+  }
+  /* ⚠️ 2026-12-06【体重上限校验】
+   *   症状：POST /api/flags 500
+   *     「Out of range value for column 'start_weight' at row 1」
+   *
+   * 【根因】
+   *   flag.start_weight / target_weight / cur_weight 都是 DECIMAL(6,2)，
+   *   也就是【最大 9999.99】。而 createFlag 只校验了「> 0」，
+   *   没校验上限 —— 用户填 1111 也就算了，填 100000 直接把 MySQL 撑爆，
+   *   MySQL 抛的是【数据越界】错误，不是业务错误，
+   *   于是走到了「未捕获异常」→ 接口 500。
+   *   —— 非法输入不该让整个接口挂掉，应该回一个 400 + 中文提示。
+   *
+   * 【为什么是 999.99 而不是 9999.99】
+   *   DECIMAL(6,2) 的理论上限是 9999.99，但体重这个业务场景
+   *   （人的体重 kg）999 早就超了 —— 留一档余量，
+   *   这样以后就算要改列宽也不用再动这里的校验。
+   *
+   * 【为什么放在 createFlag 里】
+   *   这里是最靠近「写库」的地方 —— 打卡那条路（submitCheckin）
+   *   的体重由 AI 从照片读，读数离谱时走的是另一套兜底，
+   *   不经过这里。 */
+  if (Number(startWeight) > MAX_WEIGHT_KG || Number(targetWeight) > MAX_WEIGHT_KG) {
+    throw new BizError(ERR.PARAM, `体重最多 ${MAX_WEIGHT_KG} kg`);
   }
   if (Number(targetWeight) >= Number(startWeight)) {
     throw new BizError(ERR.PARAM, '目标体重要小于起始体重');
@@ -654,31 +694,61 @@ async function syncLifecycles() {
   /* ---- 2. 断卡判定（每个打卡日的次日凌晨） ---- */
   const running = await db.query(`SELECT * FROM flag WHERE status = 'running'`);
   for (const f of running) {
-    const dayNow = R.dayIndexOf(f.period_days, f.start_date, now);
-    /* 断卡次数要在循环里累加 —— 不能在循环外只读一次。
-     * 否则一天断多天时，每天的 breaks 都算成同一个值。 */
-    let currentBreaks = Number(f.breaks);
-    for (let d = 1; d < dayNow; d++) {
-      /* ⚠️ 必须先把这一天的记录补出来再判。
-       * checkin 改成懒生成后，没打过的日子本来就没有记录，
-       * 而下面 `if (!ck) continue` 会直接跳过 —— 断卡就永远判不出来。 */
-      const ck = await ensureCheckin(f, d);
-      if (ck.status !== 'pending') continue;
+    /* ⚠️ 2026-12-06【单局出错不能拖垮整轮定时任务】
+     * 【症状】
+     *   日志里每分钟一次：
+     *     [ERROR] 定时任务执行失败 {"err":"这一天不存在", ...}
+     *   —— 一次报错，整轮 syncLifecycles 直接中断，
+     *      后面所有局的断卡判定、结束日结算这一轮全都没做。
+     *
+     * 【为什么现在还会发生】
+     *   ensureCheckin 的第 1 天抛错已经删了（改成照样懒生成），
+     *   但【任何一局的数据问题】都可能让这一局抛错 ——
+     *   比如 weight 越界、结算时押金逻辑异常等等。
+     *   只要有一局坏掉，全站的定时任务就跟着停摆。
+     *
+     * 【修法】
+     *   每一局单独 try/catch：这一局出错 → 记一条 warn → 跳过这一局，
+     *   后面那些局照常处理。
+     *   —— 一个坏掉的数据不该影响全站。
+     *
+     * 【为什么不是「整个定时任务吞掉异常」】
+     *   server.js 那层已经在兜底了（catch 后打 error 日志），
+     *   但那样会静默地跳过整轮 —— 断卡判定一天都不做，
+     *   用户的局永远不会结算。
+     *   逐局兜底才是对的粒度。 */
+    try {
+      const dayNow = R.dayIndexOf(f.period_days, f.start_date, now);
+      /* 断卡次数要在循环里累加 —— 不能在循环外只读一次。
+       * 否则一天断多天时，每天的 breaks 都算成同一个值。 */
+      let currentBreaks = Number(f.breaks);
+      for (let d = 1; d < dayNow; d++) {
+        /* ⚠️ 必须先把这一天的记录补出来再判。
+         * checkin 改成懒生成后，没打过的日子本来就没有记录，
+         * 而下面 `if (!ck) continue` 会直接跳过 —— 断卡就永远判不出来。 */
+        const ck = await ensureCheckin(f, d);
+        if (ck.status !== 'pending') continue;
 
-      const breaks = currentBreaks + 1;
-      const state = R.breakState(f.break_limit, breaks);
-      await db.execute('UPDATE flag SET breaks = ? WHERE id = ?', [breaks, f.id]);
-      currentBreaks = breaks;
-      await db.execute(
-        `UPDATE checkin SET status = 'rejected', ai_verdict = '断卡未打卡' WHERE id = ?`,
-        [ck.id]
-      );
-      logger.info('断卡判定', { flagId: f.id, day: d, breaks, state });
+        const breaks = currentBreaks + 1;
+        const state = R.breakState(f.break_limit, breaks);
+        await db.execute('UPDATE flag SET breaks = ? WHERE id = ?', [breaks, f.id]);
+        currentBreaks = breaks;
+        await db.execute(
+          `UPDATE checkin SET status = 'rejected', ai_verdict = '断卡未打卡' WHERE id = ?`,
+          [ck.id]
+        );
+        logger.info('断卡判定', { flagId: f.id, day: d, breaks, state });
 
-      if (state === 'fail') {
-        await settleFlag(f.id, { reason: 'break', cheatEstablished: false });
-        break;   /* 已判负，不再继续数断卡 */
+        if (state === 'fail') {
+          await settleFlag(f.id, { reason: 'break', cheatEstablished: false });
+          break;   /* 已判负，不再继续数断卡 */
+        }
       }
+    } catch (e) {
+      /* ⚠️ 这一局的数据有问题 —— 记一条，跳过这一局，继续下一局 */
+      logger.warn('断卡判定跳过（该局数据异常，其它局不受影响）', {
+        flagId: f.id, err: e.message,
+      });
     }
   }
 
@@ -739,10 +809,43 @@ async function ensureCheckin(f, day) {
     return existing;
   }
 
-  /* 第 1 天由 createFlag 预生成，走到这里说明数据异常 */
-  if (day === 1) {
-    throw new BizError(ERR.NOT_FOUND, '这一天不存在');
-  }
+  /* ⚠️ 2026-12-06【第 1 天不再抛错，改成照样懒生成】
+   * 【症状】
+   *   定时任务每分钟崩一次：
+   *     [ERROR] 定时任务执行失败 {"err":"这一天不存在",
+   *       "stack":"... at ensureCheckin (flagService.js:744)
+   *                at async syncLifecycles (flagService.js:665)"}
+   *
+   * 【根因】
+   *   原来这里认为「第 1 天的记录一定由 createFlag 预生成，
+   *   走到这里说明数据异常」→ 直接抛错。
+   *   但【数据异常是真实存在的】：
+   *     · seed 脚本建的局（test_flag_* 开头的那些）
+   *     · 更早的版本建、后来迁移改过表的局
+   *     它们的 checkin 表里【一条记录都没有】。
+   *
+   *   而这个抛错发生在【定时任务】里 ——
+   *   syncLifecycles 遍历所有 running 的局，第一个碰到这种局就整个抛出去，
+   *   后面所有局这一轮全都不处理了。
+   *   —— 也就是说【一局脏数据，把全站的断卡判定/结算都卡死了】，
+   *      而且每分钟复发一次，日志刷屏。
+   *
+   * 【为什么改成「照样懒生成」而不是「跳过这一局」】
+   *   第 1 天的记录本来就是「打卡日期 = 生效日」的普通一条，
+   *   下面那段通用逻辑（懒生成）完全能处理它：
+   *     · checkDate = addDays(start_date, 0) = 生效日   ✅
+   *     · nodeDay   = isNodeDay(period, 1) = true        ✅
+   *     · weight    = 0（打卡时再写）                    ✅
+   *   所以没有理由把它当特例拒之门外。
+   *   —— 生成之后，这个局当天就是「pending 没打卡」，
+   *      断卡判定照常工作，跟新建的局没有任何区别。
+   *
+   * 【为什么 submitCheckin 那边不用改】
+   *   打卡路径本来就会走到这里，生成出来就正常打卡，
+   *   用户感知不到任何区别（原来会收到「这一天不存在」）。 */
+  /* ⚠️（原来这里是 if (day === 1) throw new BizError(ERR.NOT_FOUND, '这一天不存在')）
+   *   2026-12-06 已删 —— 第 1 天跟其它天一样，走下面的懒生成。
+   *   注释保留在 git 历史里，需要时去翻。 */
 
   const checkDate = addDays(f.start_date, day - 1);
   const now = new Date();

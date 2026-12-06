@@ -206,7 +206,8 @@
            · 生活照优先、打卡照排最后（半展示型产品，围观者想看的是生活照）
            · 倒排（最近在上）
            · 断卡那天整行红块
-           · 每行左侧「第 N 天 · 体重」—— 扫一列就能看体重趋势
+           · 每行左侧「日期 · 体重」—— 扫一列就能看体重趋势
+             ⚠️ 2026-12-06：原来显示「第 N 天」，用户口径改成显示日期「12-03」。
          分页：展开先渲染最近 7 天，点「加载更多」每次 +30 天（控制节点数）。
          收起：右下角悬浮按钮（不用 sticky 吸顶）。 -->
   <view class="section">
@@ -242,7 +243,7 @@
                 <!-- 正常：左侧信息 + 右侧 3+1 -->
                 <block wx:else>
                   <view class="day-info">
-                    <text class="day-n">第 {{item.day}} 天</text>
+                    <text class="day-n">{{item.dateText}}</text>
                     <text class="day-w" wx:if="{{item.weightText}}">{{item.weightText}}</text>
                     <text class="day-makeup" wx:if="{{item.makeup}}">补卡</text>
                   </view>
