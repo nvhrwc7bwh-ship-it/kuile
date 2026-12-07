@@ -62,6 +62,7 @@
     "k-picker": "/components/picker/index",
     "k-check": "/components/check/index",
     "k-seg": "/components/seg/index",
+    "k-like-burst": "/components/like-burst/index",
     "text-page": "/components/text-page/index"
   },
   "style": "v2",

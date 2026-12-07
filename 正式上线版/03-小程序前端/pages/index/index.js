@@ -425,6 +425,8 @@ Page({
 
     /* 筹备期倒计时文字，形如 "23:45:12" */
     prepCountdown: '',
+    /* 正在提前结束筹备（防连点） */
+    endingPrep: false,
     /* 主卡进度百分比 */
     progress: 0,
     /* 筹备期 · 招人状态 */
@@ -881,6 +883,51 @@ Page({
    * 【⚠️ 硬边界】后端只加了 POST /api/witness/recruit/decline 这一个接口，
    *    其余全部用现成接口，押金 / 状态机 / 判定逻辑一行没动。
    * ==================================================================== */
+
+  /**
+   * 提前结束筹备期 → 开始打卡
+   * ---------------------------------------------------------------------------
+   * ⚠️ 2026-12-07：倒计时下的按钮。
+   *   先弹确认（未接受邀请会失效、档位按当前人数定），确认后调
+   *   POST /api/flags/:id/end-prep，成功再刷新首页。
+   */
+  onEndPrep() {
+    const that = this;
+    const flag = this.data.mainFlag;
+    if (!flag || flag.status !== 'prep' || this.data.endingPrep) return;
+
+    const witnessCount = Number(flag.witnessCount) || 0;
+    const pending = Number(this.data.pendingCount) || 0;
+    let tip = '结束后见证席名单会冻结，未接受的邀请将失效，档位按当前已接受人数确定。';
+    if (witnessCount <= 0) {
+      tip += '\n\n当前还没有见证人，将以 T0 档开打（0 位见证也能跑）。';
+    } else if (pending > 0) {
+      tip += '\n\n还有 ' + pending + ' 个邀请未接受，结束筹备后他们将无法再加入。';
+    }
+
+    wx.showModal({
+      title: '结束筹备，开始打卡？',
+      content: tip,
+      confirmText: '开始打卡',
+      cancelText: '再等等',
+      success: function (res) {
+        if (!res.confirm) return;
+        that.setData({ endingPrep: true });
+        api.post('/api/flags/' + flag.id + '/end-prep', {})
+          .then(function (body) {
+            if (body && body.code === 0) {
+              wx.showToast({ title: '已开始打卡', icon: 'success' });
+              that.clearPrepTimer();
+              that.loadData();
+            }
+          })
+          .catch(function () { /* api 已 toast */ })
+          .then(function () {
+            that.setData({ endingPrep: false });
+          });
+      },
+    });
+  },
 
   /** 点「发布见证席召集令」→ 弹确认半屏 */
   openRecruitConfirm() {

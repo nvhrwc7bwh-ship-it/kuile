@@ -6,7 +6,8 @@
  *   GET  /api/flags/my           我的 Flag
  *   GET  /api/flags/:id          Flag 详情
  *   POST /api/flags              发起一个 Flag
- *   POST /api/flags/:id/cancel   取消（仅筹备期）
+ *   POST /api/flags/:id/cancel   取消（筹备中 / 进行中；按失败比例扣押金）
+ *   POST /api/flags/:id/end-prep 提前结束筹备期（仅发起人 · 仅筹备期）
  *   POST /api/flags/:id/checkin  打卡
  *   GET  /api/flags/:id/checkins 打卡历史
  *   GET  /api/config             前端要用的参数（周期 / 押金档位 / 规则常量）
@@ -963,13 +964,28 @@ router.get('/:id', optionalAuth, async (req, res, next) => {
 });
 
 /* ---------------------------------------------------------------------------
- * 取消
+ * 取消（筹备中 / 进行中；按失败比例扣押金 + 信用分；待结算不可）
  * ------------------------------------------------------------------------ */
 
 router.post('/:id/cancel', requireAuth, async (req, res, next) => {
   try {
     const r = await flagService.cancelFlag(req.userId, req.params.id);
     res.json(ok(r, '已取消'));
+  } catch (e) {
+    next(e);
+  }
+});
+
+/* ---------------------------------------------------------------------------
+ * 提前结束筹备期（发起人）
+ * ---------------------------------------------------------------------------
+ * ⚠️ 2026-12-07：不要见证人 / 人已齐时，不必空等满 24 小时。
+ *   仅本人 + 仅 prep。副作用见 flagService.endPrepFlag。
+ * ------------------------------------------------------------------------ */
+router.post('/:id/end-prep', requireAuth, async (req, res, next) => {
+  try {
+    const r = await flagService.endPrepFlag(req.userId, req.params.id);
+    res.json(ok(r, '筹备期已结束，现在可以打卡了'));
   } catch (e) {
     next(e);
   }

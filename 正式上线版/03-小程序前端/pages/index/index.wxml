@@ -76,12 +76,17 @@
       <text class="hero-title">{{mainFlag.title}}</text>
       <text class="hero-sub">押金 {{mainFlag.deposit}} 元 · {{mainFlag.days}} 天</text>
 
-      <!-- 24 小时倒计时（逐秒递减） -->
+      <!-- 24 小时倒计时（逐秒递减）
+           ⚠️ 2026-12-07：删掉「还不能打卡 / 先找齐人」说明，
+              改成「结束筹备，开始打卡」—— 人已齐或不需要见证时可提前开打。 -->
       <view class="prep-clock prep-clock-static">
         <text class="prep-clock-label">距离正式开始还有</text>
         <text class="prep-clock-value" wx:if="{{prepCountdown}}">{{prepCountdown}}</text>
         <text class="prep-clock-value" wx:else>--:--:--</text>
-        <text class="prep-clock-note">这 24 小时里还不能打卡 —— 先把见证人找齐。</text>
+        <button class="prep-end-btn"
+                hover-class="prep-end-btn-hover"
+                disabled="{{endingPrep}}"
+                bindtap="onEndPrep">{{endingPrep ? '正在开始…' : '结束筹备，开始打卡'}}</button>
       </view>
 
       <!-- 招人状态：已有见证人数 + 申请情况 -->
@@ -127,29 +132,22 @@
         <k-icon name="doc" color="#FFFFFF" size="30" />
         <text>查看我的立据</text>
       </button>
-      <!-- 见证席召集令（demo: homePrep 的 publishRecruit / openRecruitSheet）
-           ⚠️ 发布前先弹「再想想 / 确认发布」半屏（用户口径 2026-11-23：不要文案），
-              发布后按钮变成「见证席召集令已发布」，再点开报名情况半屏。
-           ⚠️ 2026-12-01 用户口径：按钮上【不显示「N 人报名」】——
-              报名人数在半屏里能看到，按钮上再挂一个数字显得挤。
-           ⚠️ 2026-12-06 用户口径：发布后按钮【背景底色变成浅绿色】——
-              原来只换了文案，底色还是白的，看不出状态变了。
-              所以 .btn-done 这支要：浅绿底 + 深绿字 + 深绿图标。
-              ⚠️ 2026-12-06 二次口径：浅绿（#E3F9F0）就行，别用深绿，太重。
-              ⚠️ k-icon 的颜色是写在标签上的（不是继承 color），
-                 所以图标颜色必须跟着换，不能只靠 CSS 改 color。 -->
-      <button class="btn btn-ghost block prep-btn" wx:if="{{!recruitOn}}" bindtap="openRecruitConfirm">
-        <k-icon name="megaphone" color="#FF6B00" size="30" />
-        <text>发布见证席召集令</text>
-      </button>
-      <button class="btn btn-ghost block prep-btn btn-done" wx:else bindtap="openRecruitSheet">
-        <k-icon name="megaphone" color="#0A7A51" size="30" />
-        <text>见证席召集令已发布</text>
-      </button>
-      <button class="btn btn-ghost block prep-btn" bindtap="goWitnessPool">
-        <k-icon name="users" color="#FF6B00" size="30" />
-        <text>从见证席候选池选</text>
-      </button>
+      <!-- ⚠️ 2026-12-07：下面两个找人按钮并排 + 文案缩短，少占高度、不挤字。
+           发布前后仍切浅绿态；k-icon 颜色写在标签上，不能只靠 CSS。 -->
+      <view class="prep-actions-row">
+        <button class="btn btn-ghost prep-btn prep-btn-half" wx:if="{{!recruitOn}}" bindtap="openRecruitConfirm">
+          <k-icon name="megaphone" color="#FF6B00" size="28" />
+          <text>发布召集令</text>
+        </button>
+        <button class="btn btn-ghost prep-btn prep-btn-half btn-done" wx:else bindtap="openRecruitSheet">
+          <k-icon name="megaphone" color="#0A7A51" size="28" />
+          <text>召集令已发布</text>
+        </button>
+        <button class="btn btn-ghost prep-btn prep-btn-half" bindtap="goWitnessPool">
+          <k-icon name="users" color="#FF6B00" size="28" />
+          <text>候选池选人</text>
+        </button>
+      </view>
     </view>
   </block>
 
@@ -359,7 +357,7 @@
       <text class="wsec-title">我见证的 Flag</text>
       <text class="tiny muted">{{witnessCount}} 个</text>
     </view>
-    <view class="card wsec-card">
+    <view class="card wsec-card {{witnessEmpty ? 'wsec-card-empty' : ''}}">
       <!-- 空态：当前没有在见证的局
            ⚠️ 2026-12-05：文案改了。
               原来写「还没在见证任何 Flag」—— 但首页现在【只显示进行中的】，
@@ -422,7 +420,7 @@
        ============================================================ -->
   <k-sheet visible="{{showRecruitSheet}}" title="见证席召集令 · 报名情况" bind:close="closeRecruitSheet">
     <view class="rc-sum">
-      <text>筹备期内可报名 · 已报名 <text class="rc-sum-b">{{appCount}}</text> 人 · 已接受 <text class="rc-sum-b">{{acceptedCount}}</text> 位</text>
+      <text>筹备期内开放 · 报名 <text class="rc-sum-b">{{appCount}}</text> · 已接受 <text class="rc-sum-b">{{acceptedCount}}</text></text>
     </view>
 
     <view class="rc-list" wx:if="{{applicants.length > 0}}">
@@ -461,12 +459,10 @@
       </view>
     </view>
 
-    <!-- 没人报名 -->
-    <view class="note sky" wx:else>
-      <text>还没有人报名。召集令已发出去，筹备期内一直开放报名 —— 有人报名会推给你。</text>
+    <!-- 没人报名：无底框，文字居中 -->
+    <view class="rc-empty" wx:else>
+      <text class="rc-empty-t">还没人报名，有人来了会通知你。</text>
     </view>
-
-    <text class="rc-tip">点头像（或名字）<text class="rc-tip-b">进他的主页</text> —— 信用分、成立率、见证次数都在里面，看完再决定接不接受。</text>
   </k-sheet>
 
   <!-- 见证席有人提出作弊质疑 → 转人工审核（2026-12-07）

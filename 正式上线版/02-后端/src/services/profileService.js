@@ -207,7 +207,7 @@ function creditPanel(score) {
     percent: Math.max(0, Math.min(100, ((s - 60) / 40) * 100)),
     /* 刻度尺上的三个标注 */
     scale: [
-      { text: '60' },
+      { text: '60普通' },
       { text: '80 优秀' },
       { text: '90 卓越' },
     ],

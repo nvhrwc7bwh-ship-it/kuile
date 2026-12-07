@@ -17,12 +17,14 @@
 
   <view class="status-bar" style="height:{{statusBarHeight}}px"></view>
 
-  <!-- ============ 导航栏（demo: navRow(名字)）============ -->
+  <!-- ============ 导航栏 ============
+       ⚠️ 2026-12-07：标题固定「Ta 的主页」，不再写昵称 ——
+          资料卡里已有名字，顶栏再写一遍会重复。 -->
   <view class="navbar" style="top:{{statusBarHeight}}px">
     <view class="navbar-back" bindtap="onBack">
       <k-icon name="chevL" color="#1C1613" size="32" />
     </view>
-    <text class="navbar-title">{{user.name || '用户主页'}}</text>
+    <text class="navbar-title">Ta 的主页</text>
     <view class="navbar-action" style="margin-right:{{capsuleGap}}px"></view>
   </view>
 
@@ -87,7 +89,7 @@
       </view>
       <view class="card credit-panel">
         <view class="credit-v">
-          <text>{{credit.score}}</text>
+          <text class="credit-v-score">{{credit.score}}</text>
           <text class="credit-v-tier {{credit.tierCls}}">{{credit.tierName}}</text>
         </view>
         <text class="credit-lv" wx:if="{{credit.atTop}}">已到顶</text>

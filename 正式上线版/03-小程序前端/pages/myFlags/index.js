@@ -131,8 +131,8 @@ Page({
       /* 起始日只显示到月日（demo: f.start.slice(5)） */
       startText: shortDate(f.startDate),
       watchText: (f.watchCount || 0) + ' 人监督',
-      /* 只有进行中的 Flag 能取消（见需求规格 R1.6） */
-      canCancel: (f.status === 'running' || f.status === 'settling') && !f.waitingSettle,
+      /* 筹备中 / 进行中可取消；待结算不可（跟后端 cancelFlag 对齐） */
+      canCancel: (f.status === 'running' || f.status === 'prep') && !f.waitingSettle,
     });
   },
 
@@ -164,7 +164,7 @@ Page({
     const that = this;
     wx.showModal({
       title: '取消这个 Flag',
-      content: '取消后按未达标结算，押金不退还。确定取消？',
+      content: '取消即视为失败，押金将按约定比例扣除。确定吗？',
       confirmText: '确定取消',
       confirmColor: '#C9302D',
       success: function (r) {

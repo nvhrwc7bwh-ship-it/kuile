@@ -74,7 +74,6 @@ Page({
     /* 派生数据 */
     progress: 0,
     todayPhotos: [],
-    todaySlots: [],
     todayNote: '',
     /* ⚠️【按天分组的打卡照 + 生活照】—— 折叠区展开后显示这个
      *   每项 = 一天：3+1 格式（生活照优先、打卡照排最后）+ 体重 + 断卡标记
@@ -103,6 +102,8 @@ Page({
     showWitnessList: false,
     showVerdict: false,
     showMsg: false,
+    /* 点赞烟花 */
+    likeBurst: { show: false, x: 0, y: 0 },
     verdictNode: null,
     /* 半屏标题：「见证席判定 · 节点名」（点开时才算出来） */
     verdictSheetTitle: '',
@@ -281,9 +282,7 @@ Page({
         day: todayCk.day,
       });
     }
-    /* 空位：透明底 + 线框，只占位不写字 */
-    const todaySlots = [];
-    for (let i = todayPhotos.length; i < 4; i++) todaySlots.push({ index: i });
+    /* ⚠️ 2026-12-07：不再补虚线空位 —— 有几张展示几张 */
 
     /* ---- 能不能提异议（2026-12-07 新增）----
      * 【规则】
@@ -384,8 +383,7 @@ Page({
     };
     const objectionReason = f.objection ? (reasonMap[f.objection.reasonCode] || f.objection.reasonCode) : '';
 
-    /* ---- 能不能取消（只有进行中的本人局能取消）---- */
-    /* 2026-12-07：最后一天已打卡通过（待结算）后不能再取消 */
+    /* ---- 能不能取消（筹备中 / 进行中的本人局；待结算不可）---- */
     const canCancel = !!f.isMine && !f.waitingSettle && (f.status === 'running' || f.status === 'prep');
 
     /* ---- 节点条右侧的「见证状态」徽标（2026-12-02）----
@@ -447,7 +445,6 @@ Page({
       flag: f,
       progress,
       todayPhotos,
-      todaySlots,
       todayNote: (todayCk && todayCk.note) || '',
       dayRows,
       breakText,
@@ -569,18 +566,44 @@ Page({
   /* ⚠️ 2026-12-07：点赞只增不减，点过不可取消、不能撤销
    *   已经点过赞 → 不再发请求，只给一句提示。
    *   （后端对重复点赞也是幂等的，这里是体验层的前置拦截。） */
-  toggleLike() {
+  toggleLike(e) {
     const that = this;
     if (this.data.flag && this.data.flag.isLiked) {
       wx.showToast({ title: '已经点过赞了', icon: 'none', duration: 900 });
       return;
     }
+    this.playLikeBurst(e);
     api.post('/api/social/flags/' + this.data.flagId + '/like', {}).then(function (res) {
       if (res && res.code === 0) {
-        wx.showToast({ title: (res.msg || '已点赞'), icon: 'none', duration: 900 });
-        that.load();
+        /* 本地立刻点亮；反馈靠烟花，不再弹 toast */
+        const flag = Object.assign({}, that.data.flag, {
+          isLiked: true,
+          likeCount: (Number(that.data.flag.likeCount) || 0) + 1,
+        });
+        that.setData({ flag: flag });
       }
     });
+  },
+
+  playLikeBurst(e) {
+    const t = (e && e.changedTouches && e.changedTouches[0])
+      || (e && e.touches && e.touches[0])
+      || null;
+    let x = t ? t.clientX : 0;
+    let y = t ? t.clientY : 0;
+    if (!x && !y && e && e.detail) {
+      x = Number(e.detail.x) || 0;
+      y = Number(e.detail.y) || 0;
+    }
+    const that = this;
+    this.setData({ likeBurst: { show: false, x: x, y: y } });
+    setTimeout(function () {
+      that.setData({ likeBurst: { show: true, x: x, y: y } });
+    }, 20);
+  },
+
+  onLikeBurstDone() {
+    this.setData({ 'likeBurst.show': false });
   },
 
   toggleWatch() {
@@ -765,7 +788,7 @@ Page({
     const that = this;
     wx.showModal({
       title: '取消这个 Flag',
-      content: '取消需按未达标结算，押金不退还。确定吗？',
+      content: '取消即视为失败，押金将按约定比例扣除。确定吗？',
       success: function (res) {
         if (!res.confirm) return;
         api.post('/api/flags/' + that.data.flagId + '/cancel', {}).then(function (r) {

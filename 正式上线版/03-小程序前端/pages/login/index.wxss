@@ -60,8 +60,10 @@
  *   页面只撑到内容底部（协议链接那里），底下露出页面背景色。
  *   这里改成 100vh，让背景装饰（橙色弧线）铺满整屏。
  *   box-sizing 让 padding 算在 100vh 里面，不会多出一截滚动。 */
+/* ⚠️ 2026-12-07：内测卡片关掉后整块偏上，底部空一大截。
+ *   顶部留白从 200rpx 加大到 340rpx，把狗头 +「亏了」+ 登录卡整体下移。 */
 .login-page {
-  padding-top: 200rpx;
+  padding-top: 340rpx;
   box-sizing: border-box;
   min-height: 100vh;
 }

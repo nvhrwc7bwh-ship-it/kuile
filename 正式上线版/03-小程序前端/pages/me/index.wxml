@@ -20,18 +20,12 @@
 
   <view class="status-bar" style="height:{{statusBarHeight}}px"></view>
 
-  <!-- ============ 导航栏（demo: navBig('我的') + 编辑资料按钮 + 管理后台）============ -->
+  <!-- ============ 导航栏 ============
+       ⚠️ 2026-12-07：删掉右上角「管理后台」和「编辑资料」。
+          编辑资料改到点头像进入（头像右下角铅笔徽标）。 -->
   <view class="navbar navbar-big" style="top:{{statusBarHeight}}px">
     <text class="navbar-brand">我的</text>
-    <view class="navbar-action navbar-action-multi">
-      <!-- 管理后台（内部工具入口）—— ⚠️ 上线前删掉这个按钮 -->
-      <view class="nav-btn" bindtap="goAdmin">
-        <k-icon name="clipboard" color="#1C1613" size="30" />
-      </view>
-      <view class="nav-btn" bindtap="goEditProfile">
-        <k-icon name="pencil" color="#1C1613" size="30" />
-      </view>
-    </view>
+    <view class="navbar-action" style="margin-right:{{capsuleGap}}px"></view>
   </view>
 
   <block wx:if="{{user}}">
@@ -39,19 +33,19 @@
     <!-- ============ ① 资料卡 ============ -->
     <view class="card me-card">
       <view class="me-top">
-        <!-- 头像：只展示，不提供点击入口
-             ⚠️ 2026-12-05：原来的小相机徽标 + 点头像跳「编辑资料」删掉了。
-                右上角已经有铅笔按钮（goEditProfile）能进编辑资料页，
-                头像上再挂一个入口是重复的 —— 两个入口指同一个地方，
-                用户会以为这两个是不同的功能。
-                头像现在是纯展示元素。 -->
-        <view class="me-ava">
+        <!-- 头像：点头像进「编辑资料」
+             ⚠️ 2026-12-07：右上角铅笔删掉后，入口挪回头像 ——
+                右下角小铅笔徽标提示可点。 -->
+        <view class="me-ava" bindtap="goEditProfile">
           <!-- 头像：服务器上有头像就显示图，没有就显示原来的首字 -->
           <image wx:if="{{user.avatar}}"
                  class="avatar avatar-xl avatar-ring me-ava-img"
                  src="{{user.avatar}}"
                  mode="aspectFill" />
           <view wx:else class="avatar avatar-xl avatar-ring">{{user.initial}}</view>
+          <view class="me-ava-cam">
+            <k-icon name="pencil" color="#FFFFFF" size="20" />
+          </view>
         </view>
 
         <view class="me-info">
@@ -103,7 +97,7 @@
       </view>
       <view class="card credit-panel">
         <view class="credit-v">
-          <text>{{credit.score}}</text>
+          <text class="credit-v-score">{{credit.score}}</text>
           <text class="credit-v-tier {{credit.tierCls}}">{{credit.tierName}}</text>
         </view>
         <text class="credit-lv" wx:if="{{credit.atTop}}">已到顶</text>
@@ -128,7 +122,7 @@
         <view class="row tap" wx:for="{{flags}}" wx:key="id"
               data-id="{{item.id}}" bindtap="goFlag">
           <view class="row-icon row-icon-brand">
-            <k-icon name="target" color="#FF6B00" size="28" />
+            <k-icon name="target" color="#1C1613" size="28" />
           </view>
           <view class="row-main">
             <text class="row-title">{{item.title}}</text>
@@ -158,7 +152,7 @@
       <view class="list sparse">
         <view class="row tap" bindtap="goFollowing">
           <view class="row-icon">
-            <k-icon name="users" color="#FF6B00" size="28" />
+            <k-icon name="users" color="#1C1613" size="28" />
           </view>
           <view class="row-main">
             <text class="row-title">我关注的人</text>
@@ -169,7 +163,7 @@
 
         <view class="row tap" bindtap="goSupervised">
           <view class="row-icon">
-            <k-icon name="eyeOpen" color="#FF6B00" size="28" />
+            <k-icon name="eyeOpen" color="#1C1613" size="28" />
           </view>
           <view class="row-main">
             <text class="row-title">我监督的局</text>
@@ -180,7 +174,7 @@
 
         <view class="row tap" bindtap="goWitness">
           <view class="row-icon">
-            <k-icon name="bell" color="#FF6B00" size="28" />
+            <k-icon name="bell" color="#1C1613" size="28" />
           </view>
           <view class="row-main">
             <text class="row-title">见证席面板</text>
@@ -207,7 +201,7 @@
             <view class="list sparse fold-list">
               <view class="row tap" bindtap="goWitnessEarnings">
                 <view class="row-icon">
-                  <k-icon name="scale2" color="#FF6B00" size="28" />
+                  <k-icon name="scale2" color="#1C1613" size="28" />
                 </view>
                 <view class="row-main">
                   <text class="row-title">见证席收益</text>
@@ -217,7 +211,7 @@
               </view>
               <view class="row tap" bindtap="goSupervisorCard">
                 <view class="row-icon">
-                  <k-icon name="ticket" color="#FF6B00" size="28" />
+                  <k-icon name="ticket" color="#1C1613" size="28" />
                 </view>
                 <view class="row-main">
                   <text class="row-title">我的记录卡</text>
@@ -239,7 +233,7 @@
       <view class="list sparse">
         <view class="row tap" bindtap="goAgreement">
           <view class="row-icon">
-            <k-icon name="doc" color="#FF6B00" size="28" />
+            <k-icon name="doc" color="#1C1613" size="28" />
           </view>
           <view class="row-main">
             <text class="row-title">用户协议</text>
@@ -248,7 +242,7 @@
         </view>
         <view class="row tap" bindtap="goPrivacy">
           <view class="row-icon">
-            <k-icon name="lock" color="#FF6B00" size="28" />
+            <k-icon name="lock" color="#1C1613" size="28" />
           </view>
           <view class="row-main">
             <text class="row-title">隐私政策</text>
@@ -261,7 +255,7 @@
                 提审时「协议入口可达」这一项会挂。 -->
         <view class="row tap" bindtap="goSafeStop">
           <view class="row-icon">
-            <k-icon name="stop" color="#FF6B00" size="28" />
+            <k-icon name="stop" color="#1C1613" size="28" />
           </view>
           <view class="row-main">
             <text class="row-title">安全减重须知</text>
@@ -270,7 +264,7 @@
         </view>
         <view class="row tap" bindtap="goDepositAgreement">
           <view class="row-icon">
-            <k-icon name="wallet" color="#FF6B00" size="28" />
+            <k-icon name="wallet" color="#1C1613" size="28" />
           </view>
           <view class="row-main">
             <text class="row-title">押金协议</text>
@@ -279,7 +273,7 @@
         </view>
         <view class="row tap" bindtap="goAppeal">
           <view class="row-icon">
-            <k-icon name="megaphone" color="#FF6B00" size="28" />
+            <k-icon name="megaphone" color="#1C1613" size="28" />
           </view>
           <view class="row-main">
             <text class="row-title">客服 / 申诉</text>
@@ -293,7 +287,7 @@
              —— 这一行之前丢了，导致用户在「我的」页找不到退出入口。 -->
         <view class="row tap" bindtap="goLogout">
           <view class="row-icon">
-            <k-icon name="logout" color="#FF6B00" size="28" />
+            <k-icon name="logout" color="#1C1613" size="28" />
           </view>
           <view class="row-main">
             <text class="row-title">退出当前账号</text>
@@ -322,7 +316,7 @@
                   按钮根本不显示 —— 正式环境里用户看不到这个入口。 -->
         <view class="row tap" wx:if="{{showSwitchAccount}}" bindtap="goSwitchAccount">
           <view class="row-icon">
-            <k-icon name="refresh" color="#FF6B00" size="28" />
+            <k-icon name="refresh" color="#1C1613" size="28" />
           </view>
           <view class="row-main">
             <text class="row-title">切换账号</text>

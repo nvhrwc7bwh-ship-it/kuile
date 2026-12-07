@@ -20,8 +20,11 @@
               留言半屏用「12 ≡」当标题 —— 数字用 .sheet-title 的样式，
               图标跟在数字右边（淡色），不用另外起一个小角标。 -->
       <view class="sheet-title-row">
-        <!-- badge 模式：数字（跟标题一样大）+ 右侧图标 -->
+        <!-- badge 模式：标题（可选）+ 数字 + 右侧图标
+             ⚠️ 2026-12-07：留言半屏要「全部评论 0 ≡」，数字左边带标题。
+                只传 badge、不传 title 的半屏行为不变。 -->
         <view class="sheet-badge-row" wx:if="{{badge !== ''}}">
+          <text class="sheet-title" wx:if="{{title}}">{{title}}</text>
           <text class="sheet-badge-n">{{badge}}</text>
           <k-icon name="{{badgeIcon}}" color="#B3A79A" size="30" />
         </view>

@@ -1811,27 +1811,221 @@ async function settleFlag(flagId, opt = {}) {
  * ========================================================================= */
 
 /**
- * 取消自己的 Flag（仅筹备期可取消，已付款原路退回）
+ * 取消自己的 Flag
+ * ---------------------------------------------------------------------------
+ * 【产品口径 · 2026-12-08】
+ *   筹备期 / 进行中 都可以取消；取消 = 视为失败结算：
+ *     · 押金按信用档 failRate 扣收，余额原路退
+ *     · 信用分按普通失败扣（flag_fail_N）
+ *     · 状态 → cancelled（展示「发起人主动取消」），进程全部结束
+ *
+ * 【不能取消】
+ *   · settling / 终态
+ *   · 待结算（最后一天已打卡通过，只等见证/审核）—— 跟前端 waitingSettle 对齐
  */
 async function cancelFlag(userId, flagId) {
   const f = await db.queryOne('SELECT * FROM flag WHERE id = ?', [flagId]);
   if (!f) throw new BizError(ERR.NOT_FOUND, 'Flag 不存在');
   if (f.user_id !== userId) throw new BizError(ERR.FORBIDDEN, '这不是你的 Flag');
-  if (f.status !== 'prep') {
-    throw new BizError(ERR.CONFLICT, '只有筹备期内的 Flag 可以取消');
+  if (f.status !== 'prep' && f.status !== 'running') {
+    throw new BizError(ERR.CONFLICT, '只有筹备中或进行中的 Flag 可以取消');
   }
-  /* 【按实收金额退】只看 deposit_paid —— 名义押金不等于真的收到过钱。
-     内测期建的局实收 0 → 不发起退款（那笔钱从没进来过）。 */
+  const okSet = await flagPhase.lastDayOkSet([f]);
+  if (flagPhase.isWaitingSettle(f, okSet)) {
+    throw new BizError(ERR.CONFLICT, '待结算的 Flag 不能取消');
+  }
+
   const paid = Number(f.deposit_paid) || 0;
-  if (paid > 0) {
-    const { refundDeposit } = require('../services/wechatPay');
-    await refundDeposit({ flagId, refundAmount: paid, reason: '发起人取消，全额退还' });
+  const owner = await db.queryOne('SELECT credit_score FROM user WHERE id = ?', [f.user_id]);
+  const creditTierName = R.creditTierOf(Number(owner.credit_score));
+  const dep = R.settleDeposit(paid, creditTierName, false);
+
+  const tier = f.tier || 'T0';
+  const creditDelta = R.settleCreditDelta(f.period_days, tier, false);
+  const evKey = `flag_fail_${f.period_days}`;
+  const newCredit = R.applyCredit(Number(owner.credit_score), creditDelta);
+
+  let refundError = '';
+  if (paid > 0 && dep.refund > 0) {
+    try {
+      const { refundDeposit } = require('../services/wechatPay');
+      await refundDeposit({
+        flagId,
+        refundAmount: dep.refund,
+        reason: `发起人取消，扣收 ${dep.deduct} 元，退还余额`,
+      });
+    } catch (e) {
+      refundError = e.message;
+      logger.error('取消退款失败', { flagId, err: e.message });
+    }
   }
-  await db.execute(`UPDATE flag SET status = 'cancelled', settled_at = NOW() WHERE id = ?`, [flagId]);
-  /* 2026-12-07：取消 = 招募也结束，报名人收到「招募已结束」 */
+
+  const reasonText = '发起人主动取消';
+  await db.execute(
+    `UPDATE flag
+        SET status = 'cancelled', result = 'failed', lost_amount = ?, credit_delta = ?,
+            settled_at = NOW(), settle_note = ?
+      WHERE id = ?`,
+    [
+      dep.deduct,
+      creditDelta,
+      reasonText + (refundError ? `（退款异常：${refundError}）` : ''),
+      flagId,
+    ]
+  );
+  await db.execute('UPDATE user SET credit_score = ? WHERE id = ?', [newCredit, f.user_id]);
+  await db.execute(
+    `INSERT INTO credit_log (id, user_id, flag_id, event, delta, raw_delta, tier_at, note)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      newId('cl'), f.user_id, flagId, evKey,
+      creditDelta, R.CREDIT_EVENTS[evKey] ? R.CREDIT_EVENTS[evKey].raw : creditDelta,
+      tier, reasonText,
+    ]
+  );
+
+  /* 收尾：招募 / 未回应邀请 / 待审 / 助推队列 / 记录卡 / 通知 */
   await closeRecruitOfFlag(db, flagId, f.title);
-  logger.info('Flag 已取消', { flagId });
-  return { ok: true, refunded: paid };
+  await db.execute(
+    `UPDATE flag_witness SET status = 'removed'
+      WHERE flag_id = ? AND status = 'invited'`,
+    [flagId]
+  );
+  const checkins = await db.query('SELECT id FROM checkin WHERE flag_id = ?', [flagId]);
+  for (const c of checkins || []) {
+    await db.execute(
+      `UPDATE audit
+          SET status = 'rejected', pending_key = NULL, review_note = ?,
+              reviewer = 'system', reviewed_at = NOW()
+        WHERE status = 'pending' AND biz_type = 'checkin' AND biz_id = ?`,
+      ['发起人已取消 Flag', c.id]
+    );
+  }
+  try {
+    await db.execute(
+      `UPDATE boost_queue SET done = 1 WHERE flag_id = ? AND done = 0`,
+      [flagId]
+    );
+  } catch (e) { /* 表未建时忽略 */ }
+
+  const witnesses = await db.query(
+    `SELECT u.id, u.nickname, u.avatar_url
+       FROM flag_witness fw JOIN user u ON u.id = fw.user_id
+      WHERE fw.flag_id = ? AND fw.status = 'accepted'`,
+    [flagId]
+  );
+  await db.execute(
+    `INSERT INTO record_card (id, flag_id, user_id, outcome, tier, witness_ids)
+     VALUES (?, ?, ?, 'failed', ?, ?)
+     ON DUPLICATE KEY UPDATE outcome = VALUES(outcome), tier = VALUES(tier)`,
+    [
+      newId('rc'), flagId, f.user_id, tier,
+      JSON.stringify((witnesses || []).map(w => ({ id: w.id, name: w.nickname, avatar: w.avatar_url }))),
+    ]
+  );
+
+  const betaMode = paid <= 0;
+  await db.execute(
+    `INSERT INTO notification (id, user_id, type, title, content, flag_id)
+     VALUES (?, ?, 'flag_failed', ?, ?, ?)`,
+    [
+      newId('ntf'), f.user_id,
+      '你取消了这个 Flag',
+      betaMode
+        ? `${reasonText}。内测阶段不扣押金，信用分 ${creditDelta >= 0 ? '+' : ''}${creditDelta}`
+        : `${reasonText}。扣收押金 ${dep.deduct} 元，信用分 ${creditDelta >= 0 ? '+' : ''}${creditDelta}`,
+      flagId,
+    ]
+  );
+
+  logger.info('Flag 已取消（按失败结算）', {
+    flagId, deduct: dep.deduct, refund: dep.refund, creditDelta,
+  });
+  return {
+    ok: true,
+    refunded: dep.refund,
+    deducted: dep.deduct,
+    creditDelta,
+    refundError: refundError || undefined,
+  };
+}
+
+/**
+ * 发起人提前结束筹备期 → 进入进行中
+ * ---------------------------------------------------------------------------
+ * ⚠️ 2026-12-07 新增
+ *   用户口径：24 小时太久；不要见证人 / 人已齐时，应能立刻开始打卡。
+ *
+ * 【和定时任务到期转正的差别】
+ *   syncLifecycles 到期时【不改】start_date / end_date（建局时已按 prep_end_at 算好）。
+ *   提前结束必须【重算】日期：否则生效日还在「明天」，今天没法打卡。
+ *
+ * 【副作用（跟到期转正一致）】
+ *   · 未回应的邀请 → removed
+ *   · 按已接受人数拍档位
+ *   · 关招募、发「筹备期结束」通知
+ *
+ * @param {string} userId 发起人
+ * @param {string} flagId
+ * @returns {Promise<{id,status,tier,attended,startDate,endDate}>}
+ */
+async function endPrepFlag(userId, flagId) {
+  const f = await db.queryOne('SELECT * FROM flag WHERE id = ?', [flagId]);
+  if (!f) throw new BizError(ERR.NOT_FOUND, 'Flag 不存在');
+  if (f.user_id !== userId) throw new BizError(ERR.FORBIDDEN, '这不是你的 Flag');
+  if (f.status !== 'prep') {
+    throw new BizError(ERR.CONFLICT, '只有筹备期内才能结束筹备');
+  }
+
+  const now = new Date();
+  const { startDate, endDate } = R.calcDates(f.period_days, now);
+
+  await db.execute(
+    `UPDATE flag SET prep_end_at = ?, start_date = ?, end_date = ? WHERE id = ?`,
+    [now, startDate, endDate, f.id]
+  );
+  await db.execute(
+    'UPDATE checkin SET check_date = ? WHERE flag_id = ? AND day_index = 1',
+    [startDate, f.id]
+  );
+
+  let tier = 'T0';
+  let attended = 0;
+
+  await db.transaction(async (tx) => {
+    await tx.execute(
+      `UPDATE flag_witness SET status = 'removed'
+        WHERE flag_id = ? AND status = 'invited'`,
+      [f.id]
+    );
+    const accepted = await tx.queryOne(
+      `SELECT COUNT(*) AS c FROM flag_witness WHERE flag_id = ? AND status = 'accepted'`,
+      [f.id]
+    );
+    attended = Number(accepted.c) || 0;
+    tier = R.tierByAttendance(attended);
+
+    await tx.execute(
+      `UPDATE flag SET status = 'running', tier = ?, tier_history = ? WHERE id = ?`,
+      [tier, JSON.stringify([{ node: 0, attended, tier }]), f.id]
+    );
+    await tx.execute(
+      `INSERT INTO notification (id, user_id, type, title, content, flag_id)
+       VALUES (?, ?, 'flag_running', '筹备期结束，你的 Flag 开始了', '见证席名单已冻结，现在开始每天打卡', ?)`,
+      [newId('ntf'), f.user_id, f.id]
+    );
+    await closeRecruitOfFlag(tx, f.id, f.title);
+  });
+
+  logger.info('发起人提前结束筹备期', { flagId: f.id, userId, tier, attended });
+  return {
+    id: f.id,
+    status: 'running',
+    tier,
+    attended,
+    startDate,
+    endDate,
+  };
 }
 
 module.exports = {
@@ -1841,6 +2035,7 @@ module.exports = {
   settleFlag,
   trySettleIfReady,
   cancelFlag,
+  endPrepFlag,
   syncLifecycles,
   applyVerdict,
   ensureCheckin,

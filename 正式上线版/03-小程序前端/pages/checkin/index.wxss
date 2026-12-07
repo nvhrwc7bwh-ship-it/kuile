@@ -33,15 +33,115 @@
   line-height: 1.6;
 }
 
-/* 打卡说明折叠按钮：图标在右 */
+/* 打卡示例要求折叠按钮：图标在右 */
 .fold-btn {
   justify-content: space-between;
 }
 
-/* 打卡说明的每一行 */
-.ci-guide-body {
-  flex: 1;
-  min-width: 0;
+/* --------------------------------------------------------------------------
+ * 2026-12-08：橙色卡压缩 + 打卡词横排
+ *   全局 .ci-hero-word 是大字竖向占位；本页改成一行「今日打卡词：定心」。
+ *   拍照区 padding / 图标也略收，整块别再顶满半屏。
+ * ------------------------------------------------------------------------- */
+.ci-hero {
+  padding: 28rpx 28rpx 20rpx;
+  border-radius: 40rpx;
+}
+
+/* 全局 .ci-hero::before 铺满整卡会挡住下方折叠按钮点击；装饰层不接事件 */
+.ci-hero::before {
+  pointer-events: none;
+}
+
+.ci-hero .fold {
+  position: relative;
+  z-index: 1;
+}
+
+/* 展开示例图比纯文字高；fold-body 全局是横向 flex，这里改成整行居中 */
+.ci-hero .fold-body {
+  width: 100%;
+  flex-direction: column;
+  align-items: center;
+}
+
+.ci-hero .fold-open .fold-body {
+  max-height: 1600rpx;
+  opacity: 1;
+}
+
+.ci-hero-line {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 8rpx;
+  margin-bottom: 20rpx;
+}
+
+.ci-hero-tag {
+  font-size: 26rpx;
+  opacity: 0.9;
+  letter-spacing: 1rpx;
+  font-weight: 550;
+  text-align: left;
+}
+
+.ci-hero-word {
+  font-size: 40rpx;
+  font-weight: 750;
+  letter-spacing: 8rpx;
+  margin: 0;
+  text-indent: 0;
+  text-align: left;
+  line-height: 1.15;
+}
+
+.ci-shot-empty {
+  padding: 36rpx 28rpx;
+  border-radius: 28rpx;
+}
+
+.ci-shot-ico {
+  margin-bottom: 6rpx;
+}
+
+.ci-shot-img {
+  border-radius: 28rpx;
+}
+
+/* 打卡示例图：整块居中 */
+.ci-guide-panel {
+  width: 100%;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 16rpx;
+}
+
+.ci-guide-comic {
+  display: block;
+  width: 420rpx;
+  max-width: 100%;
+  margin: 0 auto;
+  border-radius: 24rpx;
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.ci-guide-tips {
+  width: 100%;
+  margin-top: 16rpx;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6rpx;
+  font-size: 22rpx;
+  line-height: 1.45;
+  color: rgba(255, 255, 255, 0.92);
+  letter-spacing: 0.5rpx;
+  text-align: center;
 }
 
 /* --------------------------------------------------------------------------
@@ -97,6 +197,15 @@
 .page > .section {
   padding-left: 36rpx;
   padding-right: 36rpx;
+}
+
+/* 生活照加号格：全局 .ex-grid > view { flex:1 } 会把单独一个 + 拉满整行 */
+.ex-grid > .ex-add,
+.ex-grid > .ex-cell {
+  flex: 0 0 176rpx;
+  width: 176rpx;
+  height: 176rpx;
+  min-width: 176rpx;
 }
 
 /* --------------------------------------------------------------------------

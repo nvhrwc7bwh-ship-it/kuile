@@ -76,8 +76,8 @@
          走真实登录时会把测试编号清掉（见 utils/api.js 的注释），
          不会串号。
     【上线前删除】
-         把 utils/beta.js 的 SHOW_TEST_PANEL 改成 false 即可
-         （后端 .env 的 TEST_MODE 也改成 false，再清库里的测试账号）
+         展示开关：utils/beta.js 的 SHOW_TEST_PANEL（已 false）
+         「我的 → 切换账号」另用 SHOW_SWITCH_ACCOUNT，互不影响
     ========================================================================== -->
   <view class="test-box" wx:if="{{testAvailable}}">
     <view class="test-head">

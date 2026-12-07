@@ -55,17 +55,26 @@
            内部排版（.navbar-brand / .nav-btn 等）照旧复用。 -->
     <view class="navbar navbar-big sq-nav">
       <text class="navbar-brand">广场</text>
-      <view class="navbar-action navbar-action-multi" style="margin-right:{{capsuleGap}}px">
-        <!-- 搜索用户：搜 ID / 昵称找人（海报上印的 ID 就是靠这个入口找到人的） -->
-        <view class="nav-btn" bindtap="goSearch">
-          <k-icon name="search" color="#1C1613" size="30" />
-        </view>
-      </view>
+      <!-- ⚠️ 2026-12-07：搜索挪到标签行「招募中」右边，标题栏右侧留空（避开胶囊） -->
     </view>
 
-    <!-- ============ 三个内容视图（demo: seg.sq-seg）============ -->
+    <!-- ============ 三个内容视图 + 搜索（demo: seg.sq-seg）============
+         ⚠️ 2026-12-07：搜索从导航栏挪到「招募中」右边 ——
+            用户口径：「搜寻放到招募中的右边」。
+            三个标签仍是原来的药丸；搜索在药丸外侧右侧，不挤进胶囊区。 -->
     <view class="sq-seg-wrap">
-      <k-seg items="{{views}}" value="{{view}}" cls="sq-seg" bind:change="setView" />
+      <view class="sq-seg-row">
+        <!-- ⚠️ 必须再包一层 .sq-seg-main：
+             k-seg 是自定义组件，flex:1 写在内部 .sq-seg 上不生效（它不是本行的 flex 子项），
+             组件宿主会按内容撑开，把「招募中」和搜索挤出屏幕。
+             外包一层可收缩的 view，三个标签 + 搜索才能同时看见。 -->
+        <view class="sq-seg-main">
+          <k-seg items="{{views}}" value="{{view}}" cls="sq-seg" bind:change="setView" />
+        </view>
+        <view class="nav-btn sq-search" bindtap="goSearch" aria-role="button" aria-label="搜索">
+          <k-icon name="search" color="#1C1613" size="28" />
+        </view>
+      </view>
     </view>
   </view>
 
@@ -188,5 +197,9 @@
   <!-- ============ 加载中 ============ -->
   <view class="loading-text" wx:if="{{loading}}">加载中…</view>
   <view class="loading-text" wx:if="{{loadingMore}}">加载更多…</view>
+
+  <!-- 点赞小烟花（轻量绽放，锚在点击位置） -->
+  <k-like-burst show="{{likeBurst.show}}" x="{{likeBurst.x}}" y="{{likeBurst.y}}"
+                bind:done="onLikeBurstDone" />
 
 </view>

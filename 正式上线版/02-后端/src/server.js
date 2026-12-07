@@ -179,6 +179,15 @@ async function tick() {
   } catch (e) {
     logger.error('定时任务执行失败', { err: e.message, stack: e.stack });
   }
+
+  /* 真实用户 Flag 社交氛围增强：分时段点赞 + 测试号监督
+   *   与生命周期共用 tick；SKIP_SCHEDULER=true 时整段都不跑。 */
+  try {
+    const socialBoost = require('./services/socialBoost');
+    await socialBoost.tickBoost();
+  } catch (e) {
+    logger.error('社交增强任务失败', { err: e.message, stack: e.stack });
+  }
 }
 
 let timer = null;

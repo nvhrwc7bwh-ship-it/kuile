@@ -2817,6 +2817,17 @@ image.avatar {
   color:#FF6B00;
 }
 
+/* 点赞点亮时弹一下，广场上更容易察觉 */
+.feed-like.on {
+  animation: feed-like-pop .42s cubic-bezier(.2,.8,.2,1);
+}
+
+@keyframes feed-like-pop {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.22); }
+  100% { transform: scale(1); }
+}
+
 .feed-like-on {
   background:#FFF1E4;
   color:#FF6B00;

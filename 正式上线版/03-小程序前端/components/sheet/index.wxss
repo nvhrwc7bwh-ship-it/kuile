@@ -63,11 +63,11 @@
   padding-right: 72rpx;
 }
 
-/* badge 模式：数字 + 图标 */
+/* badge 模式：标题（可选）+ 数字 + 图标 */
 .sheet-badge-row {
   display: flex;
   align-items: center;
-  gap: 10rpx;
+  gap: 12rpx;
 }
 
 /* 数字用标题的样式 —— 它【就是】标题，不是角标 */

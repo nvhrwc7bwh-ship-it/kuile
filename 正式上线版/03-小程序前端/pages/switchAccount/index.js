@@ -88,7 +88,8 @@ Page({
    *   这时【静默隐藏】整个面板，不打扰人。
    */
   loadTestAccounts() {
-    if (!beta.SHOW_TEST_PANEL) {
+    /* 跟「我的」同一套展示开关；登录页的 SHOW_TEST_PANEL 已关掉，这里不受影响 */
+    if (!beta.SHOW_SWITCH_ACCOUNT) {
       this.setData({ loading: false });
       return;
     }

@@ -95,3 +95,12 @@
   font-size: 22rpx;
   color: #B3A79A;
 }
+
+/* ⚠️ 2026-12-07 用户：立据卡左边中间那个白点删掉。
+ *   它是全局 .voucher::before / ::after 画的圆形缺口（底色 #FAF7F4）。
+ *   全局没给这两个设 left / right，两个都叠在卡片内侧左边，
+ *   压在橙色卡片上就成了白点。本页两个都关掉。 */
+.voucher::before,
+.voucher::after {
+  display: none;
+}

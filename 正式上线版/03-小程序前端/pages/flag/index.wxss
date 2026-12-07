@@ -31,12 +31,13 @@
   font-size: 24rpx;
 }
 
+/* ⚠️ 2026-12-07：顶栏身份条头像稍放大（原 48rpx 太小） */
 .navbar .avatar-xs {
-  width: 48rpx;
-  height: 48rpx;
-  flex: 0 0 48rpx;
-  font-size: 21rpx;
-  border-radius: 24rpx;
+  width: 56rpx;
+  height: 56rpx;
+  flex: 0 0 56rpx;
+  font-size: 22rpx;
+  border-radius: 50%;
 }
 
 .navbar .nav-tier {
@@ -44,6 +45,10 @@
   align-items: center;
   gap: 8rpx;
   flex: 0 0 auto;
+  /* 宽度跟内容走；右侧避让胶囊用行内 margin-right:{{capsuleGap}}px */
+  width: auto;
+  justify-content: flex-end;
+  white-space: nowrap;
 }
 
 .navbar .nav-tier-dep {
@@ -89,10 +94,9 @@
 
 /* --------------------------------------------------------------------------
  * 三、今天的照片行
- *   demo 的 .tr-cell 是 flex:0 0 calc((100% - 21px)/4)，
- *   小程序里父容器是 .today-row（flex），
- *   这里补一条让 4 格等宽且不留缝。
-    40| * ------------------------------------------------------------------------- */
+ *   单格宽度仍按「一行最多 4 张」算，有几张摆几张；
+ *   ⚠️ 2026-12-07：虚线空位框去掉了，不再硬凑满 4 格。
+ * ------------------------------------------------------------------------- */
 
 .today-row {
   display: flex;
@@ -115,13 +119,15 @@
  * 三之二、格子角标（「打卡照」）
  *   ⚠️ 2026-12-04：改成 3+1（生活照优先、打卡照最后）之后，
  *      围观者分不清哪张是物证 —— 所以打卡照那格加个角标。
- *      角标压在左下角，不挡主体内容。
+ *   ⚠️ 2026-12-07：改到右上角（原左下角）。
  * --------------------------------------------------------------------- */
 
 .today-row .tr-badge {
   position: absolute;
-  left: 8rpx;
-  bottom: 8rpx;
+  top: 8rpx;
+  right: 8rpx;
+  left: auto;
+  bottom: auto;
   padding: 2rpx 10rpx;
   border-radius: 8rpx;
   background: rgba(0, 0, 0, 0.52);
@@ -264,11 +270,13 @@
   border: 1rpx dashed #E0D6CA;
 }
 
-/* 打卡照角标 */
+/* 打卡照角标（日历展开行）—— 与「今天的照片」一致，右上角 */
 .day-photos .dp-badge {
   position: absolute;
-  left: 8rpx;
-  bottom: 8rpx;
+  top: 8rpx;
+  right: 8rpx;
+  left: auto;
+  bottom: auto;
   padding: 2rpx 10rpx;
   border-radius: 8rpx;
   background: rgba(0, 0, 0, 0.52);
@@ -487,43 +495,27 @@
 }
 
 /* --------------------------------------------------------------------------
- * 日历卡片 ↔ 留言卡片：高度对齐（2026-12-06）
+ * 日历卡片 ↔ 留言卡片：高度对齐（2026-12-07 再调）
  * --------------------------------------------------------------------------
- * 【用户口径】
- *   「『日历』这个卡片没展开的容器的高度，比留言没展开的容器的高度要高一点，
- *     你检查一下，改成一样的。」
+ * 【用户口径】日历卡片改成跟留言卡片一样高。
  *
- * 【实测（预览 flag-notoday，375px 宽的机型）】
- *   .msg-box-card（留言）  高 72px = padding 12px + 内容 48px
- *   .brk-card（日历收起） 高 70px = padding 10px + 内容 50px
- *   → 卡片本身【日历比留言矮 2px】，
- *   但用户看到的是【日历比留言高】——
- *   因为留言卡片上下还带 22px 的 margin（.msg-box-card 自带），
- *   日历卡片上下没有，两边上下留白不对称，
- *   眼睛比的是【整块占位】，结论就反了。
+ * 【为什么还会比留言高】
+ *   留言卡：.msg-box-card padding 24rpx + .msg-entry padding 18rpx
+ *   日历卡：.brk-card 上下 22rpx + .cal-fold-btn 上下 26rpx
+ *   → 折叠按钮那一层多出来的内边距，整卡就比留言高一截。
  *
- * 【修法】
- *   把 .brk-card 的上下 padding 调成 22rpx（=11px），
- *   卡片高度 = 50px 内容 + 22px = 【72px】，跟留言卡片【一模一样】。
- *
- * 【为什么不反过来改 .msg-box-card 去迁就日历】
- *   .msg-box-card 是全站通用样式（app.wxss），
- *   改它会波及首页、广场等所有用到留言卡片的地方；
- *   而 .brk-card 只有目标详情页的日历卡片在用 ——
- *   改【局部】的、不动【全局】的，才是对的。
- *
- * 【文字仍然上下居中】
- *   .cal-fold-btn 是 flex + align-items:center，
- *   padding 加一点点不影响居中。
- *
- * 【为什么这里还有 padding-top / padding-bottom 两条】
- *   .brk-card 继承了 .card 的 padding:32rpx，
- *   这里要的是【上下 22rpx、左右 32rpx】——
- *   所以必须把上下单独覆盖掉，左右保持 .card 原样。
+ * 【修法】两层 padding 直接对齐留言卡：
+ *   .brk-card     → 24rpx 28rpx（同 .msg-box-card）
+ *   .cal-fold-btn → 18rpx 24rpx（同 .msg-entry）
+ *   文字仍靠 flex + align-items:center 居中。
  * --------------------------------------------------------------------- */
 .brk-card {
-  padding-top: 22rpx;
-  padding-bottom: 22rpx;
+  padding: 24rpx 28rpx;
+}
+
+.brk-card .cal-fold-btn {
+  padding: 18rpx 24rpx;
+  box-sizing: border-box;
 }
 
 /* --------------------------------------------------------------------------
@@ -1219,6 +1211,13 @@
  * --------------------------------------------------------------------- */
 .section-today > .note.center {
   margin-bottom: 28rpx;
+  /* ⚠️ 2026-12-07：底色 #FDFAF7 跟页面 #FAF7F4 太近，白块几乎看不见。
+   *   改成透明底 + 虚线框，空态一眼能认出来，又不抢下面目标卡。 */
+  background: transparent;
+  border: 2rpx dashed #D8C7B4;
+  box-sizing: border-box;
+  text-align: center;
+  padding: 36rpx 28rpx;
 }
 
 /* --------------------------------------------------------------------------

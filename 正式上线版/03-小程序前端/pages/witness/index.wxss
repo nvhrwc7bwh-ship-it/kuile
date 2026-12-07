@@ -203,7 +203,45 @@
 }
 
 /* ---------------------------------------------------------------------------
- * 六、候选池模式（mode === 'pool'）里的「邀请」按钮
+ * 六、候选池模式（mode === 'pool'）
+ * ------------------------------------------------------------------------
+ * 【吸顶】导航栏 +「推荐给你」+ 排序分段合进 .pool-head，
+ *   列表单独滚 —— 跟广场 .sq-head 同一套做法。
+ * 【间距】标题和下面的分段控件以前贴得太近，
+ *   用 .pool-title 的 margin-bottom 拉开。
+ * --------------------------------------------------------------------- */
+
+.pool-head {
+  position: sticky;
+  /* top 由 WXML 行内 style 注入 statusBarHeight */
+  z-index: 10;
+  background: #FAF7F4;
+}
+
+/* 取消全局 .navbar 自己的 sticky，避免跟 .pool-head 双层吸顶打架 */
+.pool-nav {
+  position: relative;
+  top: auto;
+  z-index: auto;
+}
+
+.pool-head-body {
+  padding-top: 12rpx;
+  padding-bottom: 20rpx;
+}
+
+/* 「推荐给你」和下面的排序容器拉开一点距离 */
+.pool-title {
+  margin-bottom: 28rpx;
+}
+
+.pool-list-wrap {
+  padding-top: 8rpx;
+  padding-bottom: 40rpx;
+}
+
+/* ---------------------------------------------------------------------------
+ * 六 b、候选池「邀请」按钮
  * ------------------------------------------------------------------------
  * 【尺寸口径：对齐首页「1 个判定等你点」那张卡的「去处理」按钮】
  *   也就是 pages/index/index.wxss 里的 .task-btn：

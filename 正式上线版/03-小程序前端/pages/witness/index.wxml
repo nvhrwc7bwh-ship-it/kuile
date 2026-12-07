@@ -116,19 +116,23 @@
   </block>
 
   <!-- ============ 模式二：见证席候选池 ============
-       demo: PAGES.witnessPool —— 排序维度是可点的分段控件 -->
+       demo: PAGES.witnessPool —— 排序维度是可点的分段控件
+
+       ⚠️ 2026-12-07【标题 + 排序条冻结】
+         跟广场一样：导航栏 /「推荐给你」/ 排序分段合进同一个吸顶容器，
+         列表往下滚时这块不动；标题和下面的分段控件之间留出间距，别贴死。 -->
   <block wx:elif="{{mode === 'pool'}}">
     <view class="status-bar" style="height:{{statusBarHeight}}px"></view>
 
-    <view class="navbar" style="top:{{statusBarHeight}}px">
-      <view class="navbar-back" bindtap="onBack">‹</view>
-      <text class="navbar-title">见证席候选池</text>
-      <view class="navbar-action" style="margin-right:{{capsuleGap}}px"></view>
-    </view>
+    <view class="pool-head" style="top:{{statusBarHeight}}px">
+      <view class="navbar pool-nav">
+        <view class="navbar-back" bindtap="onBack">‹</view>
+        <text class="navbar-title">见证席候选池</text>
+        <view class="navbar-action" style="margin-right:{{capsuleGap}}px"></view>
+      </view>
 
-    <view class="pad">
-      <view class="section">
-        <view class="section-head">
+      <view class="pad pool-head-body">
+        <view class="section-head pool-title">
           <text class="section-title">推荐给你</text>
           <text class="section-sub">{{poolSortDesc}}</text>
         </view>
@@ -144,32 +148,38 @@
              ⚠️ .seg-item 的样式由 components/seg/index.wxss 提供，
                 这里不用再写任何 .seg 相关的样式。 -->
         <k-seg items="{{poolSorts}}" value="{{poolSort}}" bind:change="onPoolSortChange" />
+      </view>
+    </view>
 
-        <view class="list">
-          <view class="row" wx:for="{{poolList}}" wx:key="userId">
-            <view class="avatar avatar-sm" bindtap="goProfile" data-uid="{{item.userId}}">{{item.name[0]}}</view>
-            <view class="row-main" bindtap="goProfile" data-uid="{{item.userId}}">
-              <text class="row-title">{{item.name}}</text>
-              <text class="row-sub">信用 {{item.creditScore}} · 成立率 {{item.witnessRatePct}}% · 见证 {{item.witnessDone}} 次</text>
-            </view>
-            <view class="row-acts" wx:if="{{flagId}}">
-              <!-- ⚠️ 2026-12-04：按钮四态（跟 pages/witnessPool 一致）
-                   已是见证席 / 待接受 / 已报名 → 置灰；邀请 → 可点 -->
-              <!-- ⚠️ 2026-12-05：改用 <view> + .pool-invite
-                   尺寸对齐首页「1 个判定等你点」那张卡的「去处理」按钮
-                   （pages/index/index.wxss 的 .task-btn）。
-                   用 <view> 而不是 <button>：小程序的 button 自带 UA 样式
-                   （line-height:1.55555），跟页面 CSS 打架会把字切掉一截。 -->
-              <view class="pool-invite pool-invite-off" wx:if="{{item.inviteDisabled}}">{{item.inviteBtnText}}</view>
-              <view class="pool-invite" wx:else
-                    bindtap="inviteFromPool" data-uid="{{item.userId}}">{{item.inviteBtnText}}</view>
-            </view>
+    <view class="pad pool-list-wrap">
+      <view class="list">
+        <view class="row" wx:for="{{poolList}}" wx:key="userId">
+          <!-- 有头像 URL 就显示真图，没有才退回首字占位 -->
+          <view class="row-ava tap" bindtap="goProfile" data-uid="{{item.userId}}">
+            <image wx:if="{{item.avatar}}" class="avatar avatar-sm" src="{{item.avatar}}" mode="aspectFill"></image>
+            <view wx:else class="avatar avatar-sm">{{item.name[0]}}</view>
+          </view>
+          <view class="row-main" bindtap="goProfile" data-uid="{{item.userId}}">
+            <text class="row-title">{{item.name}}</text>
+            <text class="row-sub">信用 {{item.creditScore}} · 成立率 {{item.witnessRatePct}}% · 见证 {{item.witnessDone}} 次</text>
+          </view>
+          <view class="row-acts" wx:if="{{flagId}}">
+            <!-- ⚠️ 2026-12-04：按钮四态（跟 pages/witnessPool 一致）
+                 已是见证席 / 待接受 / 已报名 → 置灰；邀请 → 可点 -->
+            <!-- ⚠️ 2026-12-05：改用 <view> + .pool-invite
+                 尺寸对齐首页「1 个判定等你点」那张卡的「去处理」按钮
+                 （pages/index/index.wxss 的 .task-btn）。
+                 用 <view> 而不是 <button>：小程序的 button 自带 UA 样式
+                 （line-height:1.55555），跟页面 CSS 打架会把字切掉一截。 -->
+            <view class="pool-invite pool-invite-off" wx:if="{{item.inviteDisabled}}">{{item.inviteBtnText}}</view>
+            <view class="pool-invite" wx:else
+                  bindtap="inviteFromPool" data-uid="{{item.userId}}">{{item.inviteBtnText}}</view>
           </view>
         </view>
+      </view>
 
-        <view class="empty" wx:if="{{poolList.length === 0 && !loading}}">
-          候选池里还没有人。
-        </view>
+      <view class="empty" wx:if="{{poolList.length === 0 && !loading}}">
+        候选池里还没有人。
       </view>
     </view>
   </block>

@@ -1,0 +1,13 @@
+<!--
+  点赞小烟花（类似 B 站点赞的轻量绽放）
+  · 锚在点击坐标（要用 clientX/Y，别用 pageX —— fixed 定位跟视口对齐）
+-->
+<view class="lb-root" wx:if="{{playing}}" style="left:{{x}}px; top:{{y}}px;" aria-hidden="true">
+  <view class="lb-ring"></view>
+  <view class="lb-ring lb-ring-2"></view>
+  <view class="lb-arm" wx:for="{{dots}}" wx:key="i" style="transform: rotate({{item.a}}deg);">
+    <view class="lb-dot {{item.cls}}" style="background: {{item.c}};"></view>
+  </view>
+  <view class="lb-core"></view>
+  <view class="lb-plus">+1</view>
+</view>

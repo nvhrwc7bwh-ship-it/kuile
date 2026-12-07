@@ -3,12 +3,14 @@
 
   <!-- ============ 导航栏（demo: navRow「目标详情」）============
        本人：右侧「···」菜单
-       围观者：返回键右边是身份条（头像 + 名字），最右边是「押金 ¥X · T档」 -->
+       围观者：返回键右边是身份条（头像 + 名字），最右边是「押金 ¥X · T档」
+       ⚠️ 2026-12-07：右侧必须 margin-right:{{capsuleGap}}px，
+          否则会被微信胶囊（··· / ◉）盖住。 -->
   <view class="navbar" style="top:{{statusBarHeight}}px">
     <view class="navbar-back" bindtap="onBack">‹</view>
     <block wx:if="{{flag.isMine}}">
       <text class="navbar-title">目标详情</text>
-      <view class="navbar-back" bindtap="shareFlag">⋯</view>
+      <view class="navbar-action" style="margin-right:{{capsuleGap}}px" bindtap="shareFlag">⋯</view>
     </block>
     <block wx:else>
       <view class="navbar-title navbar-title-left">
@@ -19,7 +21,7 @@
           <text class="nav-id-name">{{flag.user.name}}</text>
         </view>
       </view>
-      <view class="nav-tier">
+      <view class="nav-tier" style="margin-right:{{capsuleGap}}px">
         <text class="nav-tier-dep">押金 ¥{{flag.depositPaid}}</text>
         <text class="nav-id-sep">·</text>
         <text class="nav-tier-t">{{flag.tier}}</text>
@@ -109,12 +111,12 @@
     <view class="section-head">
       <text class="section-title">{{flag.isMine ? '我今天的照片' : 'Ta 今天的照片'}}</text>
     </view>
+    <!-- ⚠️ 2026-12-07：有几张照片展示几张，不再补虚线空位框 -->
     <view class="today-row" wx:if="{{todayPhotos.length > 0}}">
       <view class="tr-cell" wx:for="{{todayPhotos}}" wx:key="raw">
         <image src="{{item.src}}" mode="aspectFill" bindtap="previewPhoto" data-raw="{{item.raw}}"></image>
         <text class="tr-badge" wx:if="{{item.kind === 'checkin'}}">打卡照</text>
       </view>
-      <view class="tr-cell tr-empty" wx:for="{{todaySlots}}" wx:key="index"></view>
     </view>
     <view class="note center" wx:else>
       <text>今天还没有打卡</text>
@@ -337,7 +339,7 @@
   <view class="pad" wx:if="{{flag.isMine && canCancel}}">
     <view class="fd-cancel">
       <view class="cancel-link" bindtap="cancelFlag">取消这个 Flag</view>
-      <text class="fd-cancel-hint">取消这个 Flag 需按未达标结算，押金不退还</text>
+      <text class="fd-cancel-hint">取消即视为失败，押金将按约定比例扣除</text>
     </view>
   </view>
 
@@ -483,7 +485,7 @@
          · 输入框放进 footer 插槽 —— 固定在底部，不跟着滚
          · scroll-into-view —— 发送成功后滚到最新那条（列表倒序，最新在最上面） -->
   <k-sheet visible="{{showMsg}}"
-           title="留言"
+           title="全部评论"
            badge="{{flag.messages.length}}"
            badge-icon="list"
            scrollable="1"
@@ -547,6 +549,10 @@
       <button class="btn btn-primary btn-xs" size="mini" bindtap="sendReply">发送</button>
     </view>
   </view>
+
+  <!-- 点赞小烟花 -->
+  <k-like-burst show="{{likeBurst.show}}" x="{{likeBurst.x}}" y="{{likeBurst.y}}"
+                bind:done="onLikeBurstDone" />
 </view>
 
 <view class="empty" wx:if="{{loading}}">加载中…</view>

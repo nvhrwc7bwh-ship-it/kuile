@@ -21,11 +21,14 @@
       </view>
     </view>
 
-    <!-- ============ 打卡照（物证）：打卡词 + 照片 + 打卡说明 ============ -->
+    <!-- ============ 打卡照（物证）：打卡词横排 + 照片 + 示例要求 ============
+         ⚠️ 2026-12-08：橙色区压缩；打卡词改一行；入口改名「打卡示例要求」 -->
     <view class="pad">
       <view class="ci-hero">
-        <view class="ci-hero-tag">{{isMakeup ? '补卡打卡词' : '今日打卡词'}}</view>
-        <view class="ci-hero-word">{{randomWord}}</view>
+        <view class="ci-hero-line">
+          <text class="ci-hero-tag">{{isMakeup ? '补卡打卡词：' : '今日打卡词：'}}</text>
+          <text class="ci-hero-word">{{randomWord}}</text>
+        </view>
 
         <!-- 打卡照：拍完才能提交 -->
         <view class="ci-shot">
@@ -38,40 +41,28 @@
           </block>
           <view wx:else class="ci-shot-empty" bindtap="takePhoto">
             <view class="ci-shot-ico">
-              <k-icon name="camera" color="#FFFFFF" size="68" />
+              <k-icon name="camera" color="#FFFFFF" size="56" />
             </view>
             <text class="ci-shot-t">点击拍照</text>
             <text class="ci-shot-s">拍完才能提交打卡</text>
           </view>
         </view>
 
-        <!-- 打卡说明：点开看拍照要求 -->
+        <!-- 打卡示例要求：点开看真实拍照示例 -->
         <view class="fold {{guideOpen ? 'fold-open' : ''}}">
           <view class="fold-btn" bindtap="toggleGuide">
-            <text>打卡说明</text>
+            <text>打卡示例要求</text>
             <k-icon name="chevR" color="rgba(255,255,255,.9)" size="28" />
           </view>
           <view class="fold-body">
-            <view class="fold-inner">
-              <view class="ci-guide">
-                <view class="ci-guide-row">
-                  <view class="ci-guide-ico">
-                    <k-icon name="scale2" color="#FFFFFF" size="32" />
-                  </view>
-                  <view class="ci-guide-body">
-                    <view class="ci-guide-t">体重秤</view>
-                    <view class="ci-guide-s">拍到秤上的读数</view>
-                  </view>
-                </view>
-                <view class="ci-guide-row">
-                  <view class="ci-guide-ico">
-                    <k-icon name="pencil" color="#FFFFFF" size="32" />
-                  </view>
-                  <view class="ci-guide-body">
-                    <view class="ci-guide-t">手写打卡词</view>
-                    <view class="ci-guide-s">把今天的打卡词手写在纸上，一起拍进去</view>
-                  </view>
-                </view>
+            <view class="fold-inner ci-guide-panel">
+              <image class="ci-guide-comic"
+                     src="/images/checkin-example-guide.jpg"
+                     mode="widthFix"
+                     show-menu-by-longpress="{{false}}"></image>
+              <view class="ci-guide-tips">
+                <text>俯视拍脚 + 秤面读数清晰可见</text>
+                <text>手写今天的打卡词（例：花开）一起入镜</text>
               </view>
             </view>
           </view>
@@ -81,30 +72,10 @@
 
     <!-- ⚠️ 2026-12-02：「体重秤读数」输入栏已删除。
          体重改由 AI 直接从打卡照片里的秤面读数识别（后端回写）。
-         —— demo 的打卡页本来就没有这个输入框，
-            体重是照片的一部分（打卡照必须拍到秤），用户不该手填两遍。
-         【打卡说明】里仍然写着「体重秤 · 拍到秤上的读数」，
+         【打卡示例要求】里仍然写着「体重秤 · 拍到秤上的读数」，
          那是在说【照片里要拍到什么】，不是让用户填数字。 -->
 
-    <!-- ============ 心情 / 体悟：可选，最多 15 字 ============ -->
-    <view class="section">
-      <view class="section-head">
-        <text class="section-title">今天的心情 / 体悟</text>
-      </view>
-      <view class="card">
-        <textarea class="note-input"
-                  placeholder-class="ph"
-                  placeholder="例：今天没吃夜宵，坚持第 23 天"
-                  maxlength="{{noteMax}}"
-                  value="{{note}}"
-                  bindinput="onNoteInput"></textarea>
-        <view class="note-foot">
-          <view class="note-count">{{noteLength}} / {{noteMax}}</view>
-        </view>
-      </view>
-    </view>
-
-    <!-- ============ 生活照（可选）：最多 3 张 ============ -->
+    <!-- ============ 生活照（可选）：最多 3 张 —— 放在橙色卡与心情之间 ============ -->
     <view class="section">
       <view class="section-head">
         <text class="section-title">生活照（可选）</text>
@@ -121,6 +92,24 @@
         </view>
         <view class="ex-add" wx:if="{{extraPhotos.length < maxExtraPhotos}}" bindtap="addExtra">
           <k-icon name="plus" color="#857A6F" size="44" />
+        </view>
+      </view>
+    </view>
+
+    <!-- ============ 心情 / 体悟：可选 ============ -->
+    <view class="section">
+      <view class="section-head">
+        <text class="section-title">今天的心情 / 体悟</text>
+      </view>
+      <view class="card">
+        <textarea class="note-input"
+                  placeholder-class="ph"
+                  placeholder="例：今天没吃夜宵，坚持第 23 天"
+                  maxlength="{{noteMax}}"
+                  value="{{note}}"
+                  bindinput="onNoteInput"></textarea>
+        <view class="note-foot">
+          <view class="note-count">{{noteLength}} / {{noteMax}}</view>
         </view>
       </view>
     </view>

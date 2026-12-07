@@ -23,7 +23,7 @@ Page({
       atTop: false,
       gap: 0,
       percent: 0,
-      scale: [{ text: '60' }, { text: '80 优秀' }, { text: '90 卓越' }],
+      scale: [{ text: '60普通' }, { text: '80 优秀' }, { text: '90 卓越' }],
     },
     loading: true,
   },

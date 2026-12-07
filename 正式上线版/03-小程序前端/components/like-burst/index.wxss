@@ -1,0 +1,144 @@
+/* ============================================================================
+ * 点赞烟花 · 明显一点的绽放（仍克制，不铺满屏）
+ * ========================================================================== */
+
+.lb-root {
+  position: fixed;
+  width: 0;
+  height: 0;
+  z-index: 9999;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.lb-ring {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 36rpx;
+  height: 36rpx;
+  margin: -18rpx 0 0 -18rpx;
+  border-radius: 50%;
+  border: 4rpx solid rgba(255, 107, 0, 0.7);
+  animation: lb-ring 0.62s ease-out forwards;
+}
+
+.lb-ring-2 {
+  border-color: rgba(255, 179, 71, 0.55);
+  animation-delay: 0.06s;
+  animation-duration: 0.72s;
+}
+
+.lb-core {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 22rpx;
+  height: 22rpx;
+  margin: -11rpx 0 0 -11rpx;
+  border-radius: 50%;
+  background: #FF6B00;
+  box-shadow: 0 0 28rpx rgba(255, 107, 0, 0.65);
+  animation: lb-core 0.5s ease-out forwards;
+}
+
+.lb-plus {
+  position: absolute;
+  left: 0;
+  top: 0;
+  margin-left: -20rpx;
+  margin-top: -48rpx;
+  font-size: 28rpx;
+  font-weight: 800;
+  color: #FF6B00;
+  text-shadow: 0 2rpx 8rpx rgba(255, 107, 0, 0.35);
+  animation: lb-plus 0.75s ease-out forwards;
+  white-space: nowrap;
+}
+
+.lb-arm {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+}
+
+.lb-dot {
+  position: absolute;
+  left: -8rpx;
+  top: -8rpx;
+  width: 16rpx;
+  height: 16rpx;
+  border-radius: 50%;
+  box-shadow: 0 0 10rpx rgba(255, 107, 0, 0.45);
+  animation: lb-fly 0.7s cubic-bezier(0.15, 0.75, 0.2, 1) forwards;
+}
+
+.lb-dot.big {
+  width: 22rpx;
+  height: 22rpx;
+  left: -11rpx;
+  top: -11rpx;
+  animation-duration: 0.8s;
+}
+
+.lb-dot.tiny {
+  width: 10rpx;
+  height: 10rpx;
+  left: -5rpx;
+  top: -5rpx;
+  animation-duration: 0.55s;
+  border-radius: 3rpx;
+}
+
+@keyframes lb-fly {
+  0% {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+  }
+  60% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-110rpx) scale(0.25);
+    opacity: 0;
+  }
+}
+
+@keyframes lb-ring {
+  0% {
+    transform: scale(0.35);
+    opacity: 0.85;
+  }
+  100% {
+    transform: scale(4.2);
+    opacity: 0;
+  }
+}
+
+@keyframes lb-core {
+  0% {
+    transform: scale(0.5);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(2.2);
+    opacity: 0;
+  }
+}
+
+@keyframes lb-plus {
+  0% {
+    transform: translateY(8rpx) scale(0.6);
+    opacity: 0;
+  }
+  25% {
+    transform: translateY(0) scale(1.15);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-56rpx) scale(1);
+    opacity: 0;
+  }
+}

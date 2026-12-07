@@ -234,18 +234,42 @@
  * ------------------------------------------------------------------------- */
 
 /* ---------------------------------------------------------------------------
- * 六、导航栏右侧按钮
-   *   ⚠️ 全局的 .navbar-action 是 width:64rpx / flex:0 0 64rpx（只够一个按钮），
-   *      这里在「广场」页覆盖 —— 【只影响这一页】，
-   *      写法跟「我的」页（pages/me/index.wxss 的 .navbar-action-multi）一致。
-   *   ⚠️ 2026-12-05：筛选按钮删了，现在只剩【搜索】一个按钮。
-   *      —— 这个覆盖类还得留着：全局的 .navbar-action 固定 64rpx 宽，
-   *         留着这个类就不用改全局样式（别的页面还在用）。
+ * 六、标签行右侧搜索（2026-12-07）
+ *   搜索在「招募中」右边。
+ *   ⚠️ 第一版把 flex:1 写在 .sq-seg 上 —— 那是组件【内部】的类，
+ *      不是本行的 flex 子项；组件宿主按内容撑满，右侧被裁掉，
+ *      「招募中」和搜索都看不见。必须让 .sq-seg-main 当 flex 子项。
  * ------------------------------------------------------------------------- */
-.navbar-action-multi {
-  width: auto;
-  flex: 0 0 auto;
-  gap: 16rpx;
+.sq-seg-row {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.sq-seg-main {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* 组件宿主 + 内部药丸都撑满可收缩的那一列 */
+.sq-seg-main k-seg {
+  display: block;
+  width: 100%;
+}
+
+.sq-seg-row .sq-seg {
+  margin: 0;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.sq-search {
+  flex: 0 0 64rpx;
+  width: 64rpx;
+  height: 64rpx;
 }
 
 /* ---------------------------------------------------------------------------
@@ -313,8 +337,9 @@
   padding: 24rpx 32rpx 20rpx;
 }
 
-/* 只把 margin 归零（位置交给外层 padding），
- * 不碰 .sq-seg 的任何其他样式 —— 药丸的大小、配色、圆角全保持原样 */
+/* 只把 margin 归零（位置交给外层 padding / .sq-seg-row），
+ * 不碰 .sq-seg 的任何其他样式 —— 药丸的大小、配色、圆角全保持原样。
+ * ⚠️ 2026-12-07：搜索挪到行内后，.sq-seg-row .sq-seg 也有 margin:0，这里保留双保险。 */
 .sq-seg-wrap .sq-seg {
   margin: 0;
 }

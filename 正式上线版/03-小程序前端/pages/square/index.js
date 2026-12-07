@@ -89,6 +89,9 @@ Page({
     loadingMore: false,
     hasMore: true,
 
+    /* 点赞烟花：锚在点击坐标，播完熄灭 */
+    likeBurst: { show: false, x: 0, y: 0 },
+
     /* ---- 筛选 ---- */
     /* ⚠️ 2026-12-05：筛选删了，这一组字段（showFilter / filterGroups /
        filter / filterLabel / filterCount）全部删掉。
@@ -301,12 +304,47 @@ Page({
       wx.showToast({ title: '已经点过赞了', icon: 'none', duration: 900 });
       return;
     }
+    /* 先放一小蓬烟花（反馈靠特效，不再弹 toast） */
+    this.playLikeBurst(e);
     api.post('/api/social/flags/' + id + '/like', {}).then(function (res) {
       if (res && res.code === 0) {
-        wx.showToast({ title: res.msg || '已更新', icon: 'none', duration: 900 });
-        that.loadList();
+        /* 本地立刻点亮，不必整页重拉 */
+        const list = (that.data.list || []).map(function (item) {
+          if (item.id !== id) return item;
+          return Object.assign({}, item, {
+            myLike: true,
+            likeCount: (Number(item.likeCount) || 0) + 1,
+          });
+        });
+        that.setData({ list: list });
       }
     });
+  },
+
+  /** 在点击位置播点赞烟花
+   *  ⚠️ 必须用 clientX/Y（视口坐标）：烟花是 position:fixed。
+   *     广场列表常滚动，若用 detail.x/y（页面坐标）特效会偏到屏幕外，
+   *     看起来就像「没效果」。 */
+  playLikeBurst(e) {
+    const t = (e && e.changedTouches && e.changedTouches[0])
+      || (e && e.touches && e.touches[0])
+      || null;
+    let x = t ? t.clientX : 0;
+    let y = t ? t.clientY : 0;
+    /* 兜底：部分机型 tap 只有 detail */
+    if (!x && !y && e && e.detail) {
+      x = Number(e.detail.x) || 0;
+      y = Number(e.detail.y) || 0;
+    }
+    const that = this;
+    this.setData({ likeBurst: { show: false, x: x, y: y } });
+    setTimeout(function () {
+      that.setData({ likeBurst: { show: true, x: x, y: y } });
+    }, 20);
+  },
+
+  onLikeBurstDone() {
+    this.setData({ 'likeBurst.show': false });
   },
 
   toggleSupervise(e) {

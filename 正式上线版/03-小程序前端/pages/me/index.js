@@ -32,7 +32,7 @@ Page({
       atTop: false,
       gap: 0,
       percent: 0,
-      scale: [{ text: '60' }, { text: '80 优秀' }, { text: '90 卓越' }],
+      scale: [{ text: '60普通' }, { text: '80 优秀' }, { text: '90 卓越' }],
     },
     witnessCount: 0,
     witnessPending: 0,
@@ -50,9 +50,8 @@ Page({
     /* 「更多功能」折叠区默认收起（demo: fold() 的默认状态） */
     moreOpen: false,
     /* ⚠️ 2026-12-05【切换账号】按钮要不要显示（内部工具）
-     *   口径：前端的 beta.SHOW_TEST_PANEL 开关。
-     *   —— 那个开关就是「要不要把内测面板展示给用户看」的展示开关，
-     *      内测期间是 true（按钮显示），对外发布前改成 false（按钮消失）。
+     *   口径：beta.SHOW_SWITCH_ACCOUNT（和登录页的 SHOW_TEST_PANEL 分开）。
+     *   2026-12-07：登录页内测卡片已关，切换账号暂时保留方便自己验收。
      *   —— 这里【不再额外发一个请求去问后端】：
      *      万一后端 TEST_MODE 关了但前端开关还开着，
      *      点进去会看到「测试通道未开启」的提示页 —— 不会出错，
@@ -61,7 +60,7 @@ Page({
      *                    + pages/me/index.wxml 里那个按钮
      *                    + pages/switchAccount/ 整个目录
      *                    + app.json 里 "pages/switchAccount/index" 那一行 */
-    showSwitchAccount: beta.SHOW_TEST_PANEL,
+    showSwitchAccount: beta.SHOW_SWITCH_ACCOUNT,
     loading: true,
   },
 
