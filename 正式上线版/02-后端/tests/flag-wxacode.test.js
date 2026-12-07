@@ -68,7 +68,7 @@ function makeMemDb() {
         });
       } else if (/UPDATE\s+`?flag`?\s+SET\s+wxacode_url/i.test(sql)) {
         const f = tables.flag.find(x => x.id === params[1]);
-        if (f && !f.wxacode_url) f.wxacode_url = params[0];
+        if (f) f.wxacode_url = params[0];
       }
       return { affectedRows: 1 };
     },
@@ -90,6 +90,9 @@ mem._tables.flag.push({
   like_count: 0,
 });
 
+/* 当前「小程序码版本」，测试里可切换 */
+const testEnv = { v: 'trial' };
+
 /* ---- 替身：微信 / COS ---- */
 const wechatMpPath = require.resolve(path.join(root, 'src/services/wechatMp'));
 const cosPath = require.resolve(path.join(root, 'src/services/cos'));
@@ -104,6 +107,7 @@ require.cache[wechatMpPath] = {
       return Buffer.from([0x89, 0x50, 0x4e, 0x47]); /* PNG 头 */
     },
     getAccessToken: async function () { return 'tok'; },
+    resolveEnvVersion: function () { return testEnv.v; },
   },
 };
 require.cache[cosPath] = {
@@ -111,8 +115,8 @@ require.cache[cosPath] = {
   filename: cosPath,
   loaded: true,
   exports: {
-    putObject: async function () {
-      return { url: 'https://cos.example/wxacode/' + FL + '.png' };
+    putObject: async function (buf, key) {
+      return { url: 'https://cos.example/' + key };
     },
   },
 };
@@ -153,6 +157,16 @@ async function run() {
     const r = await svc.getOrCreateWxacode(FL);
     assert.strictEqual(r.created, false);
     assert.ok(r.url);
+  });
+
+  await test('切换小程序码版本后会重新生成（不复用旧版本的码）', async function () {
+    testEnv.v = 'release';
+    const r = await svc.getOrCreateWxacode(FL);
+    assert.strictEqual(r.created, true);
+    assert.ok(r.url.indexOf('/wxacode/release/') >= 0);
+    const r2 = await svc.getOrCreateWxacode(FL);
+    assert.strictEqual(r2.created, false);
+    testEnv.v = 'trial';
   });
 
   await test('生成码时筹备期自动开招募', async function () {

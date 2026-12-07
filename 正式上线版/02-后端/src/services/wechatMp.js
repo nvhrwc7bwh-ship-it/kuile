@@ -86,8 +86,7 @@ async function getWxaCodeUnlimited(p) {
     throw new BizError(ERR.PARAM, '小程序码 scene 无效（1~32 字符）');
   }
   const page = String(p.page || 'pages/flag/index').replace(/^\//, '');
-  const envVersion = p.envVersion
-    || (config.env === 'production' ? 'release' : 'trial');
+  const envVersion = resolveEnvVersion(p.envVersion);
 
   const token = await getAccessToken();
   const url = 'https://api.weixin.qq.com/wxa/getwxacodeunlimit?access_token='
@@ -136,6 +135,17 @@ async function getWxaCodeUnlimited(p) {
   return buf;
 }
 
+/**
+ * 小程序码要打开的版本
+ *   显式传入 > .env 的 WXACODE_ENV_VERSION > 生产 release / 其它 trial
+ */
+function resolveEnvVersion(explicit) {
+  const ok = ['release', 'trial', 'develop'];
+  const v = String(explicit || config.wechat.wxacodeEnv || '').toLowerCase();
+  if (ok.indexOf(v) >= 0) return v;
+  return config.env === 'production' ? 'release' : 'trial';
+}
+
 /** 测试用：清掉 token 缓存 */
 function _clearTokenCacheForTest() {
   tokenCache = null;
@@ -144,5 +154,6 @@ function _clearTokenCacheForTest() {
 module.exports = {
   getAccessToken,
   getWxaCodeUnlimited,
+  resolveEnvVersion,
   _clearTokenCacheForTest,
 };

@@ -57,6 +57,10 @@ const config = {
   wechat: {
     appid: req('WECHAT_APPID', ''),
     appsecret: req('WECHAT_APPSECRET', ''),
+    /* 立据小程序码打开的小程序版本：release（正式）/ trial（体验）/ develop（开发）
+     *   不配 = 生产环境用 release、其它环境用 trial。
+     *   ⚠️ 小程序还没发布成「正式版」时必须配 trial，否则扫码会提示「小程序未发布」。 */
+    wxacodeEnv: req('WXACODE_ENV_VERSION', ''),
   },
   db: {
     /* 【自建 MySQL】默认连本机 —— 数据库和后端在同一台服务器上，

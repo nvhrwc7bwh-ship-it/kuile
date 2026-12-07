@@ -75,7 +75,11 @@ async function getOrCreateWxacode(flagId) {
     }
   }
 
-  if (f.wxacode_url) {
+  /* 码里带「版本」（正式/体验/开发）。缓存只在版本一致时复用，
+   * 否则从体验版切到正式版后，旧码还指着体验版，扫了打不开。 */
+  const env = wechatMp.resolveEnvVersion();
+  const keyMark = '/wxacode/' + env + '/';
+  if (f.wxacode_url && String(f.wxacode_url).indexOf(keyMark) >= 0) {
     return { url: f.wxacode_url, created: false };
   }
 
@@ -86,16 +90,14 @@ async function getOrCreateWxacode(flagId) {
   const png = await wechatMp.getWxaCodeUnlimited({
     scene: flagId,
     page: FLAG_PAGE,
+    envVersion: env,
   });
 
-  const key = 'wxacode/' + flagId + '.png';
+  const key = 'wxacode/' + env + '/' + flagId + '.png';
   const uploaded = await cos.putObject(png, key, 'image/png');
   const url = uploaded.url;
 
-  await db.execute(
-    'UPDATE flag SET wxacode_url = ? WHERE id = ? AND (wxacode_url = \'\' OR wxacode_url IS NULL)',
-    [url, flagId]
-  );
+  await db.execute('UPDATE flag SET wxacode_url = ? WHERE id = ?', [url, flagId]);
 
   logger.info('Flag 小程序码已生成', { flagId, key, size: png.length });
   return { url: url, created: true };
