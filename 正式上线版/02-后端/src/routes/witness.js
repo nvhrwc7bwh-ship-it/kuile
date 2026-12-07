@@ -180,14 +180,19 @@ async function buildWitnessGroup(flagId, viewerId) {
      *   现在有 passed_at 就用它算，没有（老数据）自动退回节点日。
      *   详见 rules.js 的 judgeDeadlineByCheckin() 与 migrations/009。 */
     const nodeDate = addDays(f.start_date, day - 1);
-    const deadlineAt = R.judgeDeadlineByCheckin(ck ? ck.passed_at : null, nodeDate);
+    /* ⚠️ 2026-12-07：倒计时只有【这天的打卡审核通过之后】才开始算。
+     *   没打卡 / AI 还没判完 / 断卡 → 没有截止时间（不能再按节点日倒推，
+     *   否则筹备期刚结束，起始称重的倒计时就出现了）。
+     *   老数据（status=ok 但 passed_at 为 NULL）仍退回按节点日算。 */
+    const windowStarted = !!(ck && ck.status === 'ok');
+    const deadlineAt = windowStarted ? R.judgeDeadlineByCheckin(ck.passed_at, nodeDate) : null;
 
     /* ⚠️【延迟公示】（参数表 4.3）
      *   判定窗口内（48h）只看见【自己的】判定 + 见证门槛进度，
      *   看不见别人判了什么 —— 否则大家会互相抄。
      *   窗口关闭之后，才一次性公示全员判定。
      *   所以这里先算「窗口是否已关闭」，前端据此决定要不要展示 votes。 */
-    const closed = new Date(deadlineAt).getTime() <= Date.now();
+    const closed = windowStarted ? new Date(deadlineAt).getTime() <= Date.now() : false;
 
     return {
       index: idx,
@@ -196,7 +201,9 @@ async function buildWitnessGroup(flagId, viewerId) {
       date: nodeDate,
       state,
       deadlineAt,
-      deadlineText: judgeDeadlineText(deadlineAt, !!mine),
+      deadlineText: windowStarted
+        ? judgeDeadlineText(deadlineAt, !!mine)
+        : (mine ? '已判定' : (state === 'fail' ? '发起人断卡' : '打卡审核通过后开始倒计时')),
       closed,
       /* 我在这一步的判定（pass / cheat / doubt / null）*/
       mine: mine ? mine.decision : null,
@@ -279,7 +286,7 @@ async function buildWitnessGroup(flagId, viewerId) {
   let pending = null;
   if (!flagEnded) {
     for (const n of nodes) {
-      if (n.state === 'future') continue;
+      if (n.state === 'future' || n.state === 'fail') continue;
       if (!n.mine) { pending = n; break; }
     }
   }
@@ -792,6 +799,12 @@ router.post('/verdict', requireAuth, async (req, res, next) => {
         logger.warn('见证判定转人工复核入队失败（后台会自动补扫）', { flagId, err: e.message });
       }
     }
+
+    /* ⚠️ 2026-12-07：最后一个节点的最后一票投完、又没有待审的人工审核 → 立刻结算
+     *   （时机规则见 services/settleSchedule.js；没到时机这里什么都不做，
+     *    定时任务会按点兜底）。要放在「转人工审核入队」之后：
+     *   这一票是作弊 / 存疑时，审核单已经入队，结算会等审核结果。 */
+    await flagService.trySettleIfReady(flagId);
 
     res.json(ok(null, '判定已提交'));
   } catch (e) {

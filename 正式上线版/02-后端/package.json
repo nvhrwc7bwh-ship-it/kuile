@@ -13,7 +13,7 @@
     "backfill:interactions": "node scripts/backfill-interactions.js",
     "cleanup:test": "node scripts/cleanup-test-users.js",
     "cleanup:test:code": "node scripts/cleanup-test-code.js",
-    "test": "node tests/rules.test.js && node tests/witnessBar.test.js && node tests/e2e-witness-bar.js && node tests/witness-evidence.test.js && node tests/objection-guard.test.js && node tests/audit-by-event.test.js && node tests/witness-panel.test.js && node tests/witness-apply.test.js && node tests/flag-wxacode.test.js && node tests/cos-sign.test.js && node tests/schema-check.js && node tests/check-columns.js && node tests/check-dup-columns.js && node tests/flow.test.js && node tests/beta-deposit.test.js && node tests/regression.test.js && node tests/phase2.test.js && node tests/test-account.test.js && node tests/cn-param.test.js && node tests/e2e-test-account.js && node tests/seed-witness-pool.test.js && node tests/interaction-count.test.js && node tests/witness-recruit.test.js && node tests/recruit-prep-only.test.js && node tests/flag-phase.test.js && node tests/witness-slot-tier.test.js && node tests/witness-settled-pending.test.js && node tests/judge-count.test.js && node tests/wechat-login.test.js && node tests/notif-unread.test.js && node tests/migration-007.test.js && node tests/run-smoke.js",
+    "test": "node tests/rules.test.js && node tests/witnessBar.test.js && node tests/e2e-witness-bar.js && node tests/witness-evidence.test.js && node tests/objection-guard.test.js && node tests/audit-by-event.test.js && node tests/witness-panel.test.js && node tests/witness-apply.test.js && node tests/flag-wxacode.test.js && node tests/cos-sign.test.js && node tests/schema-check.js && node tests/check-columns.js && node tests/check-dup-columns.js && node tests/flow.test.js && node tests/beta-deposit.test.js && node tests/regression.test.js && node tests/phase2.test.js && node tests/test-account.test.js && node tests/cn-param.test.js && node tests/e2e-test-account.js && node tests/seed-witness-pool.test.js && node tests/interaction-count.test.js && node tests/witness-recruit.test.js && node tests/recruit-prep-only.test.js && node tests/flag-phase.test.js && node tests/settle-schedule.test.js && node tests/witness-slot-tier.test.js && node tests/witness-settled-pending.test.js && node tests/judge-count.test.js && node tests/wechat-login.test.js && node tests/notif-unread.test.js && node tests/migration-007.test.js && node tests/run-smoke.js",
     "test:rules": "node tests/rules.test.js",
     "test:witnessbar": "node tests/witnessBar.test.js",
     "test:e2e-witnessbar": "node tests/e2e-witness-bar.js",
@@ -41,6 +41,7 @@
     "test:witness-recruit": "node tests/witness-recruit.test.js",
     "test:recruit-prep-only": "node tests/recruit-prep-only.test.js",
     "test:flag-phase": "node tests/flag-phase.test.js",
+    "test:settle-schedule": "node tests/settle-schedule.test.js",
     "test:witness-settled": "node tests/witness-settled-pending.test.js",
     "test:judge-count": "node tests/judge-count.test.js",
     "test:smoke": "node tests/run-smoke.js"

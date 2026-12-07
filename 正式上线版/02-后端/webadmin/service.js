@@ -40,6 +40,7 @@ const { issueToken } = require('../src/middleware/auth');
 const { newId, BizError, ERR } = require('../src/utils');
 const R = require('../src/domain/rules');
 const auditQueue = require('../src/services/auditQueue');
+const postReview = require('../src/services/postReview');
 
 /* ---------------------------------------------------------------------------
  * 一、常量
@@ -993,6 +994,19 @@ async function reviewEvent(a, approved, p, note) {
     }
   }
 
+  /* ---- ②b 不通过，但这一局已经结算了 → 事后补扣（2026-12-07）----
+   *   人工审核最多拦结算 24 小时；超时没处理会先按「没作弊」结算，
+   *   这里审核员判了「不通过」就补扣：撤销结算时入账的分，改按作弊 -30 /
+   *   普通失败扣，这一局改成失败。只执行一次（service 内部有幂等）。 */
+  let postInfo = null;
+  if (!approved && (flag.status === 'success' || flag.status === 'failed')) {
+    try {
+      postInfo = await postReview.applyPostSettleReject(flag.id, { nature: nature, checkinId: ck.id });
+    } catch (e) {
+      logger.error('事件审核：事后补扣失败', { auditId: a.id, flagId: flag.id, err: e.message });
+    }
+  }
+
   /* ---- ③ 异议逐条定性 ---- */
   await db.execute(
     `UPDATE objection
@@ -1052,6 +1066,9 @@ async function reviewEvent(a, approved, p, note) {
     ownerText = '平台审核认定你' + dayText + '的打卡' + (nature === 'cheat' ? '存在造假' : '不符合要求')
       + '，目标已终止并判负'
       + (od !== null ? '，你的信用分 ' + (od > 0 ? '+' : '') + od : '') + '。';
+  } else if (postInfo && postInfo.applied) {
+    ownerText = '平台审核认定你' + dayText + '的打卡' + (nature === 'cheat' ? '存在造假' : '不符合要求')
+      + '，这一局已改判失败，你的信用分 ' + (postInfo.delta > 0 ? '+' : '') + postInfo.delta + '（已撤销结算时入账的分并重新计算）。';
   } else {
     ownerText = '平台审核认定你' + dayText + '的打卡' + (nature === 'cheat' ? '存在造假' : '不符合要求') + '。';
   }
@@ -1098,6 +1115,11 @@ async function reviewEvent(a, approved, p, note) {
     nature: nature || null, objections: (objs || []).length,
     credited: Object.keys(deltas).length, terminated: terminated,
   });
+
+  /* ---- ⑥ 审核出结果了 → 这一局如果在等它，现在就可以结算（不用等定时任务）---- */
+  if (!terminated && flag.status === 'running') {
+    await flagService.trySettleIfReady(flag.id);
+  }
 
   return {
     auditId: a.id,

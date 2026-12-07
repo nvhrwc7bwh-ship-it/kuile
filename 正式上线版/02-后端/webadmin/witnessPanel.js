@@ -197,8 +197,10 @@ async function buildFlagView(f, opt) {
         if (p.photo_url && photos.indexOf(p.photo_url) < 0) photos.push(p.photo_url);
       });
     }
-    const deadlineAt = R.judgeDeadlineByCheckin(ck ? ck.passed_at : null, nodeDate);
-    const closed = new Date(deadlineAt).getTime() <= Date.now();
+    /* 2026-12-07：倒计时从「这天打卡审核通过」才开始算；没通过 → 没有截止时间 */
+    const windowStarted = !!(ck && ck.status === 'ok');
+    const deadlineAt = windowStarted ? R.judgeDeadlineByCheckin(ck.passed_at, nodeDate) : null;
+    const closed = windowStarted ? new Date(deadlineAt).getTime() <= Date.now() : false;
 
     const nv = (verdicts || []).filter(function (v) {
       return Number(v.node_index) === idx && v.decision;

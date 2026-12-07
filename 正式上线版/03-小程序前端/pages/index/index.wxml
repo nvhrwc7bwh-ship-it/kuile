@@ -282,7 +282,7 @@
         </view>
         <view class="row-main">
           <text class="row-title">{{item.title}}</text>
-          <text class="row-sub">{{item.days}} 天已打完 · 等待见证结果，出结果后自动结算</text>
+          <text class="row-sub">{{item.days}} 天已打完 · {{item.estimateText ? '等待见证结果，' + item.estimateText : '等待见证结果，出结果后自动结算'}}</text>
         </view>
         <text class="tag tag-amber">待结算</text>
       </view>
@@ -468,6 +468,16 @@
 
     <text class="rc-tip">点头像（或名字）<text class="rc-tip-b">进他的主页</text> —— 信用分、成立率、见证次数都在里面，看完再决定接不接受。</text>
   </k-sheet>
+
+  <!-- 见证席有人提出作弊质疑 → 转人工审核（2026-12-07）
+       只在【自己的首页】弹，不在广场公布；每一次质疑只弹一次（点「知道了」后记住）。
+       审核期间用户照常打卡，不受影响。 -->
+  <k-dialog visible="{{reviewPopup.visible}}"
+             title="转为人工审核"
+             content="{{reviewPopup.content}}"
+             confirm-text="知道了"
+             show-cancel="{{false}}"
+             bind:confirm="closeReviewPopup" />
 
   <!-- 产品说明弹层 -->
   <k-dialog visible="{{showAbout}}"

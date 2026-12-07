@@ -174,14 +174,20 @@ function buildWitnessBar(w) {
 
   /* ---- 判定通过 → 消失 ---- */
   if (w.outcome === 'pass') return null;
+  /* ---- 2026-12-07：人工审核已判「通过」→ 质疑已被平台澄清，消失 ---- */
+  if (w.review === 'approved') return null;
 
-  /* ---- 判定作弊 ---- */
+  /* ---- 判定作弊 ----
+   * ⚠️ 2026-12-07：见证席判「作弊」不再直接成立，而是转人工审核（24 小时内出结果），
+   *   所以文案是「见证席有人提出作弊质疑 · 已转人工审核」，不再说「被判定作弊」。 */
   if (w.outcome === 'cheat') {
+    const reviewDeadline = Number(w.reviewDeadlineAt) || 0;
+    const remain = reviewDeadline > Date.now() ? dateUtil.fmtDurationHours(reviewDeadline) : '';
     return {
       cls: 'wb-cheat',
       icon: 'alert',
-      title: nodeName + '被判定作弊',
-      sub: judged + ' 位见证席判作弊' + (shouldJudge ? '（共 ' + shouldJudge + ' 位）' : ''),
+      title: nodeName + '见证席有人提出作弊质疑',
+      sub: '已转人工审核' + (remain ? ' · 审核剩余 ' + remain : ' · 审核仍在处理'),
       poll: false,
     };
   }
@@ -192,7 +198,7 @@ function buildWitnessBar(w) {
       cls: 'wb-doubt',
       icon: 'helpCircle',
       title: nodeName + '有见证席存疑',
-      sub: judged + ' 位见证席判存疑' + (shouldJudge ? '（共 ' + shouldJudge + ' 位）' : ''),
+      sub: '已转人工审核',
       poll: false,
     };
   }
@@ -382,8 +388,25 @@ function splitMyFlags(list) {
     return f.status === 'prep' || f.status === 'running';
   });
   const live = active.filter(function (f) { return !f.waitingSettle; });
-  const waiting = active.filter(function (f) { return !!f.waitingSettle; });
+  const waiting = active.filter(function (f) { return !!f.waitingSettle; }).map(function (f) {
+    return Object.assign({}, f, { estimateText: settleEstimateText(f.settleEstimateAt) });
+  });
   return { main: live.length ? live[0] : null, waiting: waiting };
+}
+
+/**
+ * 「预计 X 时结算」（后端按见证 / 审核进度算好 settleEstimateAt，前端只负责显示）
+ *   · 已经到点 / 马上到点 → 「即将结算」
+ *   · 否则 → 「预计 12-09 18:30 结算」
+ *   · 没有预计时间 → ''（页面用通用文案兜底）
+ */
+function settleEstimateText(ts) {
+  const t = Number(ts) || 0;
+  if (!t) return '';
+  if (t <= Date.now() + 60000) return '即将结算';
+  const d = new Date(t);
+  const p = function (n) { return n < 10 ? '0' + n : '' + n; };
+  return '预计 ' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()) + ' 结算';
 }
 
 Page({
@@ -394,6 +417,8 @@ Page({
     canCreate: true,
     /* 待结算的局（最后一天已打卡通过，等见证结果）—— 首页小卡 */
     waitingFlags: [],
+    /* 「见证席有人提出作弊质疑 → 转人工审核」弹窗 */
+    reviewPopup: { visible: false, key: '', content: '' },
     breakWarn: '',
     loading: true,
     notifUnread: 0,
@@ -620,6 +645,9 @@ Page({
 
       /* 「我见证的 Flag」区块（三种状态都显示）+ 见证席待办 */
       that.setData(buildWitnessData(res[2]));
+
+      /* 见证席有人提出作弊质疑 → 转人工审核：弹一次提醒（所有局都查，含待结算的）*/
+      that.maybeShowReviewPopup(list);
 
       /* 筹备期才启动倒计时 */
       if (main && main.status === 'prep') {
@@ -1026,5 +1054,52 @@ Page({
 
   closeAbout() {
     this.setData({ showAbout: false });
+  },
+
+  /* ---------------- 「转人工审核」弹窗（2026-12-07）---------------- */
+
+  /**
+   * 见证席有人判了「作弊」→ 这一条打卡转人工审核，首页弹一次提醒
+   * ---------------------------------------------------------------------------
+   * 数据源：GET /api/flags/my 每个局的 reviewHint（后端算好，审核出结果后就没了）。
+   * · 搜所有局（包括「待结算」的）——只要有一个有质疑就弹；
+   * · 每一次质疑（key = 打卡 + 审核创建时间）只弹一次，点「知道了」后写进本地；
+   * · 只在自己的首页弹，广场 / 别人看不到。
+   */
+  maybeShowReviewPopup(list) {
+    const hints = (list || []).map(function (f) { return f.reviewHint; }).filter(Boolean);
+    if (!hints.length) {
+      if (this.data.reviewPopup && this.data.reviewPopup.visible) {
+        this.setData({ 'reviewPopup.visible': false });
+      }
+      return;
+    }
+    let seen = [];
+    try { seen = wx.getStorageSync('reviewPopupSeen') || []; } catch (e) { seen = []; }
+    const h = hints.filter(function (x) { return seen.indexOf(x.key) < 0; })[0];
+    if (!h || (this.data.reviewPopup && this.data.reviewPopup.visible)) return;
+
+    const left = Number(h.deadlineAt) - Date.now();
+    const remain = left > 0 ? dateUtil.fmtDurationHours(h.deadlineAt) : '';
+    this.setData({
+      reviewPopup: {
+        visible: true,
+        key: h.key,
+        content: h.nodeName + '，见证席有人提出作弊质疑，转为人工审核。\n'
+          + (remain ? '人工审核剩余 ' + remain + '。' : '人工审核仍在处理中。')
+          + '\n审核期间你可以照常打卡，不受影响；审核结果出来后会通知你。',
+      },
+    });
+  },
+
+  closeReviewPopup() {
+    const key = this.data.reviewPopup && this.data.reviewPopup.key;
+    if (key) {
+      let seen = [];
+      try { seen = wx.getStorageSync('reviewPopupSeen') || []; } catch (e) { seen = []; }
+      if (seen.indexOf(key) < 0) seen.push(key);
+      try { wx.setStorageSync('reviewPopupSeen', seen.slice(-50)); } catch (e) {}
+    }
+    this.setData({ 'reviewPopup.visible': false });
   },
 });

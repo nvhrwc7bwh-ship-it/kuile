@@ -19,6 +19,7 @@ const { newId, BizError, ERR, todayStr, addDays, normalizeWeight } = require('..
 const aiReview = require('./aiReview');
 const { closeRecruitOfFlag } = require('./recruitService');
 const flagPhase = require('./flagPhase');
+const settleSchedule = require('./settleSchedule');
 
 /* ---------------------------------------------------------------------------
  * 体重上限（2026-12-06 新增）
@@ -806,16 +807,47 @@ async function syncLifecycles() {
     }
   }
 
-  /* ---- 3. 结束日 → 结算 ---- */
-  const due = await db.query(
-    `SELECT * FROM flag WHERE status = 'running' AND end_date < ?`,
-    [todayStr(now)]
-  );
-  for (const f of due) {
-    await settleFlag(f.id, { reason: 'auto', cheatEstablished: false });
+  /* ---- 3. 结算（2026-12-07 新口径：看见证有没有判完 / 有没有人工审核在等）----
+   *   不再是「结束日一过就结算」，时机见 services/settleSchedule.js：
+   *     没见证席 / 最后一天没通过 → 结束日第二天；
+   *     见证席都投完且没有待审 → 最后一票投完立刻；
+   *     有人没投但没质疑 → 最后一天通过 + 48 小时；
+   *     有人工审核待处理 → 等审核结果（最多拦 24 小时）。 */
+  const live = await db.query(`SELECT * FROM flag WHERE status = 'running'`);
+  const ctx = await settleSchedule.loadContext(live);
+  let settledCount = 0;
+  for (const f of live) {
+    try {
+      if (!settleSchedule.plan(f, ctx, now.getTime()).ready) continue;
+      await settleFlag(f.id, { reason: 'auto', cheatEstablished: false });
+      settledCount++;
+    } catch (e) {
+      logger.warn('结算跳过（该局出错，其它局不受影响）', { flagId: f.id, err: e.message });
+    }
   }
 
-  return { prep: prepFlags.length, running: running.length, settled: due.length };
+  return { prep: prepFlags.length, running: running.length, settled: settledCount };
+}
+
+/**
+ * 这一局现在能结算就结算（投票投完 / 人工审核出结果之后调用，不用等定时任务）
+ * ---------------------------------------------------------------------------
+ *   · 没到时机 → 什么都不做
+ *   · 出错只记日志，不影响调用方（投票 / 审核本身已经成功了）
+ * @returns {Promise<boolean>} 是否真的结算了
+ */
+async function trySettleIfReady(flagId) {
+  try {
+    const f = await db.queryOne('SELECT * FROM flag WHERE id = ?', [flagId]);
+    if (!f || f.status !== 'running') return false;
+    const ctx = await settleSchedule.loadContext([f]);
+    if (!settleSchedule.plan(f, ctx, Date.now()).ready) return false;
+    const r = await settleFlag(flagId, { reason: 'auto', cheatEstablished: false });
+    return !(r && r.skipped);
+  } catch (e) {
+    logger.warn('即时结算检查失败（定时任务会兜底）', { flagId, err: e.message });
+    return false;
+  }
 }
 
 /* ===========================================================================
@@ -1591,7 +1623,11 @@ async function settleFlag(flagId, opt = {}) {
       const nodeVerdicts = verdicts.filter(v => v.node_index === n);
       const agg = R.aggregateVerdict(nodeVerdicts);
       nodeAggs.push({ node: n, agg });
-      if (agg.cheat) cheatEstablished = true;
+      /* ⚠️ 2026-12-07：见证席投「作弊 / 存疑」不再直接算作弊成立 ——
+       *   那只会把这条打卡转人工审核（routes/witness.js /verdict）。
+       *   作弊成立只能由人工审核「不通过 + 造假」认定，走 opt.cheatEstablished。
+       *   （人工审核 24 小时内没处理 → 先按没作弊结算，之后审核不通过再事后补扣，
+       *     见 services/postReview.js） */
     }
 
     /* ---- 2. 有效档位（只降不升） ---- */
@@ -1803,6 +1839,7 @@ module.exports = {
   getFlag,
   submitCheckin,
   settleFlag,
+  trySettleIfReady,
   cancelFlag,
   syncLifecycles,
   applyVerdict,

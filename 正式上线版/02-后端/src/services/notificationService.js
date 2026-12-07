@@ -57,8 +57,9 @@ const TYPE_ICON = {
 /** 判定结果 → 一句话说明（demo: VERDICT_RESULT_TEXT） */
 const VERDICT_RESULT_TEXT = {
   pass: '判定通过 · 分值待结算',
-  doubt: '判定存疑 · 分值待结算',
-  cheat: '判定作弊成立 · 分值待结算',
+  /* 2026-12-07：判作弊 / 存疑不再「直接成立」，而是转人工审核，结果出来才算分 */
+  doubt: '判定存疑 · 已转人工审核',
+  cheat: '已转人工审核',
 };
 
 const VERDICT_LABEL = { pass: '判定通过', doubt: '判定存疑', cheat: '判定作弊' };

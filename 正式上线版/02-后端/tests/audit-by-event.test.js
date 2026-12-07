@@ -107,9 +107,11 @@ async function seedCheckin(flagId, dayIndex, isNode) {
   await memDb.execute(
     `INSERT INTO checkin
        (id, flag_id, user_id, day_index, check_date, weight, photo_url,
-        random_word, note, status, is_node_day)
-     VALUES (?, ?, ?, ?, ?, 70, 'http://x/p.jpg', '词', '', 'ok', ?)`,
-    [id, flagId, OWNER, dayIndex, dayDate(dayIndex), isNode ? 1 : 0]
+        random_word, note, status, is_node_day, passed_at)
+     VALUES (?, ?, ?, ?, ?, 70, 'http://x/p.jpg', '词', '', 'ok', ?, ?)`,
+    /* passed_at = 刚刚通过：见证窗口（48 小时）还开着，局不会因为「窗口已关」被立刻结算
+     *  （2026-12-07 新结算口径：最后一天通过后，窗口没关 / 还有人没投就要等） */
+    [id, flagId, OWNER, dayIndex, dayDate(dayIndex), isNode ? 1 : 0, new Date()]
   );
   return id;
 }

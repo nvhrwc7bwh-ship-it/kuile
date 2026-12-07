@@ -19,6 +19,7 @@ const { ok, BizError, ERR, newId, normalizeWeight, todayStr, addDays } = require
 const R = require('../domain/rules');
 const flagService = require('../services/flagService');
 const flagPhase = require('../services/flagPhase');
+const settleSchedule = require('../services/settleSchedule');
 
 const router = express.Router();
 
@@ -417,7 +418,7 @@ router.get('/my', requireAuth, async (req, res, next) => {
      * ⚠️ 一次查完所有局的打卡，内存里再按 flag_id + day_index 匹配 —— 避免 N+1。 */
     const allCheckins = rows.length
       ? await db.query(
-          `SELECT flag_id, day_index, status, passed_at FROM checkin
+          `SELECT id, flag_id, day_index, status, passed_at FROM checkin
             WHERE flag_id IN (${rows.map(() => '?').join(',')})`,
           rows.map(f => f.id)
         )
@@ -440,7 +441,11 @@ router.get('/my', requireAuth, async (req, res, next) => {
     /* flag_id → Set(day_index) —— 只放「打卡成立」的（ok / pending）
      * ⚠️ 用白名单而不是黑名单 —— 将来 checkin.status 加了新枚举值，
      *    新的状态会自动被当成「没打卡」（不显示），这是安全的方向。 */
-    const CHECKIN_OK_STATUS = ['ok', 'pending'];
+    /* ⚠️ 2026-12-07：只认 'ok'（AI 审核已通过）。
+     *   见证倒计时「打卡审核通过才开始算」—— pending（还没打卡 / AI 还没判完）
+     *   不能进入见证环节，否则会按节点日倒推出一个根本没开始的倒计时
+     *   （比如筹备期一结束，起始称重的倒计时就出现了）。 */
+    const CHECKIN_OK_STATUS = ['ok'];
     const checkedDaysByFlag = new Map();
     allCheckins.forEach(function (c) {
       if (CHECKIN_OK_STATUS.indexOf(c.status) < 0) return;
@@ -457,6 +462,29 @@ router.get('/my', requireAuth, async (req, res, next) => {
       if (!c.passed_at) return;
       passedAtByFlagDay.set(c.flag_id + '#' + Number(c.day_index), c.passed_at);
     });
+
+    /* ---- 【2026-12-07】人工审核情况（首页弹窗 / 见证条要用）----
+     *   flag_id#day_index → 打卡 id；打卡 id → 最近一次审核 {status, createdAt}。
+     *   审核单元是「单条打卡」（services/auditQueue.js），24 小时内没处理就不再拦结算。 */
+    const ckIdByFlagDay = new Map();
+    allCheckins.forEach(function (c) {
+      ckIdByFlagDay.set(c.flag_id + '#' + Number(c.day_index), c.id);
+    });
+    const auditByCheckin = new Map();
+    if (allCheckins.length) {
+      const auditRows = await db.query(
+        `SELECT biz_id, status, created_at FROM audit
+          WHERE biz_type = 'checkin' AND biz_id IN (${allCheckins.map(() => '?').join(',')})
+          ORDER BY created_at ASC`,
+        allCheckins.map(c => c.id)
+      );
+      (auditRows || []).forEach(function (a) {
+        auditByCheckin.set(a.biz_id, {
+          status: a.status,
+          createdAt: new Date(a.created_at).getTime(),
+        });
+      });
+    }
 
     /* ---- 【只读补充】首页四格的「收到申请 / 待接受」----
      * ⚠️ 2026-12-04 新增。纯查询，不写库、不碰押金、不碰状态机。
@@ -631,6 +659,34 @@ router.get('/my', requireAuth, async (req, res, next) => {
       shouldJudgeByFlag.set(w.flag_id, (shouldJudgeByFlag.get(w.flag_id) || 0) + 1);
     });
 
+    /* ---- 【2026-12-07】待结算的「预计结算时间」+ 首页「转人工审核」弹窗数据 ---- */
+    const settleCtx = await settleSchedule.loadContext(
+      rows.filter(function (f) { return f.status === 'running' && lastOkSet.has(f.id); })
+    );
+    function reviewHintOf(f) {
+      const period = R.PERIODS[f.period_days];
+      if (!period) return null;
+      const names = R.nodeNames(Number(f.period_days));
+      for (let i = 0; i < period.nodeDays.length; i++) {
+        const ckId = ckIdByFlagDay.get(f.id + '#' + period.nodeDays[i]);
+        const au = ckId ? auditByCheckin.get(ckId) : null;
+        if (!au || au.status !== 'pending') continue;
+        /* 只有见证席有人判了「作弊」才弹（存疑 / 用户异议不弹）*/
+        const cheatVotes = (verdictsByFlag.get(f.id) || []).filter(function (v) {
+          return Number(v.node_index) === i + 1 && v.decision === 'cheat';
+        });
+        if (!cheatVotes.length) continue;
+        return {
+          key: ckId + ':' + au.createdAt,
+          nodeName: names[i],
+          nodeDay: period.nodeDays[i],
+          createdAt: au.createdAt,
+          deadlineAt: au.createdAt + settleSchedule.REVIEW_HOLD_HOURS * 3600000,
+        };
+      }
+      return null;
+    }
+
     res.json(ok({
       /* ⚠️ 2026-12-07：能不能立新局由后端说了算（小程序不再自己判断）
        *   挡住 = 筹备中，或进行中且最后一天还没打卡通过；
@@ -683,7 +739,9 @@ router.get('/my', requireAuth, async (req, res, next) => {
         const period = R.PERIODS[f.period_days];
         let todayWitness = null;
         /* dayNow > 周期天数 = 局已经结束（dayIndexOf 满了会返回 周期+1）*/
-        if (period && dayNow > 0 && dayNow <= period.totalDays) {
+        /* 2026-12-07：待结算的局（最后一天已通过）虽然已经过了结束日，
+         *   见证 / 人工审核可能还在进行（最迟 72 小时），所以也要显示。 */
+        if (period && dayNow > 0 && (dayNow <= period.totalDays || lastOkSet.has(f.id))) {
           const nodeNames = R.nodeNames(f.period_days);
           /* 这个局哪些天「打卡成立」（ok / pending）*/
           const checkedDays = checkedDaysByFlag.get(f.id) || new Set();
@@ -724,12 +782,16 @@ router.get('/my', requireAuth, async (req, res, next) => {
              *   用户也会困惑「我还没打卡，怎么就要被见证了？」
              *   跟见证席面板也对不上 —— 那边这种节点是 state='future'，不能判。 */
             const nodeChecked = checkedDays.has(nodeDay);
+            /* 2026-12-07：这个节点的人工审核已经判「通过」→ 见证席的质疑已被平台澄清，按通过处理 */
+            const pickCkId = ckIdByFlagDay.get(f.id + '#' + nodeDay);
+            const pickAudit = pickCkId ? auditByCheckin.get(pickCkId) : null;
+            const reviewCleared = !!(pickAudit && pickAudit.status === 'approved');
 
             if (nodeChecked) {
-              if (windowOpen) {
+              if (windowOpen && !reviewCleared) {
                 /* 窗口还开着 → 待见证（最重要）*/
                 pickedIdx = idx;
-              } else if (agg.outcome === 'cheat' || agg.outcome === 'doubt') {
+              } else if (!reviewCleared && (agg.outcome === 'cheat' || agg.outcome === 'doubt')) {
                 /* 窗口关了 + 坏结果 → 保留显示（坏消息必须让人看见）*/
                 pickedIdx = idx;
               }
@@ -745,7 +807,15 @@ router.get('/my', requireAuth, async (req, res, next) => {
             const nodeDate = addDays(f.start_date, period.nodeDays[pickedIdx] - 1);
             /* ⚠️ 2026-12-05：起算点 = 打卡通过的那一刻（老数据退回节点日）*/
             const witnessPassedAt = passedAtByFlagDay.get(f.id + '#' + period.nodeDays[pickedIdx]) || null;
+            const wCkId = ckIdByFlagDay.get(f.id + '#' + period.nodeDays[pickedIdx]);
+            const wAudit = wCkId ? auditByCheckin.get(wCkId) : null;
             todayWitness = {
+              /* 2026-12-07：人工审核情况 —— null（没转审）/ pending（审核中）/ approved / rejected
+               *   见证席判「作弊 / 存疑」只会转人工审核，不再直接「成立」。 */
+              review: wAudit ? wAudit.status : null,
+              reviewDeadlineAt: wAudit && wAudit.status === 'pending'
+                ? wAudit.createdAt + settleSchedule.REVIEW_HOLD_HOURS * 3600000
+                : 0,
               /* 节点名（首次打卡 / 中期称重 / …）*/
               nodeName: nodeNames[pickedIdx],
               /* 已判定人数 / 应判人数
@@ -793,6 +863,13 @@ router.get('/my', requireAuth, async (req, res, next) => {
            *   status 仍是 running（派生展示状态，不新增数据库状态） */
           waitingSettle: flagPhase.isWaitingSettle(f, lastOkSet),
           statusText: flagPhase.isWaitingSettle(f, lastOkSet) ? '待结算' : undefined,
+          /* 预计结算时间（毫秒）：待结算的局才有，规则见 services/settleSchedule.js
+           *   · 0 表示没有预计（不是待结算）；已经可以结算则等于「现在」，前端显示「即将结算」 */
+          settleEstimateAt: (f.status === 'running' && lastOkSet.has(f.id))
+            ? settleSchedule.plan(f, settleCtx, Date.now()).readyAt
+            : 0,
+          /* 见证席有人判了「作弊」、转人工审核中 → 首页弹窗用（审核出结果后消失）；没有 = null */
+          reviewHint: (f.status === 'running' || f.status === 'settling') ? reviewHintOf(f) : null,
           /* ⚠️【档位：筹备期按当前已接受人数实时算】
            *   witness_count 就是「已接受的见证席人数」，
            *   筹备期里名单还在变，flag.tier 那列可能是旧的。
