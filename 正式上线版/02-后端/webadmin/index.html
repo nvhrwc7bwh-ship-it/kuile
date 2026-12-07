@@ -1145,6 +1145,10 @@
           input.min = '45';
           input.max = '100';
           input.style.width = '70px';
+        } else if (field === 'nickname') {
+          /* 昵称上限 7 字 —— 跟小程序端一致（产品口径：用户名最长 7 个字）。
+             浏览器直接输不进第 8 个字，不用提示文案。 */
+          input.maxLength = 7;
         }
         input.style.padding = '4px 6px';
         input.style.fontSize = '13px';

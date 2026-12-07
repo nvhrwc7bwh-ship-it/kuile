@@ -706,7 +706,8 @@ async function updateAccount(accountId, patch) {
   const acc = await db.queryOne('SELECT * FROM test_account WHERE id = ?', [accountId]);
   if (!acc) throw new BizError(ERR.NOT_FOUND, '这个测试账号不存在');
 
-  const nickname = patch.nickname !== undefined ? String(patch.nickname).slice(0, 64) : acc.nickname;
+  /* ⚠️ 昵称上限 7 字 —— 跟小程序端保持一致（产品口径：用户名最长 7 个字） */
+  const nickname = patch.nickname !== undefined ? String(patch.nickname).slice(0, 7) : acc.nickname;
   const bio = patch.bio !== undefined ? String(patch.bio).slice(0, 200) : acc.bio;
   const credit = patch.creditScore !== undefined
     ? Math.max(45, Math.min(100, Number(patch.creditScore) || 60))

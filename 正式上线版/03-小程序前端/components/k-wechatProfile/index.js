@@ -79,7 +79,13 @@ Component({
     /* ---------------- 昵称 ---------------- */
 
     onNicknameInput(e) {
-      this.setData({ nicknameText: e.detail.value || '' });
+      /* ⚠️【为什么要在这里截断，而不是只靠 input 的 maxlength】
+       *   maxlength 只拦「用户自己敲进去的」第 8 个字。
+       *   但用户点「使用微信昵称」气泡时，微信会【一次性把整个昵称填进来】，
+       *   这条路径【绕过 maxlength】—— 微信昵称可以很长。
+       *   所以这里统一截断，保证界面上永远看不到第 8 个字。 */
+      const v = wechatUser.cleanNickname(e.detail.value);
+      this.setData({ nicknameText: v });
     },
 
     onNicknameBlur(e) {

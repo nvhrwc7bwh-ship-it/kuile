@@ -258,7 +258,7 @@ router.post('/messages/:id/reply', requireAuth, async (req, res, next) => {
         String(content).trim().slice(0, 300),
         isOwner ? 1 : 0,
         req.userId,
-        (replyUser && replyUser.nickname ? replyUser.nickname : '').slice(0, 64),
+        (replyUser && replyUser.nickname ? replyUser.nickname : '').slice(0, 7),
         (replyUser && replyUser.avatar_url ? replyUser.avatar_url : '').slice(0, 512),
         msg.id,
       ]

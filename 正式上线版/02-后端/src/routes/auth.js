@@ -17,6 +17,28 @@ const profileService = require('../services/profileService');
 const router = express.Router();
 
 /* ---------------------------------------------------------------------------
+ * 昵称字数上限
+ * ---------------------------------------------------------------------------
+ * 【产品口径】用户名最长 7 个字。
+ *   前端 <input maxlength="7"> 让用户「第 8 个字输不进去」，
+ *   这里是后端兜底 —— 前端能被绕过（老版本包、直接调接口、
+ *   「使用微信昵称」气泡一次性填入长昵称），所以服务端必须再卡一道。
+ *
+ * ⚠️ 改这个数字时，【前端也要一起改】：
+ *    03-小程序前端/utils/wechatUser.js 的 NICKNAME_MAX
+ *    03-小程序前端/pages/editProfile/index.wxml 的 maxlength
+ *    03-小程序前端/components/k-wechatProfile/index.wxml 的 maxlength
+ * ------------------------------------------------------------------------- */
+const NICKNAME_MAX = 7;
+
+/** 把昵称规整成「最多 NICKNAME_MAX 个字」 */
+function normalizeNickname(raw, fallback) {
+  const s = String(raw === undefined || raw === null ? '' : raw).trim();
+  if (s) return s.slice(0, NICKNAME_MAX);
+  return fallback === undefined ? '' : String(fallback).slice(0, NICKNAME_MAX);
+}
+
+/* ---------------------------------------------------------------------------
  * 登录
  * ------------------------------------------------------------------------ */
 
@@ -43,7 +65,7 @@ router.post('/login', async (req, res, next) => {
          VALUES (?, ?, ?, ?, ?, ?)`,
         [
           userId, openid, unionid || null,
-          (nickname || '新朋友').slice(0, 64),
+          normalizeNickname(nickname, '新朋友'),
           (avatarUrl || '').slice(0, 512),
           R.CREDIT.initial,
         ]
@@ -56,7 +78,7 @@ router.post('/login', async (req, res, next) => {
         await db.execute(
           `UPDATE user SET nickname = ?, avatar_url = ? WHERE id = ?`,
           [
-            (nickname || user.nickname).slice(0, 64),
+            normalizeNickname(nickname, user.nickname),
             (avatarUrl || user.avatar_url).slice(0, 512),
             user.id,
           ]
@@ -144,7 +166,7 @@ router.put('/profile', requireAuth, async (req, res, next) => {
               gender = ?, age = ?, province = ?
         WHERE id = ?`,
       [
-        (nickname !== undefined ? String(nickname) : u.nickname).slice(0, 64),
+        normalizeNickname(nickname, u.nickname),
         (avatarUrl !== undefined ? String(avatarUrl) : u.avatar_url).slice(0, 512),
         (bio !== undefined ? String(bio) : u.bio).slice(0, 200),
         (gender !== undefined ? String(gender) : u.gender).slice(0, 8),

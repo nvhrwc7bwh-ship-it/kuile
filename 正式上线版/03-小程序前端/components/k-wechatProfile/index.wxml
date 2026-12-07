@@ -12,7 +12,7 @@
              placeholder="点一下，可用微信昵称"
              placeholder-class="wp-ph"
              value="{{nicknameText}}"
-             maxlength="32"
+             maxlength="7"
              bindinput="onNicknameInput"
              bindblur="onNicknameBlur" />
     </view>

@@ -580,7 +580,7 @@
     openModal(
       '<h2 style="margin-top:0">改账号资料（' + esc(a.accountNo) + '）</h2>' +
       '<div class="grid g2">' +
-        '<div><label>昵称</label><input id="mNick" value="' + esc(a.nickname) + '"></div>' +
+        '<div><label>昵称</label><input id="mNick" maxlength="7" value="' + esc(a.nickname) + '"></div>' +
         '<div><label>简介</label><input id="mBio" value="' + esc(a.bio) + '"></div>' +
         '<div><label>信用分（45~100）</label><input id="mCredit" type="number" value="' + esc(a.liveCredit) + '" min="45" max="100"></div>' +
         '<div><label>建局默认押金档位</label><input id="mDep" type="number" value="' + esc(a.depositDefault) + '" min="0"></div>' +

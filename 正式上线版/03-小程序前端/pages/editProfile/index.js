@@ -102,7 +102,9 @@ Page({
 
   /** 昵称输入 */
   onNicknameInput(e) {
-    this.setData({ nickname: e.detail.value || '' });
+    /* ⚠️ maxlength 只拦「用户自己敲的」第 8 个字；
+     *   「使用微信昵称」气泡填进来的长昵称绕过它 —— 这里统一截断。 */
+    this.setData({ nickname: wechatUser.cleanNickname(e.detail.value) });
   },
 
   /** 昵称输入框失焦 —— 清洗一下（去空白、超长截断） */
@@ -250,7 +252,7 @@ Page({
     const that = this;
     const age = this.data.age;
     const body = {
-      /* 昵称 —— 清洗过（去空白、截断 32 字）
+      /* 昵称 —— 清洗过（去空白、截断 7 字）
        * ⚠️ 传空串表示「用户把昵称清空了」→ 后端会存空串。
        *    这种情况不如保持原来的值（后端对 undefined 才会保留原值），
        *    所以空串要转成 undefined。 */

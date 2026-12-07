@@ -59,14 +59,29 @@ function chooseAvatar(callback) {
 }
 
 /**
+ * 昵称最长字数
+ * ---------------------------------------------------------------------------
+ * ⚠️【为什么是 7】
+ *   产品口径：用户名最长 7 个字。
+ *   ——「用户第 8 个字输入不了」是靠 input 的 maxlength 实现的，
+ *      不加任何提示文案、不加 toast，输不进去就是输不进去。
+ *
+ *   这里的数字必须跟 <input maxlength="7"> 保持一致 ——
+ *   前端 maxlength 拦输入，这里拦「粘贴进来的一大段」。
+ */
+const NICKNAME_MAX = 7;
+
+/**
  * 把「昵称输入框」的值整理成能存进 user 表的形态
  * ---------------------------------------------------------------------------
  * ⚠️【为什么还要过滤一遍】
  *   微信昵称输入框里，用户可以输入任何内容：
  *     · 空字符串（用户清空了）
- *     · 超长（微信限制 32 字符，但 input 里可能粘进更长的）
+ *     · 超长（maxlength 拦住了输入，但「使用微信昵称」气泡
+ *       填进来的昵称【不受 maxlength 限制】—— 微信自己的昵称
+ *       可以很长，这一条必须在这里截断）
  *     · emoji（数据库 utf8mb4 存得下，但展示要留意）
- *   后端会再 slice(0, 64) 兜一层，但前端先过滤能让提示更准。
+ *   后端会再 slice 兜一层，但前端先过滤能让数据更干净。
  *
  * @param {string} raw 输入框原值
  * @returns {string} 清洗后的昵称，空字符串表示「没有有效昵称」
@@ -75,7 +90,7 @@ function cleanNickname(raw) {
   let s = String(raw || '').trim();
   if (!s) return '';
   /* 去掉首尾空白后仍超长 → 截断 */
-  if (s.length > 32) s = s.slice(0, 32);
+  if (s.length > NICKNAME_MAX) s = s.slice(0, NICKNAME_MAX);
   return s;
 }
 
@@ -102,4 +117,5 @@ module.exports = {
   chooseAvatar,
   cleanNickname,
   needProfile,
+  NICKNAME_MAX,
 };
