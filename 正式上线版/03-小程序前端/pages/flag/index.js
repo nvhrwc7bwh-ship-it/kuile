@@ -565,10 +565,20 @@ Page({
     });
   },
 
+  /* ⚠️ 2026-12-07：点赞只增不减，点过不可取消、不能撤销
+   *   已经点过赞 → 不再发请求，只给一句提示。
+   *   （后端对重复点赞也是幂等的，这里是体验层的前置拦截。） */
   toggleLike() {
     const that = this;
+    if (this.data.flag && this.data.flag.isLiked) {
+      wx.showToast({ title: '已经点过赞了', icon: 'none', duration: 900 });
+      return;
+    }
     api.post('/api/social/flags/' + this.data.flagId + '/like', {}).then(function (res) {
-      if (res && res.code === 0) that.load();
+      if (res && res.code === 0) {
+        wx.showToast({ title: (res.msg || '已点赞'), icon: 'none', duration: 900 });
+        that.load();
+      }
     });
   },
 

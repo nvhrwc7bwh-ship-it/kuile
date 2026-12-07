@@ -345,6 +345,16 @@ async function getFlag(flagId, viewerId) {
     [flagId]
   );
 
+  /* ---- 我有没有点过赞（点赞只增不减，点过后按钮要置为「已赞」）---- */
+  let isLiked = false;
+  if (viewerId) {
+    const likedRow = await db.queryOne(
+      'SELECT id FROM `like` WHERE flag_id = ? AND user_id = ?',
+      [flagId, viewerId]
+    );
+    isLiked = !!likedRow;
+  }
+
   const names = R.nodeNames(f.period_days);
   /* ⚠️ 2026-12-04：cancelled（发起人主动取消）也算【已结束】——
    *   详情页要显示「这一局的结果」而不是「今天还没打卡」。
@@ -593,6 +603,8 @@ async function getFlag(flagId, viewerId) {
     supervisorCount: supervisors.length,
     /* 我有没有在监督这一局（决定「监督这一局 / 已监督」按钮）*/
     isSupervising: !!viewerId && supervisors.some(s => s.user_id === viewerId),
+    /* 我有没有点过赞（点赞不可取消 → 点过就置灰成「已赞」）*/
+    isLiked: isLiked,
     /* ---- 异议状态（围观者也可见）---- */
     objection: objection ? {
       id: objection.id,

@@ -353,6 +353,17 @@ async function main() {
     assert.strictEqual(by['03'].witnessNodeIndex, 4);
     assert.strictEqual(by['04'].witnessPending, true);
     assert.strictEqual(by['01'].witnessPending, false, '发起人自己的局不用自己见证');
+    /* 2026-12-07：「见证」按钮角标 = 待判定节点 + 待回应邀请 + 待审批申请 */
+    list.forEach(function (a) {
+      assert.strictEqual(
+        a.witnessBadge,
+        a.witnessPendingCount + a.witnessInviteCount + a.witnessApplicantCount,
+        a.accountNo + ' 的角标应是三项之和'
+      );
+    });
+    assert.strictEqual(by['03'].witnessBadge >= 1, true, '03 有待判定节点，角标至少 1');
+    assert.strictEqual(by['02'].witnessBadge, by['02'].witnessInviteCount + by['02'].witnessApplicantCount,
+      '02 没有待判定节点，角标只剩邀请 / 申请');
   });
 
   await test('同一个人不能重复判同一节点', async function () {

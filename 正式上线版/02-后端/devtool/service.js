@@ -364,6 +364,42 @@ async function listAccounts() {
     }
   });
 
+  /* ---------------------------------------------------------------------
+   * 「见证」按钮角标：待处理数量汇总（2026-12-07 新增）
+   * ---------------------------------------------------------------------
+   * 【用户口径】「见证按钮增加消息数量汇总统计，显示待处理数量。」
+   *   待处理 = 三类事相加（跟「见证」弹窗里三个页签的数字一致）：
+   *     ① 待判定的节点数       —— 上面算好的 witnessPendingCount（见证节点页签）
+   *     ② 待回应的邀请数       —— 别人邀请我当见证席，我还没接受/拒绝（收到的邀请页签）
+   *                              只数【还能回应】的：没过期、局还在筹备期（名单冻结后接不了）
+   *     ③ 待审批的见证申请数   —— 别人报名了我发起的局，我还没通过/拒绝（见证申请页签）
+   *                              只数筹备期的局（名单只在筹备期能改）
+   *   一次批量查完（不对每个账号单独查），账号多了也不会变慢。 */
+  const inviteRows = await db.query(
+    `SELECT fw.user_id, COUNT(*) AS n
+       FROM flag_witness fw
+       JOIN flag f ON f.id = fw.flag_id
+      WHERE fw.status = 'invited'
+        AND f.status = 'prep'
+        AND (fw.expire_at IS NULL OR fw.expire_at > NOW())
+      GROUP BY fw.user_id`
+  );
+  const inviteByUser = {};
+  (inviteRows || []).forEach(function (x) { inviteByUser[x.user_id] = Number(x.n) || 0; });
+
+  const applicantRows = await db.query(
+    `SELECT f.user_id, COUNT(*) AS n
+       FROM recruit_applicant ra
+       JOIN recruit rc ON rc.id = ra.recruit_id
+       JOIN flag f ON f.id = rc.flag_id
+      WHERE ra.status = 'applied'
+        AND ra.user_id <> rc.publisher_id
+        AND f.status = 'prep'
+      GROUP BY f.user_id`
+  );
+  const applicantByUser = {};
+  (applicantRows || []).forEach(function (x) { applicantByUser[x.user_id] = Number(x.n) || 0; });
+
   return (rows || []).map(function (r) {
     const cur = runningByUser[r.user_id] || null;
 
@@ -447,6 +483,12 @@ async function listAccounts() {
       witnessFlagTitle: witnessState[r.user_id] ? witnessState[r.user_id].flagTitle : '',
       witnessNodeIndex: witnessState[r.user_id] ? witnessState[r.user_id].nodeIndex : 0,
       witnessPendingCount: witnessState[r.user_id] ? witnessState[r.user_id].count : 0,
+      /* ---- 「见证」按钮角标（待处理数量汇总）---- */
+      witnessInviteCount: inviteByUser[r.user_id] || 0,
+      witnessApplicantCount: applicantByUser[r.user_id] || 0,
+      witnessBadge: (witnessState[r.user_id] ? witnessState[r.user_id].count : 0)
+        + (inviteByUser[r.user_id] || 0)
+        + (applicantByUser[r.user_id] || 0),
       /* ---- 未结束的局（2026-12-07 新增）----
        *   有它 → 这个号已经有局了，不能再建（按钮要置灰）。
        *   没有 → 可以建。 */

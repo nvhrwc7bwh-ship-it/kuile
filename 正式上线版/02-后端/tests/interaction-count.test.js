@@ -261,16 +261,19 @@ async function main() {
     assert.strictEqual(await countOf(OWNER), before, '被拒绝的操作不该计数');
   });
 
-  await test('取消点赞 → 互动次数【不减】（累计口径）', async function () {
+  /* ⚠️ 2026-12-07 点赞规则改了：只增不减，点过不可取消、不能撤销。
+   *   重复点赞是幂等的：不删赞、不减 like_count、不重复计互动。 */
+  await test('重复点赞 → 不会取消，赞数不减、互动次数不变', async function () {
     const before = await countOf(ACTOR);
-    await call(social, 'POST', '/api/social/flags/' + FLAG_ID + '/like', {}, ACTOR);
-    assert.strictEqual(await countOf(ACTOR), before, '取消赞不该改变累计次数');
-  });
-
-  await test('再赞一次 → 互动次数再 +1（真的又做了一次互动）', async function () {
-    const before = await countOf(ACTOR);
-    await call(social, 'POST', '/api/social/flags/' + FLAG_ID + '/like', {}, ACTOR);
-    assert.strictEqual(await countOf(ACTOR), before + 1, '重新点赞应该再计一次');
+    const likesBefore = Number((await memDb.queryOne('SELECT like_count FROM flag WHERE id = ?', [FLAG_ID])).like_count);
+    const body = await call(social, 'POST', '/api/social/flags/' + FLAG_ID + '/like', {}, ACTOR);
+    assert.strictEqual(body.data.liked, true, '重复点赞后仍应是已赞');
+    assert.strictEqual(body.data.already, true, '应告知「已经点过了」');
+    assert.strictEqual(await countOf(ACTOR), before, '重复点赞不该再计互动');
+    const likesAfter = Number((await memDb.queryOne('SELECT like_count FROM flag WHERE id = ?', [FLAG_ID])).like_count);
+    assert.strictEqual(likesAfter, likesBefore, '重复点赞不该改赞数');
+    const rows = await memDb.query('SELECT id FROM `like` WHERE flag_id = ? AND user_id = ?', [FLAG_ID, ACTOR]);
+    assert.strictEqual(rows.length, 1, '赞记录应该还在，且只有一条');
   });
 
   /* ============================================================

@@ -1342,8 +1342,14 @@ async function auditStats() {
  *   所以要有个补偿动作，把漏掉的补上。
  *
  * 【扫什么】
- *   · 打卡：status='pending' 且不是「AI 不可用导致的永不放行」
- *   · 异议：status='pending'
+ *   · 异议：status='pending'（归并到「单条打卡」事件）
+ *   · 见证席判「作弊 / 存疑」的节点打卡（见 syncObjectionAudits）
+ *
+ * ⚠️ 2026-12-07 用户口径：「去掉后台打卡材料预审：后台不再设置打卡材料人工审定环节，
+ *   材料问题交 AI 拦截 + 用户异议处理。」
+ *   以前这里还会把【所有 status='pending' 的打卡】扫进待审队列（= 打卡材料预审），
+ *   现在不再扫了：一条打卡只有被人提了异议、或被见证席判作弊/存疑，才会进人工审核。
+ *   （返回值里的 checkinAdded 字段保留、恒为 0，是为了不破坏后台页面的读取。）
  *
  * @param {object} p
  * @param {number} p.limit 最多补多少条（防一次补太多卡住）
@@ -1352,23 +1358,7 @@ async function resyncPending(p) {
   const opt = p || {};
   const limit = Math.max(1, Math.min(500, Number(opt.limit) || 200));
 
-  /* ---- 打卡：pending 的 ---- */
-  const cks = await db.query(
-    `SELECT id FROM checkin
-      WHERE status = 'pending'
-      ORDER BY created_at DESC
-      LIMIT ${limit}`
-  );
-  let ckAdded = 0;
-  for (const c of cks || []) {
-    const before = await db.queryOne(
-      `SELECT id FROM audit WHERE biz_type='checkin' AND biz_id=? AND status='pending' LIMIT 1`,
-      [c.id]
-    );
-    if (before) continue;
-    await enqueueAudit('checkin', c.id);
-    ckAdded++;
-  }
+  const ckAdded = 0;
 
   /* ---- 异议：先归并到「单条打卡」下（事件审核）---- */
   const synced = await syncObjectionAudits();

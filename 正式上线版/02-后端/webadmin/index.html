@@ -332,7 +332,6 @@
       <div class="card">
         <div class="row">
           <button class="ghost on" id="btnPendingAll">全部待审</button>
-          <button class="ghost" id="btnPendingCheckin">打卡材料</button>
           <button class="ghost" id="btnPendingObjection">异议</button>
           <span style="width:12px"></span>
           <label style="margin:0">审核原因</label>
@@ -341,8 +340,6 @@
             <option value="objection">异议</option>
             <option value="cheat">作弊</option>
             <option value="doubt">存疑</option>
-            <option value="aiError">AI 判定错误</option>
-            <option value="manual">人工复核</option>
           </select>
           <label style="margin:0">排序</label>
           <select id="selAuditSort" style="width:auto;min-width:130px">
@@ -703,7 +700,6 @@
 
       /* ---- 右上角药丸 ---- */
       var txt = '待审 ' + (a.pending || 0);
-      if (a.pendingCheckin) txt += ' · 打卡 ' + a.pendingCheckin;
       if (a.pendingObjection) txt += ' · 异议 ' + a.pendingObjection;
       var pill = $('pillAudit');
       pill.textContent = txt;
@@ -918,14 +914,13 @@
 
   /* ---- 类型筛选按钮（高亮当前选中的那个）---- */
   function markPendingTypeBtn(type) {
-    var map = { btnPendingAll: '', btnPendingCheckin: 'checkin', btnPendingObjection: 'objection' };
+    var map = { btnPendingAll: '', btnPendingObjection: 'objection' };
     Object.keys(map).forEach(function (id) {
       $(id).classList.toggle('on', map[id] === type);
     });
   }
 
   $('btnPendingAll').onclick = function () { markPendingTypeBtn(''); loadPending(''); };
-  $('btnPendingCheckin').onclick = function () { markPendingTypeBtn('checkin'); loadPending('checkin'); };
   $('btnPendingObjection').onclick = function () { markPendingTypeBtn('objection'); loadPending('objection'); };
 
   /* ---- 审核原因筛选 + 排序 ---- */
@@ -1137,9 +1132,9 @@
       var body = $('accBody');
       body.innerHTML = '';
       ACCOUNTS = list || [];
-      var wpTodo = ACCOUNTS.filter(function (a) { return a.witnessPending; }).length;
+      var wpTodo = ACCOUNTS.filter(function (a) { return Number(a.witnessBadge) > 0; }).length;
       $('accCount').textContent = '共 ' + ACCOUNTS.length + ' 个账号'
-        + (wpTodo ? ' · ' + wpTodo + ' 个账号有节点待见证' : '');
+        + (wpTodo ? ' · ' + wpTodo + ' 个账号有见证待处理' : '');
       ACCOUNTS.forEach(function (a) {
         var tr = document.createElement('tr');
         tr.innerHTML =
@@ -1261,9 +1256,16 @@
      *   两个绑定都会命中同一个按钮，后绑的那个会把先绑的覆盖掉。
      *   （曾导致点「待见证」时弹的是快捷操作弹窗。） */
     /* 2026-12-07：入口常驻 —— 不管有没有待见证，都能点开弹窗（招募 / 邀请 / 申请也在里面） */
-    return '<button class="pill ' + (a.witnessPending ? 'warn' : '') + '" data-witness="1" '
+    /* 2026-12-07：按钮角标 = 待处理数量汇总（待判定节点 + 待回应邀请 + 待审批申请），
+     *   跟弹窗里三个页签的数字一致；为 0 时只显示「见证」。 */
+    var n = Number(a.witnessBadge) || 0;
+    var tip = [];
+    if (a.witnessPendingCount) tip.push('待判定节点 ' + a.witnessPendingCount);
+    if (a.witnessInviteCount) tip.push('待回应邀请 ' + a.witnessInviteCount);
+    if (a.witnessApplicantCount) tip.push('待审批申请 ' + a.witnessApplicantCount);
+    return '<button class="pill ' + (n ? 'warn' : '') + '" data-witness="1" '
       + 'data-wno="' + esc(a.accountNo) + '" '
-      + 'title="' + esc(a.witnessFlagTitle || '') + '">' + (a.witnessPending ? '待见证 ' + (a.witnessPendingCount || 1) : '见证') + '</button>';
+      + 'title="' + esc(tip.join(' · ') || a.witnessFlagTitle || '') + '">' + (n ? '见证 ' + n : '见证') + '</button>';
   }
 
   /**
@@ -1816,7 +1818,9 @@
     var box = $('modalBox');
     var top = box.scrollTop;
     var my = d.myFlag;
-    var pendingApps = my ? my.applicants.filter(function (a) { return a.status === 'applied'; }).length : 0;
+    /* 只数筹备期的局：名单只在筹备期能改，之后的申请已经无法处理
+     *   （跟账号列表「见证」按钮的角标同一口径） */
+    var pendingApps = (my && my.isPrep) ? my.applicants.filter(function (a) { return a.status === 'applied'; }).length : 0;
     var respondable = d.invites.filter(function (i) { return i.canRespond; }).length;
     var todo = 0;
     d.asWitness.forEach(function (f) {

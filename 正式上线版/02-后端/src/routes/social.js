@@ -2,7 +2,7 @@
  * 亏了 · 正式上线版 · 社交互动接口
  * ---------------------------------------------------------------------------
  * 【接口说明】
- *   POST   /api/social/flags/:id/like       点赞 / 取消点赞
+ *   POST   /api/social/flags/:id/like       点赞（只增不减，点过不可取消）
  *   POST   /api/social/flags/:id/watch      围观（监督席）
  *   GET    /api/social/flags/:id/messages   留言列表
  *   POST   /api/social/flags/:id/messages   留言
@@ -98,9 +98,13 @@ router.post('/flags/:id/like', requireAuth, async (req, res, next) => {
       [flagId, req.userId]
     );
     if (existing) {
-      await db.execute('DELETE FROM `like` WHERE id = ?', [existing.id]);
-      await db.execute('UPDATE flag SET like_count = GREATEST(0, like_count - 1) WHERE id = ?', [flagId]);
-      res.json(ok({ liked: false }, '已取消点赞'));
+      /* ⚠️ 2026-12-07 用户口径：「点赞规则：只能增加，点赞后不可取消、不能撤销。」
+       *   以前这里是「再点一次 = 取消赞」（DELETE + like_count - 1）。
+       *   现在已经点过赞就【什么都不改】，原样告诉前端「已经赞过了」：
+       *     · 不删 like 记录、不减 like_count
+       *     · 不重复计互动次数（互动是累计口径，本来也不减）
+       *   幂等：重复请求（连点、重试）结果一致。 */
+      res.json(ok({ liked: true, already: true }, '已经点过赞了'));
     } else {
       await db.execute(
         'INSERT INTO `like` (id, flag_id, user_id, phrase) VALUES (?, ?, ?, ?)',
@@ -109,7 +113,7 @@ router.post('/flags/:id/like', requireAuth, async (req, res, next) => {
       await db.execute('UPDATE flag SET like_count = like_count + 1 WHERE id = ?', [flagId]);
       /* 点赞算一次互动 —— 影响见证席申请门槛（累计口径，取消赞不减） */
       await addInteraction(req.userId);
-      res.json(ok({ liked: true }, '已点赞'));
+      res.json(ok({ liked: true, already: false }, '已点赞'));
     }
   } catch (e) {
     next(e);

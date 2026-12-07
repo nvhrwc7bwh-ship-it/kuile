@@ -366,10 +366,8 @@
           <k-icon name="chevR" color="#B3A79A" size="26" />
         </view>
       </view>
-      <!-- 今天没打卡 → 提示一句（入口照常在，点了会 toast 拦截） -->
-      <view class="center tiny muted" wx:if="{{!canObjection}}" style="padding: 8px 0 0;">
-        <text>{{objectionBlockedText}}</text>
-      </view>
+      <!-- ⚠️ 2026-12-07 用户口径：删掉按钮下方的固定提示文字。
+           不能提异议时，点按钮才会弹提示（见 index.js 的 reportFlag）。 -->
     </view>
   </view>
 
@@ -406,7 +404,7 @@
       <text class="fd-sup-t">{{flag.isSupervising ? '已监督' : '监督这一局'}}</text>
       <text class="fd-sup-n">{{flag.supervisorCount}}</text>
     </button>
-    <button class="btn btn-primary" bindtap="toggleLike">
+    <button class="btn {{flag.isLiked ? 'btn-ghost' : 'btn-primary'}}" bindtap="toggleLike">
       <text>♥</text>
       <text>{{flag.likeCount}}</text>
     </button>

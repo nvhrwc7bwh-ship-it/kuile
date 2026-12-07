@@ -267,10 +267,16 @@ Page({
 
   /* ---------------- 点赞 / 监督 ---------------- */
 
+  /* ⚠️ 2026-12-07：点赞只增不减，点过不可取消、不能撤销 —— 已赞的卡片不再发请求 */
   toggleLike(e) {
     const id = e.currentTarget.dataset.id;
     if (!id) return;
     const that = this;
+    const cur = (this.data.list || []).filter(function (x) { return x.id === id; })[0];
+    if (cur && cur.myLike) {
+      wx.showToast({ title: '已经点过赞了', icon: 'none', duration: 900 });
+      return;
+    }
     api.post('/api/social/flags/' + id + '/like', {}).then(function (res) {
       if (res && res.code === 0) {
         wx.showToast({ title: res.msg || '已更新', icon: 'none', duration: 900 });
