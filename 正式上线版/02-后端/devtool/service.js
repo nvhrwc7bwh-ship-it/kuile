@@ -419,6 +419,7 @@ async function listAccounts() {
       nickname: r.user_nickname || r.nickname,
       avatarUrl: r.avatar_url || '',
       bio: r.bio || '',
+      remark: r.remark || '',
       /* 档案里配的初始值 */
       creditScore: Number(r.credit_score),
       flagsCreated: Number(r.flags_created),
@@ -747,6 +748,8 @@ async function updateAccount(accountId, patch) {
   /* ⚠️ 昵称上限 7 字 —— 跟小程序端保持一致（产品口径：用户名最长 7 个字） */
   const nickname = patch.nickname !== undefined ? String(patch.nickname).slice(0, 7) : acc.nickname;
   const bio = patch.bio !== undefined ? String(patch.bio).slice(0, 200) : acc.bio;
+  /* 2026-12-07：后台备注（仅后台可见，不同步到 user 表） */
+  const remark = patch.remark !== undefined ? String(patch.remark).slice(0, 200) : (acc.remark || '');
   const credit = patch.creditScore !== undefined
     ? Math.max(45, Math.min(100, Number(patch.creditScore) || 60))
     : Number(acc.credit_score);
@@ -758,9 +761,9 @@ async function updateAccount(accountId, patch) {
   await db.transaction(async (tx) => {
     await tx.execute(
       `UPDATE \`test_account\`
-          SET nickname = ?, bio = ?, credit_score = ?, deposit_default = ?, in_pool = ?
+          SET nickname = ?, bio = ?, remark = ?, credit_score = ?, deposit_default = ?, in_pool = ?
         WHERE id = ?`,
-      [nickname, bio, credit, deposit, inPool, accountId]
+      [nickname, bio, remark, credit, deposit, inPool, accountId]
     );
     /* 资料卡上的昵称/简介跟 user 表同步（小程序展示读的是 user 表）*/
     await tx.execute(

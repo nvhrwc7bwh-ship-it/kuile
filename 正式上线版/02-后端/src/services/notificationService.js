@@ -61,6 +61,14 @@ const VERDICT_RESULT_TEXT = {
   cheat: '判定作弊成立 · 分值待结算',
 };
 
+const VERDICT_LABEL = { pass: '判定通过', doubt: '判定存疑', cheat: '判定作弊' };
+/** 见证席判定相关的信用分事件（credit_log.event）*/
+const WITNESS_CREDIT_EVENTS = ['witness_pass', 'witness_cheat', 'witness_false', 'witness_missed'];
+/** +2 / -8 */
+function signed(n) {
+  return (n > 0 ? '+' : '') + n;
+}
+
 /* ---------------------------------------------------------------------------
  * 二、通知类型 → 分类 / 动作
  * ---------------------------------------------------------------------------
@@ -296,7 +304,7 @@ async function pendingVerdictNotifs(userId) {
       'SELECT node_index, decision, decided_at FROM verdict WHERE flag_id = ? AND witness_id = ?',
       [r.flag_id, userId]
     );
-    const myMap = new Map(mine.map(v => [v.node_index, v]));
+    const myMap = new Map(mine.map(v => [Number(v.node_index), v]));
 
     /* 打卡到哪天了 —— 只有【打卡通过】才需要判
      * ⚠️ 2026-12-03：口径收紧了
@@ -313,16 +321,21 @@ async function pendingVerdictNotifs(userId) {
      *
      *   status='rejected' = 断卡 → 发起人自己的失败，见证席不用管，不通知。 */
     const cks = await db.query(
-      'SELECT day_index, status, passed_at FROM checkin WHERE flag_id = ?',
+      'SELECT id, day_index, status, passed_at FROM checkin WHERE flag_id = ?',
       [r.flag_id]
     );
-    const ckByDay = new Map(cks.map(c => [c.day_index, c]));
+    const ckByDay = new Map(cks.map(c => [Number(c.day_index), c]));
+
+    /* 我在这个局里因为见证判定拿到 / 被扣的信用分（用来在「已判定」通知里告知结果）*/
+    const myCredits = await db.query(
+      'SELECT event, delta, note FROM credit_log WHERE user_id = ? AND flag_id = ?',
+      [userId, r.flag_id]
+    );
 
     for (let i = 0; i < period.nodeDays.length; i++) {
       const idx = i + 1;
       const day = period.nodeDays[i];
       const ck = ckByDay.get(day);
-
       /* ⚠️ 只有打卡通过才通知 —— 断卡 / 没打卡都不通知 */
       if (!ck || ck.status !== 'ok') continue;
 
@@ -333,6 +346,25 @@ async function pendingVerdictNotifs(userId) {
        * demo 的口径：已判定的那条【不删掉】——
        * 它是「我做过的」的流水，直接消失会让人以为这条通知丢了。 */
       if (myVerdict && myVerdict.decision) {
+        /* ⚠️ 2026-12-07 用户要求：作弊 / 异议相关的通知要告知结果（+分 / -分）
+         *   · 平台审核后给了分 → 直接写「信用分 +2 / -8」
+         *   · 平台审核过、但这一票没有计分（比如判的是「存疑」）→ 写「信用分无变化」
+         *   · 还没审核 → 才写「分值待结算」 */
+        let doneBody = VERDICT_RESULT_TEXT[myVerdict.decision] || '你的判定已提交 · 分值待结算';
+        const tag = '[' + ck.id + '] ';
+        const hit = (myCredits || []).filter(l =>
+          WITNESS_CREDIT_EVENTS.indexOf(l.event) >= 0 && String(l.note || '').indexOf(tag) === 0
+        )[0];
+        const label = VERDICT_LABEL[myVerdict.decision] || '已判定';
+        if (hit) {
+          doneBody = `${label} · 经平台审核，信用分 ${signed(Number(hit.delta))}`;
+        } else {
+          const reviewed = await db.queryOne(
+            `SELECT status FROM audit WHERE biz_type = 'checkin' AND biz_id = ? AND status <> 'pending' LIMIT 1`,
+            [ck.id]
+          );
+          if (reviewed) doneBody = `${label} · 经平台审核，信用分无变化`;
+        }
         out.push({
           id: 'vd_' + r.flag_id + '_' + idx,
           key: 'task:' + r.flag_id + ':' + idx,
@@ -342,7 +374,7 @@ async function pendingVerdictNotifs(userId) {
           type: 'verdict_done',
           icon: 'checkCircle',
           title: `${r.owner_name} 的${nodeName}已判定`,
-          body: VERDICT_RESULT_TEXT[myVerdict.decision] || '你的判定已提交 · 分值待结算',
+          body: doneBody,
           ts: myVerdict.decided_at,
           tsText: relTime(myVerdict.decided_at),
           unread: false,
@@ -664,6 +696,23 @@ async function myObjections(userId) {
     rejected: '异议不成立',
     withdrawn: '已撤回',
   };
+
+  /* ⚠️ 2026-12-07：异议出结果后，把「信用分 +X / -X」一起告诉用户
+   *   （计分在平台审核时入账，credit_log.note 以 '[打卡id] ' 开头）*/
+  const OBJ_EVENTS = ['supervisor_upheld', 'supervisor_reject', 'witness_cheat', 'witness_false'];
+  const creditLogs = await db.query(
+    'SELECT flag_id, event, delta, note FROM credit_log WHERE user_id = ?',
+    [userId]
+  );
+  function scoreOf(o) {
+    if (!o.checkin_id || o.status === 'pending' || o.status === 'withdrawn') return '';
+    const tag = '[' + o.checkin_id + '] ';
+    const hit = (creditLogs || []).filter(l =>
+      l.flag_id === o.flag_id && OBJ_EVENTS.indexOf(l.event) >= 0 && String(l.note || '').indexOf(tag) === 0
+    )[0];
+    return hit ? '信用分 ' + signed(Number(hit.delta)) : '信用分无变化';
+  }
+
   return rows.map(o => ({
     id: o.id,
     flagId: o.flag_id,
@@ -672,6 +721,7 @@ async function myObjections(userId) {
     reason: o.content || o.reason_code,
     status: o.status,
     statusText: st[o.status] || o.status,
+    scoreText: scoreOf(o),
     ts: relTime(o.created_at),
     createdAt: o.created_at,
   }));

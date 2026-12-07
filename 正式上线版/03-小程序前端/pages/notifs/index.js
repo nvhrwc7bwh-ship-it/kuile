@@ -34,6 +34,7 @@ Page({
       { key: 'action', label: '判定·邀请', n: 0 },
     ],
     list: [],
+    detail: null,
     objections: [],
     unreadCount: 0,
     loading: true,
@@ -141,9 +142,23 @@ Page({
       });
     }
 
-    if (!item.go) return;
-    this.navigate(item);
+    /* 2026-12-07 用户口径：卡片可点，弹一个小窗看完整内容
+     *   （列表里正文是一行省略的，长的看不全）。
+     *   要跳转的，在小窗里点「去查看」。 */
+    this.setData({ detail: item });
   },
+
+  closeDetail() {
+    this.setData({ detail: null });
+  },
+
+  goDetail() {
+    const item = this.data.detail;
+    this.setData({ detail: null });
+    if (item && item.go) this.navigate(item);
+  },
+
+  noop() {},
 
   /** 动作按钮：去判定 / 查看 / 接受 */
   doAction(e) {

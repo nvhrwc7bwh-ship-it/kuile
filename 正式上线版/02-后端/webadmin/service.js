@@ -1046,10 +1046,12 @@ async function reviewEvent(a, approved, p, note) {
   if (approved) {
     ownerText = '你' + dayText + '的打卡'
       + ((objs || []).length ? '被人提出异议' : '被见证人判为存疑/作弊')
-      + '，平台已审核：打卡无异常，目标继续。';
+      + '，平台已审核：打卡无异常，目标继续，你的信用分无变化。';
   } else if (terminated) {
+    const od = settleInfo && Number.isFinite(Number(settleInfo.creditDelta)) ? Number(settleInfo.creditDelta) : null;
     ownerText = '平台审核认定你' + dayText + '的打卡' + (nature === 'cheat' ? '存在造假' : '不符合要求')
-      + '，目标已终止并判负。';
+      + '，目标已终止并判负'
+      + (od !== null ? '，你的信用分 ' + (od > 0 ? '+' : '') + od : '') + '。';
   } else {
     ownerText = '平台审核认定你' + dayText + '的打卡' + (nature === 'cheat' ? '存在造假' : '不符合要求') + '。';
   }
@@ -1072,7 +1074,10 @@ async function reviewEvent(a, approved, p, note) {
   for (let i = 0; i < rids.length; i++) {
     const uid = rids[i];
     const d = deltas[uid];
-    const deltaText = d ? '，你的信用分 ' + (d > 0 ? '+' : '') + d : '';
+    /* 2026-12-07 用户要求：作弊 / 异议的通知必须告知结果（+分 / -分），没分变化也要明说 */
+    const deltaText = d
+      ? '，你的信用分 ' + (d > 0 ? '+' : '') + d
+      : '，你的信用分无变化';
     const body = approved
       ? '「' + title + '」' + dayText + '的打卡经平台审核：无异常，目标继续进行' + deltaText + '。'
       : '「' + title + '」' + dayText + '的打卡经平台审核：存在问题，该目标已终止'

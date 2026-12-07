@@ -124,6 +124,7 @@
         <view class="row-main">
           <text class="row-title">{{item.flagUser}} · {{item.flagTitle}}</text>
           <text class="row-sub">{{item.reason}}</text>
+          <text class="row-sub row-sub-score" wx:if="{{item.scoreText}}">{{item.scoreText}}</text>
           <text class="row-sub row-sub-xs">{{item.ts}}</text>
         </view>
         <text class="tag {{item.tagCls}}">{{item.statusText}}</text>
@@ -132,4 +133,19 @@
   </view>
 
   <view class="loading-text" wx:if="{{loading}}">加载中…</view>
+
+  <!-- ============ 通知详情小窗（点卡片弹出，显示完整内容）============ -->
+  <view class="nd-mask" wx:if="{{detail}}" bindtap="closeDetail" catchtouchmove="noop">
+    <view class="nd-card" catchtap="noop">
+      <text class="nd-title">{{detail.title}}</text>
+      <text class="nd-ts" wx:if="{{detail.tsText}}">{{detail.tsText}}</text>
+      <scroll-view class="nd-scroll" scroll-y>
+        <text class="nd-body" user-select>{{detail.body}}</text>
+      </scroll-view>
+      <view class="nd-acts">
+        <text class="nd-btn" bindtap="closeDetail">关闭</text>
+        <text class="nd-btn primary" wx:if="{{detail.go}}" bindtap="goDetail">去查看</text>
+      </view>
+    </view>
+  </view>
 </view>

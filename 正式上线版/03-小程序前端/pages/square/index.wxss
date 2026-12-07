@@ -197,16 +197,30 @@
 .recruit-strip .btn {
   flex: 0 0 auto;
   margin-left: auto;
-  /* 跟「邀请」按钮同一套尺寸（.pool-invite） */
-  min-width: 132rpx;
+  /* 2026-12-07 第三轮：用户反馈「还是太宽」——
+   *   第二轮照抄「邀请」按钮（24rpx 字号 / 22rpx 内边距 / min-width 132rpx）≈ 70px 宽，
+   *   用户仍觉得宽。这次再收：字号 22rpx、左右内边距 16rpx、去掉 min-width / 字间距，
+   *   「我想参加」≈ 44px 字 + 16px 内边距 ≈ 60px，「已报名」更窄，宽度完全由文字撑开。 */
+  min-width: 0;
+  width: auto;
   height: auto;
   min-height: 0;
-  padding: 8rpx 22rpx;
-  font-size: 24rpx;
+  /* 2026-12-07 第四轮：用户仍反馈「太宽」——
+   *   再收一档：字号 20rpx、左右内边距 10rpx、阴影压小，
+   *   「我想参加」≈ 40px 字 + 10px 内边距 ≈ 50px（比上一轮窄 10px），
+   *   并显式 width: fit-content，确保宽度只由文字决定，不被 button 的原生默认撑开。 */
+  padding: 4rpx 10rpx;
+  font-size: 20rpx;
   font-weight: 600;
   line-height: 1.4;
-  border-radius: 16rpx;
+  letter-spacing: 0;
+  border-radius: 12rpx;
   white-space: nowrap;
+  width: fit-content;
+  box-shadow: 0 2rpx 8rpx rgba(255, 107, 0, .22);
+}
+.recruit-strip .btn.btn-ghost {
+  box-shadow: none;
 }
 
 /* ---------------------------------------------------------------------------

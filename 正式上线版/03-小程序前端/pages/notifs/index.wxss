@@ -130,3 +130,90 @@
   color: #1C1613;
   box-shadow: 0 2rpx 4rpx rgba(74,52,32,.04), 0 4rpx 16rpx rgba(74,52,32,.05);
 }
+
+/* ---------------------------------------------------------------------------
+ * 七、通知卡片边框（2026-12-07 用户：边框看不清）
+ *   原来 #F0E8E0 贴着页面底色几乎看不见；未读态还把边框设成了透明。
+ *   这里加深，并让未读态也有一圈橙色描边。
+ * ------------------------------------------------------------------------- */
+.notif-row {
+  border: 2rpx solid #D8C7B4;
+  box-shadow: 0 2rpx 6rpx rgba(74, 52, 32, .06);
+}
+.notif-row.unread {
+  border-color: #F2B27A;
+}
+.notif-row.done {
+  border-color: #D8C7B4;
+}
+
+/* ---------------------------------------------------------------------------
+ * 八、点开通知的详情小窗
+ * ------------------------------------------------------------------------- */
+.nd-mask {
+  position: fixed;
+  left: 0; right: 0; top: 0; bottom: 0;
+  z-index: 900;
+  background: rgba(28, 22, 19, .5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 56rpx;
+}
+.nd-card {
+  width: 100%;
+  max-height: 78vh;
+  box-sizing: border-box;
+  background: #FFFFFF;
+  border-radius: 36rpx;
+  padding: 40rpx 36rpx 32rpx;
+  display: flex;
+  flex-direction: column;
+}
+.nd-title {
+  font-size: 32rpx;
+  font-weight: 700;
+  color: #1C1613;
+  line-height: 1.4;
+}
+.nd-ts {
+  margin-top: 8rpx;
+  font-size: 22rpx;
+  color: #B3A79A;
+}
+.nd-scroll {
+  margin-top: 20rpx;
+  max-height: 46vh;
+}
+.nd-body {
+  display: block;
+  font-size: 28rpx;
+  line-height: 1.7;
+  color: #4A4038;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.nd-acts {
+  margin-top: 28rpx;
+  display: flex;
+  gap: 20rpx;
+}
+.nd-btn {
+  flex: 1;
+  text-align: center;
+  padding: 20rpx 0;
+  border-radius: 999rpx;
+  font-size: 28rpx;
+  font-weight: 650;
+  background: #FFF1E4;
+  color: #FF6B00;
+}
+.nd-btn.primary {
+  background: #FF6B00;
+  color: #FFFFFF;
+}
+
+.row-sub-score {
+  color: #FF6B00;
+  font-weight: 650;
+}

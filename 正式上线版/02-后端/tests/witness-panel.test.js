@@ -448,6 +448,25 @@ async function main() {
     assert.ok(/见证人判为存疑\/作弊/.test(owner[0].content), owner[0].content);
   });
 
+  await test('通知里告知结果：判通过 +2、判作弊不成立 -8、判存疑信用分无变化；异议通知写明分数', async function () {
+    const ns = require(path.join(root, 'src', 'services', 'notificationService'));
+    async function doneBody(uid) {
+      const r = await ns.buildNotifs(uid);
+      const n = r.all.find(function (x) { return x.type === 'verdict_done' && x.done; });
+      assert.ok(n, uid + ' 应有「已判定」通知');
+      return n.body;
+    }
+    assert.ok(/信用分 \+2/.test(await doneBody(T2)), await doneBody(T2));
+    assert.ok(/信用分 -8/.test(await doneBody(T3)), await doneBody(T3));
+    assert.ok(/信用分无变化/.test(await doneBody(T4)), await doneBody(T4));
+    assert.ok(!/待结算/.test(await doneBody(T2)), '审核后不再写「待结算」');
+    /* 库里推送的审核结果：每个收件人都写了分数 */
+    const t3 = await memDb.query(`SELECT * FROM notification WHERE user_id = ? AND type = 'objection_result'`, [T3]);
+    assert.ok(t3.length >= 1 && /信用分 -8/.test(t3[0].content), t3.length ? t3[0].content : '无通知');
+    const r2 = await memDb.query(`SELECT * FROM notification WHERE user_id = ? AND type = 'objection_result'`, [REAL2]);
+    assert.ok(/信用分无变化/.test(r2[0].content), r2[0].content);
+  });
+
   await test('审核过的打卡，补扫不再重复入队', async function () {
     await service.syncObjectionAudits();
     const a = await memDb.query(`SELECT * FROM audit WHERE biz_type = 'checkin' AND biz_id = ? AND status = 'pending'`, [CK]);

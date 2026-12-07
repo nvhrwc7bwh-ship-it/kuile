@@ -410,7 +410,7 @@
           <button class="ghost" id="btnRefreshAcc">刷新</button>
         </div>
         <div class="hint" style="margin-top:6px;margin-bottom:12px">
-          点<b>昵称</b>、<b>签名</b>、<b>信用分</b>、<b>头像</b>都能直接改 —— 改完自动保存。
+          点<b>昵称</b>、<b>签名</b>、<b>信用分</b>、<b>头像</b>、<b>备注</b>都能直接改 —— 改完自动保存。
           「立FLAG」给这个号建一局；建好后落在<b>筹备期</b>，点「结束筹备期」让它正式开始。
         </div>
         <div class="scroll">
@@ -425,6 +425,7 @@
                 <th style="width:84px">打卡</th>
                 <th style="width:84px">见证</th>
                 <th style="width:80px">立FLAG</th>
+                <th style="width:160px">备注</th>
               </tr>
             </thead>
             <tbody id="accBody"></tbody>
@@ -1149,7 +1150,8 @@
           '<td>' + curFlagHtml(a) + '</td>' +
           '<td>' + checkinStatusHtml(a) + '</td>' +
           '<td>' + witnessStatusHtml(a) + '</td>' +
-          '<td><button class="ghost" data-no="' + esc(a.accountNo) + '">立FLAG</button></td>';
+          '<td><button class="ghost" data-no="' + esc(a.accountNo) + '">立FLAG</button></td>' +
+          '<td>' + editableText(a, 'remark', a.remark, '备注') + '</td>';
         body.appendChild(tr);
       });
       body.querySelectorAll('button[data-no]').forEach(function (b) {
@@ -1283,7 +1285,8 @@
         if (!a) return;
 
         var cur = field === 'nickname' ? (a.nickname || '')
-          : (field === 'bio' ? (a.bio || '') : String(a.liveCredit));
+          : (field === 'bio' ? (a.bio || '')
+            : (field === 'remark' ? (a.remark || '') : String(a.liveCredit)));
 
         var input = document.createElement('input');
         input.value = cur;
@@ -1323,6 +1326,7 @@
               /* 本地同步一份，避免要重新拉整张表 */
               if (field === 'nickname') a.nickname = v;
               else if (field === 'bio') a.bio = v;
+              else if (field === 'remark') a.remark = v;
               else a.liveCredit = Number(v);
               toast('已保存', 'ok');
               renderAccountsCell(el, a, field);
@@ -1370,6 +1374,8 @@
       el.innerHTML = a.nickname || '<span style="color:#4a5262">（未设置）</span>';
     } else if (field === 'bio') {
       el.innerHTML = a.bio || '<span style="color:#4a5262">（未设置）</span>';
+    } else if (field === 'remark') {
+      el.innerHTML = esc(a.remark) || '<span style="color:#4a5262">（点击添加备注）</span>';
     } else {
       el.innerHTML = esc(a.liveCredit);
       el.style.color = a.liveCredit < 50 ? 'var(--err)' : '';
