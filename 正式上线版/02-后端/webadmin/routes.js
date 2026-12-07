@@ -16,6 +16,7 @@ const express = require('express');
 const multer = require('multer');
 const auth = require('./auth');
 const service = require('./service');
+const witnessPanel = require('./witnessPanel');
 const { ok, BizError, ERR } = require('../src/utils');
 
 const router = express.Router();
@@ -316,7 +317,73 @@ api.get('/accounts/:no/checkin/today', async (req, res, next) => {
  */
 api.post('/witness/quick', async (req, res, next) => {
   try {
-    res.json(ok(await service.quickWitness(req.body || {}), '判定已提交'));
+    const r = await service.quickWitness(req.body || {});
+    res.json(ok(r, r.toAudit ? '判定已提交，已转人工审核' : '判定已提交'));
+  } catch (e) {
+    next(e);
+  }
+});
+
+/* ===========================================================================
+ * 见证弹窗（内测账号页面「见证」列）
+ * ---------------------------------------------------------------------------
+ * ⚠️ 全部动作都带 accountNo，且只认测试账号 —— 后台不能对正式用户执行。
+ *    详见 witnessPanel.js 顶部注释。
+ * ======================================================================== */
+
+/** GET /admin/api/witness/panel?accountNo=01 —— 弹窗的全部数据 */
+api.get('/witness/panel', async (req, res, next) => {
+  try {
+    res.json(ok(await witnessPanel.getPanel(req.query.accountNo)));
+  } catch (e) {
+    next(e);
+  }
+});
+
+/** GET /admin/api/witness/candidates?accountNo=&flagId=&q= —— 邀请候选（全部用户） */
+api.get('/witness/candidates', async (req, res, next) => {
+  try {
+    res.json(ok(await witnessPanel.candidates(req.query || {})));
+  } catch (e) {
+    next(e);
+  }
+});
+
+/** POST /admin/api/witness/recruit  body: { accountNo, flagId, deadlineHours } */
+api.post('/witness/recruit', async (req, res, next) => {
+  try {
+    const r = await witnessPanel.recruitOpen(req.body || {});
+    res.json(ok(r, r.msg));
+  } catch (e) {
+    next(e);
+  }
+});
+
+/** POST /admin/api/witness/invite  body: { accountNo, flagId, userIds } */
+api.post('/witness/invite', async (req, res, next) => {
+  try {
+    const r = await witnessPanel.invite(req.body || {});
+    res.json(ok(r, '已邀请 ' + r.invited + ' 人'));
+  } catch (e) {
+    next(e);
+  }
+});
+
+/** POST /admin/api/witness/applicant  body: { accountNo, flagId, userId, action: accept|decline } */
+api.post('/witness/applicant', async (req, res, next) => {
+  try {
+    const r = await witnessPanel.handleApplicant(req.body || {});
+    res.json(ok(r, r.msg));
+  } catch (e) {
+    next(e);
+  }
+});
+
+/** POST /admin/api/witness/respond  body: { accountNo, flagId, accept } —— 测试账号回应收到的邀请 */
+api.post('/witness/respond', async (req, res, next) => {
+  try {
+    const r = await witnessPanel.respondInvite(req.body || {});
+    res.json(ok(r, r.msg));
   } catch (e) {
     next(e);
   }

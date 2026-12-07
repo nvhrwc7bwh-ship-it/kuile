@@ -74,6 +74,7 @@
   #modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;
          align-items:center;justify-content:center;z-index:90}
   #modal.on{display:flex}
+  #modal .box.wide{width:min(1000px,96vw)}
   #modal .box{background:var(--card);border:1px solid var(--line);border-radius:12px;
               padding:20px;width:min(700px,92vw);max-height:88vh;overflow:auto}
 
@@ -845,9 +846,15 @@
           var ev = it.content.event;
           if (ev) {
             typeText = '打卡事件';
-            summary += '<br><b style="color:#c0392b">' + ev.total + ' 人异议</b>：'
-              + (ev.byReason || []).map(function (r) { return esc(r.text) + ' ' + r.count + ' 人'; }).join(' · ')
-              + ' <span class="kv">（围观者 ' + ev.byRole.supervisor + ' · 见证人 ' + ev.byRole.witness + '）</span>';
+            if (ev.total > 0) {
+              summary += '<br><b style="color:#c0392b">' + ev.total + ' 人异议</b>：'
+                + (ev.byReason || []).map(function (r) { return esc(r.text) + ' ' + r.count + ' 人'; }).join(' · ')
+                + ' <span class="kv">（围观者 ' + ev.byRole.supervisor + ' · 见证人 ' + ev.byRole.witness + '）</span>';
+            } else {
+              /* 没有异议人 —— 是见证席判了作弊 / 存疑转过来的 */
+              summary += '<br><b style="color:#c0392b">见证席判定</b>：'
+                + (ev.witnessVerdicts || []).map(function (v) { return esc(v.nickname || '—') + ' ' + esc(v.decisionText); }).join(' · ');
+            }
           }
         } else if (it.content && it.content.kind === 'objection') {
           summary = '<b>' + esc(it.content.typeText) + '</b> · ' + esc(it.content.reasonTextDetail || '')
@@ -957,22 +964,27 @@
         if (c.event) {
           var ev = c.event;
           EVENT_SUGGEST = ev.suggestedNature;
-          h += '<h2 style="font-size:13px;margin:16px 0 6px">异议汇总（' + ev.total + ' 人）</h2>'
+          if (ev.total === 0) {
+            h += '<div class="warnbox" style="margin-top:12px">这条打卡没有人提异议，是【见证席判了作弊 / 存疑】转过来的，请对照照片判定。系统建议性质：'
+              + (ev.suggestedNature === 'cheat' ? '造假' : '不合规') + '。</div>';
+          } else h += '<h2 style="font-size:13px;margin:16px 0 6px">异议汇总（' + ev.total + ' 人）</h2>'
             + '<div class="grid g2" style="margin-bottom:8px">'
             + kv('异议理由', (ev.byReason || []).map(function (r) { return r.text + ' ' + r.count + ' 人'; }).join('、'))
             + kv('身份', '围观者 ' + ev.byRole.supervisor + ' 人 · 见证人 ' + ev.byRole.witness + ' 人')
             + kv('类型', '质疑 ' + ev.byType.doubt + ' 人 · 举报 ' + ev.byType.report + ' 人')
             + kv('系统建议性质', ev.suggestedNature === 'cheat' ? '造假' : '不合规')
             + '</div>';
-          h += '<div class="scroll"><table><thead><tr><th>提出人</th><th>身份</th><th>类型</th><th>理由</th><th>留言</th><th>时间</th></tr></thead><tbody>';
-          (ev.items || []).forEach(function (x) {
-            h += '<tr><td>' + esc(x.nickname || '—') + '</td><td>' + esc(x.roleText) + '</td>'
-              + '<td>' + esc(x.typeText) + '</td><td>' + esc(x.reasonText) + '</td>'
-              + '<td>' + esc(x.content || '—')
-              + (x.evidenceUrl ? ' <a href="' + esc(x.evidenceUrl) + '" target="_blank">证据图</a>' : '') + '</td>'
-              + '<td>' + esc(fmtTime(x.createdAt)) + '</td></tr>';
-          });
-          h += '</tbody></table></div>';
+          if (ev.total > 0) {
+            h += '<div class="scroll"><table><thead><tr><th>提出人</th><th>身份</th><th>类型</th><th>理由</th><th>留言</th><th>时间</th></tr></thead><tbody>';
+            (ev.items || []).forEach(function (x) {
+              h += '<tr><td>' + esc(x.nickname || '—') + '</td><td>' + esc(x.roleText) + '</td>'
+                + '<td>' + esc(x.typeText) + '</td><td>' + esc(x.reasonText) + '</td>'
+                + '<td>' + esc(x.content || '—')
+                + (x.evidenceUrl ? ' <a href="' + esc(x.evidenceUrl) + '" target="_blank">证据图</a>' : '') + '</td>'
+                + '<td>' + esc(fmtTime(x.createdAt)) + '</td></tr>';
+            });
+            h += '</tbody></table></div>';
+          }
           if ((ev.witnessVerdicts || []).length) {
             h += '<h2 style="font-size:13px;margin:12px 0 6px">见证席对该节点的判定</h2><div class="kv">'
               + ev.witnessVerdicts.map(function (v) { return esc(v.nickname || '—') + '：' + esc(v.decisionText); }).join('　');
@@ -1114,7 +1126,7 @@
       });
       /* ---- 点「待见证」跳快速见证操作 ---- */
       body.querySelectorAll('button[data-witness]').forEach(function (b) {
-        b.onclick = function () { openWitnessDialog(b.dataset.wno, b.dataset.witness); };
+        b.onclick = function () { openWitnessPanel(b.dataset.wno); };
       });
       /* ---- 点「打卡」开打卡弹窗 ---- */
       body.querySelectorAll('button[data-checkin]').forEach(function (b) {
@@ -1207,16 +1219,14 @@
    *   不用先点「操作」再找「见证席」。
    */
   function witnessStatusHtml(a) {
-    if (!a.witnessPending) {
-      return '<span class="kv">无</span>';
-    }
     /* ⚠️ 这里用 wno 而不是 no ——
      *   「立FLAG」按钮用的是 data-no，如果这里也用 data-no，
      *   两个绑定都会命中同一个按钮，后绑的那个会把先绑的覆盖掉。
      *   （曾导致点「待见证」时弹的是快捷操作弹窗。） */
-    return '<button class="pill warn" data-witness="' + esc(a.witnessFlagId) + '" '
+    /* 2026-12-07：入口常驻 —— 不管有没有待见证，都能点开弹窗（招募 / 邀请 / 申请也在里面） */
+    return '<button class="pill ' + (a.witnessPending ? 'warn' : '') + '" data-witness="1" '
       + 'data-wno="' + esc(a.accountNo) + '" '
-      + 'title="' + esc(a.witnessFlagTitle || '') + '">待见证</button>';
+      + 'title="' + esc(a.witnessFlagTitle || '') + '">' + (a.witnessPending ? '待见证' : '见证') + '</button>';
   }
 
   /**
@@ -1533,68 +1543,320 @@
   }
 
   /**
-   * 「待见证」—— 快速见证弹窗
+   * 「见证」弹窗（内测账号页面「见证」列）
    *
-   * ⚠️ 2026-12-07 新增
-   *   用户要求：「点击待见证跳转快速见证操作」。
-   *   —— 不用进完整的见证面板，直接在这里投票。
-   *
-   * 【规则跟小程序完全一样】
-   *   后端走既有 /api/witness/verdict，
-   *   「不能判自己的局」「局结束了不能判」「没打卡通过不能判」
-   *   「不能重复判同一个节点」这些硬边界原样生效。
+   * ⚠️ 2026-12-07 改版（用户要求）：
+   *   ① 入口是【弹窗】，不是独立页面；
+   *   ② 弹窗【只用于测试账号】—— 后端每个接口都校验 accountNo 必须是测试账号，
+   *      正式用户在弹窗里只展示、没有任何操作按钮；
+   *   ③ 能力：发起招募 / 发起邀请（候选 = 全部用户）、接受或拒绝全部见证申请、
+   *      节点判定（通过 / 存疑 / 作弊，存疑和作弊自动转人工审核）、
+   *      每个节点的「应证总人数 / 已完成人数」、多名见证人先后判定
+   *      （窗口没结束时，其余测试账号仍然可以继续判）。
    */
-  function openWitnessDialog(no, flagId) {
-    var acc = ACCOUNTS.filter(function (x) { return x.accountNo === no; })[0];
-    var nodeIndex = (acc && acc.witnessNodeIndex) ? acc.witnessNodeIndex : 1;
-    var flagTitle = (acc && acc.witnessFlagTitle) ? acc.witnessFlagTitle : '';
+  var WP = null;   /* { no, data, pick:{ flagId, list, sel, q, show } } */
 
-    var h = '<h2 style="font-size:15px">账号 ' + esc(no) + ' —— 快速见证</h2>'
-      + '<div class="hint" style="margin-top:6px">'
-      + (flagTitle ? '局：' + esc(flagTitle) + '　' : '')
-      + '节点：第 ' + esc(nodeIndex) + ' 步</div>'
-      + '<div style="height:14px"></div>'
-      + '<label style="font-size:13px;color:var(--txt);font-weight:600">判定</label>'
-      + '<div class="row" style="margin-top:8px">'
-      + '<button class="primary" data-wd="pass">通过</button>'
-      + '<button class="ghost" data-wd="cheat">判作弊</button>'
-      + '<button class="ghost" data-wd="doubt">存疑</button>'
-      + '</div>'
-      + '<div style="height:14px"></div>'
-      + '<label>理由（可选）</label>'
-      + '<input id="wReason" placeholder="比如：秤面读数与照片对不上">'
-      + '<div style="height:16px"></div>'
-      + '<div class="row">'
-      + '<button class="ghost" id="btnCloseWitness">关闭</button>'
-      + '</div>';
+  function openWitnessPanel(no) {
+    WP = { no: no, data: null, pick: null };
+    openModal('<div class="empty">加载中…</div>');
+    $('modalBox').classList.add('wide');
+    $('modalBox').onclick = wpClick;
+    reloadWitnessPanel();
+  }
 
-    openModal(h);
-    $('btnCloseWitness').onclick = closeModal;
+  function reloadWitnessPanel() {
+    if (!WP) return Promise.resolve();
+    return req('/witness/panel?accountNo=' + encodeURIComponent(WP.no)).then(function (d) {
+      if (!WP) return;
+      WP.data = d;
+      renderWitnessPanel();
+    }).catch(fail);
+  }
 
-    document.querySelectorAll('#modalBox button[data-wd]').forEach(function (b) {
-      b.onclick = function () {
-        var decision = b.dataset.wd;
-        b.disabled = true;
-        req('/witness/quick', {
-          method: 'POST',
-          body: {
-            accountNo: no,
-            flagId: flagId,
-            nodeIndex: nodeIndex,
-            decision: decision,
-            reason: $('wReason').value || '',
-          },
-        }).then(function () {
-          toast('见证已提交', 'ok');
-          closeModal();
-          loadAccounts();
-          loadOverview();
-        }).catch(function (e) {
-          b.disabled = false;
-          fail(e);
-        });
-      };
+  function wpTag(isTest) {
+    return isTest
+      ? '<span class="pill ok" style="padding:1px 6px">测试</span>'
+      : '<span class="pill" style="padding:1px 6px">正式</span>';
+  }
+
+  function wpPersonName(p) {
+    return '<b>' + esc(p.nickname || '(无昵称)') + '</b> ' + wpTag(p.isTest)
+      + (p.accountNo ? ' <span class="kv">#' + esc(p.accountNo) + '</span>' : '');
+  }
+
+  function wpDecisionPill(d, text) {
+    var cls = d === 'pass' ? 'ok' : (d === 'cheat' ? 'err' : 'warn');
+    return '<span class="pill ' + cls + '">' + esc(text) + '</span>';
+  }
+
+  /** 一个局的整块视图。owner=true 时显示招募/邀请/申请管理 */
+  function wpFlagHtml(f, owner) {
+    var h = '<div class="card" style="margin-bottom:12px">';
+    h += '<div class="row" style="justify-content:space-between">'
+      + '<div><b>' + esc(f.title || '') + '</b> '
+      + '<span class="pill">' + esc(f.status) + '</span> '
+      + '<span class="kv">' + esc(f.periodDays) + ' 天 · 发起人 ' + esc(f.owner.nickname) + ' ' + wpTag(f.owner.isTest) + '</span></div>'
+      + '<div class="kv">见证席 ' + f.acceptedCount + ' / ' + f.witnessMax + '</div></div>';
+
+    /* ---- 名册 ---- */
+    h += '<div style="margin-top:10px"><label>见证席名册</label>';
+    if (!f.roster.length) {
+      h += '<div class="kv">还没有人</div>';
+    } else {
+      h += '<div class="row" style="gap:6px">' + f.roster.map(function (w) {
+        var cls = w.status === 'accepted' ? 'ok' : (w.status === 'invited' ? 'warn' : '');
+        return '<span class="pill ' + cls + '" title="' + esc(w.statusText) + '">'
+          + esc(w.nickname || '(无昵称)') + (w.isTest ? ' · 测试' + esc(w.accountNo) : ' · 正式')
+          + ' · ' + esc(w.statusText) + '</span>';
+      }).join('') + '</div>';
+    }
+    h += '</div>';
+
+    /* ---- 发起人专属：招募 / 邀请 / 申请 ---- */
+    if (owner) {
+      h += '<div style="margin-top:12px" class="row">';
+      if (f.recruit.open) {
+        h += '<span class="pill warn">招募中 · 截止 ' + esc(fmtTime(f.recruit.deadlineAt)) + '</span>';
+      } else if (f.canRecruit) {
+        h += '<button class="ghost" data-wp="recruit" data-f="' + esc(f.flagId) + '">发起招募</button>';
+      }
+      if (f.canInvite) {
+        h += '<button class="ghost" data-wp="pick" data-f="' + esc(f.flagId) + '">邀请见证人</button>';
+      }
+      if (!f.isPrep) {
+        h += '<span class="kv">筹备期已结束，见证席名单已冻结（不能再招募 / 邀请 / 接受申请）</span>';
+      }
+      h += '</div>';
+
+      if (WP.pick && WP.pick.flagId === f.flagId) h += wpPickerHtml(f);
+
+      h += '<div style="margin-top:12px"><label>见证申请</label>';
+      if (!f.applicants.length) {
+        h += '<div class="kv">暂无申请</div>';
+      } else {
+        h += '<table><tbody>' + f.applicants.map(function (a) {
+          var ops = '';
+          if (a.status === 'applied') {
+            ops = '<button class="ok" data-wp="app" data-act="accept" data-f="' + esc(f.flagId)
+              + '" data-u="' + esc(a.userId) + '"' + (f.canAccept ? '' : ' disabled title="名单已冻结"') + '>接受</button> '
+              + '<button class="ghost" data-wp="app" data-act="decline" data-f="' + esc(f.flagId)
+              + '" data-u="' + esc(a.userId) + '">拒绝</button>';
+          }
+          return '<tr><td>' + wpPersonName(a) + '</td><td class="kv">' + esc(fmtTime(a.appliedAt)) + '</td>'
+            + '<td>' + esc(a.statusText) + '</td><td>' + ops + '</td></tr>';
+        }).join('') + '</tbody></table>';
+      }
+      h += '</div>';
+    }
+
+    /* ---- 节点 ---- */
+    h += '<div style="margin-top:12px"><label>见证节点</label>';
+    f.nodes.forEach(function (n) {
+      h += '<div style="border:1px solid var(--line);border-radius:8px;padding:10px;margin-bottom:8px;background:var(--card2)">';
+      h += '<div class="row" style="justify-content:space-between">'
+        + '<div><b>节点 ' + n.index + '</b> <span class="kv">第 ' + n.day + ' 天 · ' + esc(fmtDate(n.date)) + '</span> '
+        + '<span class="pill ' + (n.stateText === '见证中' ? 'warn' : '') + '">' + esc(n.stateText) + '</span> '
+        + (n.auditText ? '<span class="pill warn">' + esc(n.auditText) + '</span>' : '') + '</div>'
+        /* ---- 人数统计：本节点应证总人数 / 已完成见证人数 ---- */
+        + '<div><span class="pill">应证 ' + n.shouldTotal + ' 人</span> '
+        + '<span class="pill ' + (n.shouldTotal && n.doneCount >= n.shouldTotal ? 'ok' : '') + '">已完成 ' + n.doneCount + ' 人</span></div>'
+        + '</div>';
+      if (n.checkinStatus === 'ok') {
+        h += '<div class="kv" style="margin-top:4px">判定截止：' + esc(fmtTime(n.deadlineAt)) + (n.closed ? '（已结束）' : '') + '</div>';
+      }
+      if (!n.votes.length) {
+        h += '<div class="kv" style="margin-top:6px">还没有已接受的见证人</div>';
+      } else {
+        h += '<table style="margin-top:6px"><tbody>' + n.votes.map(function (v) {
+          var cell;
+          if (v.decision) {
+            cell = wpDecisionPill(v.decision, v.decisionText) + (v.reason ? ' <span class="kv">' + esc(v.reason) + '</span>' : '');
+          } else if (v.canVerdict) {
+            var base = 'data-wp="verdict" data-f="' + esc(f.flagId) + '" data-n="' + n.index + '" data-a="' + esc(v.accountNo) + '"';
+            cell = '<button class="ok" ' + base + ' data-d="pass">通过</button> '
+              + '<button class="ghost" ' + base + ' data-d="doubt">存疑</button> '
+              + '<button class="err" ' + base + ' data-d="cheat">作弊</button>';
+          } else if (!v.isTest) {
+            cell = '<span class="kv">待其本人判定（后台不替正式用户操作）</span>';
+          } else {
+            cell = '<span class="kv">' + esc(n.stateText === '见证中' ? '—' : '暂不能判定') + '</span>';
+          }
+          return '<tr><td>' + wpPersonName(v) + '</td><td>' + cell + '</td></tr>';
+        }).join('') + '</tbody></table>';
+      }
+      h += '</div>';
     });
+    h += '</div>';
+
+    h += '</div>';
+    return h;
+  }
+
+  /** 邀请选人（全部用户：测试 + 正式） */
+  function wpPickerHtml(f) {
+    var P = WP.pick;
+    var list = (P.list || []).filter(function (u) {
+      if (P.show === 'test' && !u.isTest) return false;
+      if (P.show === 'real' && u.isTest) return false;
+      return true;
+    });
+    var selCount = Object.keys(P.sel).length;
+    var h = '<div style="margin-top:10px;border:1px solid var(--line);border-radius:8px;padding:10px">';
+    h += '<div class="row">'
+      + '<input id="wpQ" placeholder="按昵称搜索（回车）" value="' + esc(P.q || '') + '" style="max-width:220px">'
+      + '<button class="ghost" data-wp="search">搜索</button>'
+      + '<button class="' + (P.show === 'all' ? 'primary' : 'ghost') + '" data-wp="show" data-s="all">全部</button>'
+      + '<button class="' + (P.show === 'test' ? 'primary' : 'ghost') + '" data-wp="show" data-s="test">测试账号</button>'
+      + '<button class="' + (P.show === 'real' ? 'primary' : 'ghost') + '" data-wp="show" data-s="real">正式用户</button>'
+      + '<button class="ghost" data-wp="selTest">勾选全部可邀请的测试账号</button>'
+      + '</div>';
+    h += '<div style="max-height:220px;overflow:auto;margin-top:8px"><table><tbody>';
+    if (!list.length) h += '<tr><td class="kv">没有符合条件的用户</td></tr>';
+    list.forEach(function (u) {
+      var locked = !!u.relation && u.relation !== 'declined' && u.relation !== 'removed';
+      h += '<tr><td style="width:28px"><input type="checkbox" style="width:auto" data-wp="chk" data-u="' + esc(u.userId) + '"'
+        + (P.sel[u.userId] ? ' checked' : '') + (locked ? ' disabled' : '') + '></td>'
+        + '<td>' + wpPersonName(u) + '</td>'
+        + '<td class="kv">信用 ' + esc(u.creditScore) + '</td>'
+        + '<td class="kv">' + esc(u.relationText) + '</td></tr>';
+    });
+    h += '</tbody></table></div>';
+    h += '<div class="row" style="margin-top:8px">'
+      + '<button class="primary" id="wpInviteBtn" data-wp="invite" data-f="' + esc(f.flagId) + '"' + (selCount ? '' : ' disabled') + '>邀请已选（' + selCount + '）</button>'
+      + '<button class="ghost" data-wp="pickClose">收起</button>'
+      + '<span class="kv">正式用户也会收到邀请通知，但接受 / 拒绝只能由他们本人操作</span></div>';
+    h += '</div>';
+    return h;
+  }
+
+  function renderWitnessPanel() {
+    var d = WP.data;
+    var box = $('modalBox');
+    var top = box.scrollTop;
+    var h = '<div class="row" style="justify-content:space-between">'
+      + '<h2 style="font-size:15px;margin:0">账号 ' + esc(d.account.accountNo) + ' · 见证 ' + esc(d.account.nickname || '') + '</h2>'
+      + '<div class="row"><button class="ghost" data-wp="refresh">刷新</button><button class="ghost" data-wp="close">关闭</button></div></div>'
+      + '<div class="warnbox" style="margin-top:10px">本弹窗只用于测试账号：后台不能对正式用户执行招募、接受、判定等操作；正式用户在这里只展示。</div>';
+
+    h += '<div class="row" style="margin-bottom:10px"><label style="margin:0">判定理由（可选，作弊 / 存疑建议填写）</label>'
+      + '<input id="wpReason" style="max-width:360px" placeholder="比如：秤面读数与照片对不上"></div>';
+
+    h += '<h3 style="font-size:13px;margin:14px 0 8px">我发起的局</h3>';
+    h += d.myFlag ? wpFlagHtml(d.myFlag, true)
+      : '<div class="kv">这个账号当前没有进行中的局。先点「立FLAG」建局，再回来发起招募 / 邀请。</div>';
+
+    h += '<h3 style="font-size:13px;margin:14px 0 8px">我收到的见证邀请</h3>';
+    if (!d.invites.length) {
+      h += '<div class="kv">没有待回应的邀请</div>';
+    } else {
+      h += '<table><tbody>' + d.invites.map(function (i) {
+        var ops = i.canRespond
+          ? '<button class="ok" data-wp="respond" data-acc="1" data-f="' + esc(i.flagId) + '">接受</button> '
+          + '<button class="ghost" data-wp="respond" data-f="' + esc(i.flagId) + '">拒绝</button>'
+          : '<span class="kv">' + (i.expired ? '已过期' : '名单已冻结，不能再回应') + '</span>';
+        return '<tr><td><b>' + esc(i.title) + '</b> <span class="kv">发起人 ' + esc(i.ownerName) + '</span> ' + wpTag(i.ownerIsTest) + '</td>'
+          + '<td class="kv">' + esc(fmtTime(i.invitedAt)) + '</td><td>' + ops + '</td></tr>';
+      }).join('') + '</tbody></table>';
+    }
+
+    h += '<h3 style="font-size:13px;margin:14px 0 8px">我见证的局</h3>';
+    if (!d.asWitness.length) {
+      h += '<div class="kv">没有在见证的局</div>';
+    } else {
+      h += d.asWitness.map(function (f) { return wpFlagHtml(f, false); }).join('');
+    }
+
+    box.innerHTML = h;
+    box.scrollTop = top;
+    var q = $('wpQ');
+    if (q) q.onkeydown = function (e) { if (e.key === 'Enter') { WP.pick.q = q.value; wpLoadCandidates(); } };
+  }
+
+  function wpLoadCandidates() {
+    var P = WP.pick;
+    return req('/witness/candidates?accountNo=' + encodeURIComponent(WP.no)
+      + '&flagId=' + encodeURIComponent(P.flagId)
+      + '&q=' + encodeURIComponent(P.q || '')).then(function (r) {
+      P.list = r.list || [];
+      renderWitnessPanel();
+    }).catch(fail);
+  }
+
+  function wpPost(path, body, okMsg) {
+    return req(path, { method: 'POST', body: Object.assign({ accountNo: WP.no }, body) }).then(function (r) {
+      toast(okMsg || '已完成', 'ok');
+      loadAccounts();
+      return reloadWitnessPanel().then(function () {
+        if (WP && WP.pick) return wpLoadCandidates();
+      });
+    }).catch(fail);
+  }
+
+  function wpClick(e) {
+    var t = e.target;
+    if (!t || !t.getAttribute) return;
+    var act = t.getAttribute('data-wp');
+    if (!act || t.disabled) return;
+    var f = t.getAttribute('data-f');
+
+    if (act === 'close') { closeModal(); loadAccounts(); return; }
+    if (act === 'refresh') { reloadWitnessPanel(); return; }
+    if (act === 'recruit') { wpPost('/witness/recruit', { flagId: f }, '招募已发布'); return; }
+    if (act === 'pick') {
+      WP.pick = { flagId: f, list: [], sel: {}, q: '', show: 'all' };
+      wpLoadCandidates();
+      return;
+    }
+    if (act === 'pickClose') { WP.pick = null; renderWitnessPanel(); return; }
+    if (act === 'search') { var qi = $('wpQ'); WP.pick.q = qi ? qi.value : ''; wpLoadCandidates(); return; }
+    if (act === 'show') { WP.pick.show = t.getAttribute('data-s'); renderWitnessPanel(); return; }
+    if (act === 'selTest') {
+      WP.pick.list.forEach(function (u) {
+        var locked = !!u.relation && u.relation !== 'declined' && u.relation !== 'removed';
+        if (u.isTest && !locked) WP.pick.sel[u.userId] = true;
+      });
+      renderWitnessPanel();
+      return;
+    }
+    if (act === 'chk') {
+      var uid = t.getAttribute('data-u');
+      if (t.checked) WP.pick.sel[uid] = true; else delete WP.pick.sel[uid];
+      var n = Object.keys(WP.pick.sel).length;
+      var btn = $('wpInviteBtn');
+      if (btn) { btn.disabled = !n; btn.textContent = '邀请已选（' + n + '）'; }
+      return;
+    }
+    if (act === 'invite') {
+      var ids = Object.keys(WP.pick.sel);
+      if (!ids.length) return;
+      WP.pick.sel = {};
+      wpPost('/witness/invite', { flagId: f, userIds: ids }, '邀请已发出');
+      return;
+    }
+    if (act === 'app') {
+      wpPost('/witness/applicant', {
+        flagId: f, userId: t.getAttribute('data-u'), action: t.getAttribute('data-act'),
+      }, t.getAttribute('data-act') === 'accept' ? '已接受申请' : '已拒绝申请');
+      return;
+    }
+    if (act === 'respond') {
+      wpPost('/witness/respond', { flagId: f, accept: t.getAttribute('data-acc') === '1' }, '已回应');
+      return;
+    }
+    if (act === 'verdict') {
+      var decision = t.getAttribute('data-d');
+      var txt = { pass: '通过', doubt: '存疑', cheat: '作弊' }[decision];
+      if (decision !== 'pass' && !confirm('判「' + txt + '」会自动转人工审核，确定吗？')) return;
+      var reasonEl = $('wpReason');
+      wpPost('/witness/quick', {
+        accountNo: t.getAttribute('data-a'),
+        flagId: f,
+        nodeIndex: Number(t.getAttribute('data-n')),
+        decision: decision,
+        reason: reasonEl ? reasonEl.value : '',
+      }, '判定已提交（' + txt + '）');
+      return;
+    }
   }
 
   /**
@@ -2099,8 +2361,8 @@
   }
 
   /* ---------------- 弹窗 ---------------- */
-  function openModal(html) { $('modalBox').innerHTML = html; $('modal').classList.add('on'); }
-  function closeModal() { $('modal').classList.remove('on'); $('modalBox').innerHTML = ''; }
+  function openModal(html) { $('modalBox').classList.remove('wide'); $('modalBox').onclick = null; $('modalBox').innerHTML = html; $('modal').classList.add('on'); }
+  function closeModal() { WP = null; $('modalBox').onclick = null; $('modalBox').classList.remove('wide'); $('modal').classList.remove('on'); $('modalBox').innerHTML = ''; }
   $('modal').addEventListener('click', function (e) { if (e.target === $('modal')) closeModal(); });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeModal(); });
   window.zoom = function (src) { window.open(src, '_blank'); };

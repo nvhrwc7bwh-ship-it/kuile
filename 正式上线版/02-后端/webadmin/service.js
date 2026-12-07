@@ -436,7 +436,8 @@ async function loadCheckinContent(checkinId) {
 
   return {
     kind: 'checkin',
-    event: event && event.total > 0 ? event : null,
+    /* 有异议，或者见证席判了作弊/存疑 → 都是「事件」 */
+    event: event || null,
     checkinId: ck.id,
     flagId: ck.flag_id,
     flagTitle: ck.flag_title,
@@ -513,7 +514,6 @@ async function loadEventObjections(ck) {
     [ck.id]
   );
   const list = (rows || []).filter(function (o) { return o.status !== 'withdrawn'; });
-  if (!list.length) return null;
 
   const wits = await db.query(
     `SELECT user_id FROM flag_witness WHERE flag_id = ? AND status = 'accepted'`,
@@ -570,7 +570,7 @@ async function loadEventObjections(ck) {
   byReason.forEach(function (r) {
     if (FAKE_REASON_CODES.indexOf(r.code) >= 0) fakeN += r.count; else otherN += r.count;
   });
-  const suggestedNature = fakeN >= otherN ? 'cheat' : 'invalid';
+  let suggestedNature = fakeN >= otherN ? 'cheat' : 'invalid';
 
   /* ---- 见证席对该节点的判定（只有节点日才有）---- */
   let witnessVerdicts = [];
@@ -595,7 +595,21 @@ async function loadEventObjections(ck) {
     }
   }
 
+  /* ---- 2026-12-07：见证席判「作弊 / 存疑」也会把这条打卡送进人工复核 ----
+   *   没有任何异议、也没有人判作弊/存疑 → 这条打卡不是「事件」，返回 null。
+   *   只有见证席判定（没有异议）→ 也是事件，只是「异议人数」是 0。 */
+  const flaggedByWitness = witnessVerdicts.some(function (v) {
+    return v.decision === 'cheat' || v.decision === 'doubt';
+  });
+  if (!list.length && !flaggedByWitness) return null;
+  if (!list.length) {
+    /* 没有异议 → 性质建议只看见证席：有人判作弊 → 造假；只有存疑 → 不合规 */
+    suggestedNature = witnessVerdicts.some(function (v) { return v.decision === 'cheat'; })
+      ? 'cheat' : 'invalid';
+  }
+
   return {
+    flaggedByWitness: flaggedByWitness,
     total: Object.keys(allUsers).length,
     pendingCount: items.filter(function (it) { return it.status === 'pending'; }).length,
     byReason: byReason,
@@ -751,11 +765,10 @@ async function review(p) {
   /* ---- 2026-12-07：事件审核（这条打卡下有待处理的异议）----
    *   审核单元是「单条打卡」：一次判定同时处理它名下的所有异议。 */
   if (a.biz_type === 'checkin') {
-    const pendingObjs = await db.query(
-      `SELECT id FROM objection WHERE checkin_id = ? AND status = 'pending'`,
-      [a.biz_id]
-    );
-    if (pendingObjs && pendingObjs.length) {
+    /* 打卡已经是「通过」状态 → 一定是事件审核（有异议，或见证席判了作弊/存疑）；
+     * 还是 pending 的 → 老口径（AI 拿不准的打卡材料）。 */
+    const ckRow = await db.queryOne('SELECT status FROM checkin WHERE id = ?', [a.biz_id]);
+    if (ckRow && ckRow.status === 'ok') {
       return reviewEvent(a, approved, p || {}, note);
     }
   }
@@ -1031,7 +1044,9 @@ async function reviewEvent(a, approved, p, note) {
 
   let ownerText;
   if (approved) {
-    ownerText = '你' + dayText + '的打卡被人提出异议，平台已审核：打卡无异常，目标继续。';
+    ownerText = '你' + dayText + '的打卡'
+      + ((objs || []).length ? '被人提出异议' : '被见证人判为存疑/作弊')
+      + '，平台已审核：打卡无异常，目标继续。';
   } else if (terminated) {
     ownerText = '平台审核认定你' + dayText + '的打卡' + (nature === 'cheat' ? '存在造假' : '不符合要求')
       + '，目标已终止并判负。';
@@ -1063,7 +1078,11 @@ async function reviewEvent(a, approved, p, note) {
       : '「' + title + '」' + dayText + '的打卡经平台审核：存在问题，该目标已终止'
         + (terminated ? '' : '（该局此前已结算）') + deltaText + '。';
     try {
-      await pushNotification(uid, 'objection_result', '异议审核结果', body + noteTail, ck.flag_id);
+      await pushNotification(
+        uid, 'objection_result',
+        (objs || []).length ? '异议审核结果' : '打卡审核结果',
+        body + noteTail, ck.flag_id
+      );
     } catch (e) {
       logger.error('事件审核：通知失败', { userId: uid, err: e.message });
     }
@@ -1141,6 +1160,40 @@ async function syncObjectionAudits() {
     enqueued++;
   }
 
+  /* ---- 见证席判「作弊 / 存疑」的节点打卡 → 转人工复核（补扫）----
+   *   正常情况下判定那一刻就已入队（routes/witness.js），
+   *   这里补的是「入队失败 / 上线前就存在」的。只看还在进行中的局，
+   *   已经平台审核过的打卡不重复入队。 */
+  const flagged = await db.query(
+    `SELECT v.flag_id, v.node_index, f.period_days
+       FROM verdict v JOIN flag f ON f.id = v.flag_id
+      WHERE v.decision IN ('cheat','doubt')
+        AND f.status IN ('prep','running','settling')`
+  );
+  const flaggedSeen = {};
+  let verdictEnqueued = 0;
+  for (const v of flagged || []) {
+    const key = v.flag_id + '|' + v.node_index;
+    if (flaggedSeen[key]) continue;
+    flaggedSeen[key] = true;
+    const period = R.PERIODS[Number(v.period_days)];
+    const day = period ? period.nodeDays[Number(v.node_index) - 1] : 0;
+    if (!day) continue;
+    const ck = await db.queryOne(
+      'SELECT id, status FROM checkin WHERE flag_id = ? AND day_index = ?',
+      [v.flag_id, day]
+    );
+    if (!ck || ck.status !== 'ok') continue;
+    if (await auditQueue.isCheckinReviewed(ck.id)) continue;
+    const before = await db.queryOne(
+      `SELECT id FROM audit WHERE biz_type = 'checkin' AND biz_id = ? AND status = 'pending' LIMIT 1`,
+      [ck.id]
+    );
+    if (before) continue;
+    await auditQueue.enqueueCheckin(ck.id);
+    verdictEnqueued++;
+  }
+
   /* ---- 老的「单条异议」待审行：异议已经有归属打卡 → 并入事件，关掉旧行 ---- */
   const oldRows = await db.query(
     `SELECT id, biz_id FROM audit WHERE biz_type = 'objection' AND status = 'pending'`
@@ -1154,7 +1207,7 @@ async function syncObjectionAudits() {
     }
   }
 
-  return { linked: linked, enqueued: enqueued, merged: merged };
+  return { linked: linked, enqueued: enqueued + verdictEnqueued, merged: merged };
 }
 
 /** 补扫失败不能拖垮列表 */
@@ -1561,8 +1614,8 @@ async function getTodayCheckin(accountNo) {
  * @param {object} p { accountNo, flagId, nodeIndex, decision, reason }
  */
 async function quickWitness(p) {
-  const devtoolService = require('../devtool/service');
-  return devtoolService.witnessVerdict(p || {});
+  /* 走见证弹窗同一个入口：测试账号校验 + 判定窗口检查 + 业务接口 */
+  return require('./witnessPanel').verdict(p || {});
 }
 
 /**

@@ -20,6 +20,9 @@ const { requireAuth } = require('../middleware/auth');
 const { ok, BizError, ERR, newId, addDays, normalizeWeight } = require('../utils');
 const R = require('../domain/rules');
 const flagService = require('../services/flagService');
+const logger = require('../logger');
+/* ⚠️ 2026-12-07：判作弊/存疑 → 转人工复核（入队） */
+const auditQueue = require('../services/auditQueue');
 
 const router = express.Router();
 
@@ -745,7 +748,7 @@ router.post('/verdict', requireAuth, async (req, res, next) => {
      *     也不该让见证席在没物证的情况下凭空盖章。 */
     const nodeDay = period.nodeDays[n - 1];
     const ck = await db.queryOne(
-      'SELECT status FROM checkin WHERE flag_id = ? AND day_index = ?',
+      'SELECT id, status FROM checkin WHERE flag_id = ? AND day_index = ?',
       [flagId, nodeDay]
     );
     if (!ck) {
@@ -770,6 +773,20 @@ router.post('/verdict', requireAuth, async (req, res, next) => {
        VALUES (?, ?, 'verdict_done', '你的见证席完成了判定', ?, ?)`,
       [newId('ntf'), f.user_id, `${f.title} · 第 ${n} 个节点`, flagId]
     );
+
+    /* ⚠️ 2026-12-07：判「作弊 / 存疑」→ 直接转人工复核（参数表 4.7 / 8.3）
+     *   审核单元是「这个节点的打卡」（见 services/auditQueue.js）：
+     *   这条打卡平台已经审核过了就不再重复入队；入队失败不能让判定失败
+     *   （后台打开待审列表时会自动补扫）。 */
+    if (decision === 'cheat' || decision === 'doubt') {
+      try {
+        if (!(await auditQueue.isCheckinReviewed(ck.id))) {
+          await auditQueue.enqueueCheckin(ck.id);
+        }
+      } catch (e) {
+        logger.warn('见证判定转人工复核入队失败（后台会自动补扫）', { flagId, err: e.message });
+      }
+    }
 
     res.json(ok(null, '判定已提交'));
   } catch (e) {
