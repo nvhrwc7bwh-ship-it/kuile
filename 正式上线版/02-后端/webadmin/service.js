@@ -38,6 +38,8 @@ const logger = require('../src/logger');
 const flagService = require('../src/services/flagService');
 const { issueToken } = require('../src/middleware/auth');
 const { newId, BizError, ERR } = require('../src/utils');
+const R = require('../src/domain/rules');
+const auditQueue = require('../src/services/auditQueue');
 
 /* ---------------------------------------------------------------------------
  * 一、常量
@@ -185,12 +187,16 @@ async function listPending(p) {
   const limit = Math.max(1, Math.min(200, Number(opt.limit) || 50));
   const offset = Math.max(0, Number(opt.offset) || 0);
 
+  /* ⚠️ 2026-12-07：先把异议归并到「单条打卡」下并补入队
+   *   —— 审核单元是事件（打卡），不是每个异议人。
+   *   失败不影响列表（补扫是尽力而为）。 */
+  await safeSyncObjectionAudits();
+
+  /* ⚠️ 业务类型筛选改在 JS 层做 ——
+   *   「异议」现在是挂在打卡行下面的（audit.biz_type 仍是 checkin），
+   *   SQL 里分不出来，要看内容算出的 reason。 */
   const where = [`a.status = 'pending'`];
   const params = [];
-  if (bizType && BIZ_TABLE[bizType]) {
-    where.push('a.biz_type = ?');
-    params.push(bizType);
-  }
   const whereSql = 'WHERE ' + where.join(' AND ');
 
   const totalRow = await db.queryOne(
@@ -211,6 +217,15 @@ async function listPending(p) {
   let list = [];
   for (const a of rows || []) {
     list.push(await decorateAudit(a));
+  }
+
+  /* ---- 按业务类型过滤（JS 层）----
+   *   objection = 有人提了异议的（事件聚合行 + 老的单条异议行）
+   *   checkin   = 纯打卡材料（AI 拿不准 / 见证席存疑等，没有异议） */
+  if (bizType === 'objection') {
+    list = list.filter(function (it) { return it.reason === 'objection'; });
+  } else if (bizType === 'checkin') {
+    list = list.filter(function (it) { return it.reason !== 'objection'; });
   }
 
   /* ---- 按审核原因过滤（JS 层）---- */
@@ -409,10 +424,19 @@ async function loadCheckinContent(checkinId) {
    *   ① 这个局有见证席判了作弊 / 存疑 → 那一票要人确认
    *   ② 模型判定拿不准 → AI 判定错误，人来看一眼
    */
-  const reasonInfo = await classifyCheckinReason(ck.flag_id, ck.ai_verdict, ck.ai_reason);
+  let reasonInfo = await classifyCheckinReason(ck.flag_id, ck.ai_verdict, ck.ai_reason);
+
+  /* ---- 2026-12-07：以【这条打卡】为单元聚合异议 ----
+   * 有人对这条打卡提了异议 → 审核原因就是「异议」（最该先看），
+   * 同时把所有异议人、理由、留言、见证席判定都带上。 */
+  const event = await loadEventObjections(ck);
+  if (event && event.total > 0) {
+    reasonInfo = { reason: 'objection', reasonText: AUDIT_REASONS.objection };
+  }
 
   return {
     kind: 'checkin',
+    event: event && event.total > 0 ? event : null,
     checkinId: ck.id,
     flagId: ck.flag_id,
     flagTitle: ck.flag_title,
@@ -449,6 +473,137 @@ async function loadCheckinContent(checkinId) {
     /* ⚠️ 提交时间 = 打卡记录创建时间（不是审核入队时间）——
      *   审核员要知道「这条是什么时候提交的」。 */
     submittedAt: ck.created_at,
+  };
+}
+
+/* ---------------------------------------------------------------------------
+ * 事件（单条打卡）聚合：异议人 / 理由 / 留言 / 见证席判定
+ * ---------------------------------------------------------------------------
+ * 【审核单元 = 事件 = 单条打卡】
+ *   多条异议指向同一条打卡 → 在同一行聚合展示：
+ *     · 各类异议理由有多少人
+ *     · 围观者几人、见证人几人
+ *     · 每个人的理由 + 留言内容
+ *   审核员看这一条打卡的照片，判一次。
+ * ------------------------------------------------------------------------- */
+
+const OBJECTION_REASON_TEXT = {
+  weight_fake: '体重造假',
+  photo_fake: '照片造假',
+  identity_fake: '身份造假',
+  other: '其他',
+};
+
+/** 这几类理由属于「造假」，其余（other）按「不合规」建议 */
+const FAKE_REASON_CODES = ['weight_fake', 'photo_fake', 'identity_fake'];
+
+/**
+ * 读取某条打卡下的全部异议并聚合
+ * @param {object} ck checkin 行（需含 id / flag_id / day_index / is_node_day / flag_period_days）
+ * @returns {Promise<object|null>}
+ */
+async function loadEventObjections(ck) {
+  const rows = await db.query(
+    `SELECT o.id, o.user_id, o.type, o.reason_code, o.content, o.evidence_url,
+            o.status, o.created_at, u.nickname AS nickname
+       FROM objection o
+       JOIN \`user\` u ON u.id = o.user_id
+      WHERE o.checkin_id = ?
+      ORDER BY o.created_at ASC`,
+    [ck.id]
+  );
+  const list = (rows || []).filter(function (o) { return o.status !== 'withdrawn'; });
+  if (!list.length) return null;
+
+  const wits = await db.query(
+    `SELECT user_id FROM flag_witness WHERE flag_id = ? AND status = 'accepted'`,
+    [ck.flag_id]
+  );
+  const witSet = {};
+  (wits || []).forEach(function (w) { witSet[w.user_id] = true; });
+
+  const items = list.map(function (o) {
+    const role = witSet[o.user_id] ? 'witness' : 'supervisor';
+    return {
+      id: o.id,
+      userId: o.user_id,
+      nickname: o.nickname || '',
+      role: role,
+      roleText: role === 'witness' ? '见证人' : '围观者',
+      type: o.type,
+      typeText: o.type === 'doubt' ? '质疑' : '举报',
+      reasonCode: o.reason_code,
+      reasonText: OBJECTION_REASON_TEXT[o.reason_code] || o.reason_code,
+      content: o.content || '',
+      evidenceUrl: o.evidence_url || '',
+      status: o.status,
+      createdAt: o.created_at,
+    };
+  });
+
+  /* ---- 聚合：按理由 / 按类型 / 按身份，【按人去重】----
+   * 同一个人对同一条打卡提了两条异议，算一个人（计分也按人算一次）。 */
+  function countUsers(pick) {
+    const map = {};
+    items.forEach(function (it) {
+      const k = pick(it);
+      if (!map[k]) map[k] = {};
+      map[k][it.userId] = true;
+    });
+    const out = {};
+    Object.keys(map).forEach(function (k) { out[k] = Object.keys(map[k]).length; });
+    return out;
+  }
+  const byReasonMap = countUsers(function (it) { return it.reasonCode; });
+  const byTypeMap = countUsers(function (it) { return it.type; });
+  const byRoleMap = countUsers(function (it) { return it.role; });
+  const allUsers = {};
+  items.forEach(function (it) { allUsers[it.userId] = true; });
+
+  const byReason = Object.keys(byReasonMap).map(function (code) {
+    return { code: code, text: OBJECTION_REASON_TEXT[code] || code, count: byReasonMap[code] };
+  }).sort(function (a, b) { return b.count - a.count; });
+
+  /* ---- 建议性质：造假类理由的人数 ≥ 其它 → 建议「造假」，否则「不合规」 ---- */
+  let fakeN = 0;
+  let otherN = 0;
+  byReason.forEach(function (r) {
+    if (FAKE_REASON_CODES.indexOf(r.code) >= 0) fakeN += r.count; else otherN += r.count;
+  });
+  const suggestedNature = fakeN >= otherN ? 'cheat' : 'invalid';
+
+  /* ---- 见证席对该节点的判定（只有节点日才有）---- */
+  let witnessVerdicts = [];
+  if (Number(ck.is_node_day) === 1) {
+    const node = R.nodeIndexOf(Number(ck.flag_period_days) || 0, Number(ck.day_index));
+    if (node > 0) {
+      const vs = await db.query(
+        `SELECT v.witness_id, v.decision, u.nickname AS nickname
+           FROM verdict v JOIN \`user\` u ON u.id = v.witness_id
+          WHERE v.flag_id = ? AND v.node_index = ? AND v.decision IS NOT NULL`,
+        [ck.flag_id, node]
+      );
+      const dtext = { pass: '通过', cheat: '作弊', doubt: '存疑' };
+      witnessVerdicts = (vs || []).map(function (v) {
+        return {
+          userId: v.witness_id,
+          nickname: v.nickname || '',
+          decision: v.decision,
+          decisionText: dtext[v.decision] || v.decision,
+        };
+      });
+    }
+  }
+
+  return {
+    total: Object.keys(allUsers).length,
+    pendingCount: items.filter(function (it) { return it.status === 'pending'; }).length,
+    byReason: byReason,
+    byType: { doubt: byTypeMap.doubt || 0, report: byTypeMap.report || 0 },
+    byRole: { supervisor: byRoleMap.supervisor || 0, witness: byRoleMap.witness || 0 },
+    suggestedNature: suggestedNature,
+    items: items,
+    witnessVerdicts: witnessVerdicts,
   };
 }
 
@@ -593,6 +748,18 @@ async function review(p) {
 
   const approved = action === 'approve';
 
+  /* ---- 2026-12-07：事件审核（这条打卡下有待处理的异议）----
+   *   审核单元是「单条打卡」：一次判定同时处理它名下的所有异议。 */
+  if (a.biz_type === 'checkin') {
+    const pendingObjs = await db.query(
+      `SELECT id FROM objection WHERE checkin_id = ? AND status = 'pending'`,
+      [a.biz_id]
+    );
+    if (pendingObjs && pendingObjs.length) {
+      return reviewEvent(a, approved, p || {}, note);
+    }
+  }
+
   /* ⚠️【先改业务表，再改 audit 表】
      顺序不能反 —— 业务表是「事实」，audit 表是「记录」。
      反过来的话，业务失败了却留下「已审核」的假记录。 */
@@ -619,6 +786,385 @@ async function review(p) {
   });
 
   return { auditId: auditId, status: approved ? 'approved' : 'rejected' };
+}
+
+/* ===========================================================================
+ * 事件审核（2026-12-07）
+ * ---------------------------------------------------------------------------
+ * 审核单元 = 单条打卡。审核员看打卡照片，判一次：
+ *
+ *   通过（打卡无异常）
+ *     · 这条打卡下的异议全部标记「不成立」，FLAG 正常继续
+ *     · 按原规则计分：异议人 -8（围观者 supervisor_reject / 见证人 witness_false）
+ *     · 通知：打卡用户 + 所有异议人 + 见证人
+ *
+ *   不通过（打卡有问题）—— 再选性质：
+ *     · 造假（cheat）  ：作弊判负，信用分 -30，终止 FLAG
+ *     · 不合规（invalid）：终止 FLAG、判负，但不算作弊，信用分按普通失败扣
+ *     · 异议全部标记「成立」，按原规则计分：
+ *         围观者 +1 / 举报的见证人 +3 / 判「通过」的见证人 -5
+ *     · 通知：同上
+ * ========================================================================= */
+
+/** 性质 → 中文 */
+const NATURE_TEXT = { cheat: '造假', invalid: '不合规' };
+
+/**
+ * 算「谁该加/扣多少分」
+ * @returns {Object} userId → { event, note }
+ */
+function buildCreditPlan(approved, objs, witSet, verdicts) {
+  const plan = {};
+
+  /* ① 异议人（按人去重；见证人身份的走见证席口径）*/
+  objs.forEach(function (o) {
+    if (plan[o.user_id]) return;
+    const isWit = !!witSet[o.user_id];
+    let event;
+    if (approved) event = isWit ? 'witness_false' : 'supervisor_reject';
+    else event = isWit ? 'witness_cheat' : 'supervisor_upheld';
+    plan[o.user_id] = {
+      event: event,
+      note: approved ? '提出的异议经审核不成立' : '提出的异议经审核成立',
+    };
+  });
+
+  /* ② 见证席对该节点的判定（只有节点日才有）—— 覆盖上面同一个人的异议口径 */
+  (verdicts || []).forEach(function (v) {
+    let event = null;
+    if (approved) {
+      if (v.decision === 'pass') event = 'witness_pass';
+      else if (v.decision === 'cheat') event = 'witness_false';
+    } else {
+      if (v.decision === 'pass') event = 'witness_missed';
+      else if (v.decision === 'cheat') event = 'witness_cheat';
+    }
+    if (event) {
+      plan[v.witness_id] = {
+        event: event,
+        note: '节点判定「' + ({ pass: '通过', cheat: '作弊' }[v.decision]) + '」，经审核'
+          + (approved ? '打卡无异常' : '打卡有问题'),
+      };
+    }
+  });
+
+  return plan;
+}
+
+/**
+ * 给一个人入账信用分（带幂等：同一个人、同一局、同一事件、同一条打卡只入一次）
+ * @returns {Promise<number|null>} 实际入账分值；已入过账 / 用户不存在 → null
+ */
+async function grantEventCredit(userId, flagId, event, checkinId, note) {
+  const ev = R.CREDIT_EVENTS[event];
+  if (!ev) return null;
+
+  const tag = '[' + checkinId + '] ';
+  const done = await db.query(
+    'SELECT id, note FROM credit_log WHERE user_id = ? AND flag_id = ? AND event = ?',
+    [userId, flagId, event]
+  );
+  if ((done || []).some(function (r) { return String(r.note || '').indexOf(tag) === 0; })) {
+    return null;
+  }
+
+  const u = await db.queryOne('SELECT credit_score FROM `user` WHERE id = ?', [userId]);
+  if (!u) return null;
+  const cur = Number(u.credit_score) || 0;
+  const next = R.applyCredit(cur, ev.raw);
+  const actual = next - cur;
+
+  await db.execute('UPDATE `user` SET credit_score = ? WHERE id = ?', [next, userId]);
+  await db.execute(
+    `INSERT INTO credit_log (id, user_id, flag_id, event, delta, raw_delta, tier_at, note)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    [newId('cl'), userId, flagId, event, actual, ev.raw, '', (tag + note).slice(0, 200)]
+  );
+  return actual;
+}
+
+async function pushNotification(userId, type, title, content, flagId) {
+  await db.execute(
+    `INSERT INTO notification (id, user_id, type, title, content, flag_id)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+    [newId('ntf'), userId, type, String(title).slice(0, 100), String(content).slice(0, 300), flagId]
+  );
+}
+
+/**
+ * 事件审核主流程
+ * @param {object} a        audit 行（biz_type='checkin'）
+ * @param {boolean} approved
+ * @param {object} p        review 入参（含 nature）
+ * @param {string} note
+ */
+async function reviewEvent(a, approved, p, note) {
+  const ck = await db.queryOne('SELECT * FROM checkin WHERE id = ?', [a.biz_id]);
+  if (!ck) throw new BizError(ERR.NOT_FOUND, '打卡记录不存在');
+  const flag = await db.queryOne('SELECT * FROM flag WHERE id = ?', [ck.flag_id]);
+  if (!flag) throw new BizError(ERR.NOT_FOUND, 'Flag 不存在');
+
+  const objs = await db.query(
+    `SELECT * FROM objection WHERE checkin_id = ? AND status = 'pending' ORDER BY created_at ASC`,
+    [ck.id]
+  );
+
+  /* ---- 不通过 → 性质（造假 / 不合规）：没传就用系统建议 ---- */
+  let nature = '';
+  if (!approved) {
+    nature = String((p && p.nature) || '');
+    if (nature !== 'cheat' && nature !== 'invalid') {
+      const ev = await loadEventObjections(Object.assign({}, ck, { flag_period_days: flag.period_days }));
+      nature = ev ? ev.suggestedNature : 'cheat';
+    }
+  }
+
+  /* ---- ① 先「占坑」：把 audit 从待审改成已审（条件更新 = 幂等锁）----
+   *   后面要计分、发通知、终止 FLAG，任何一步重复执行都有副作用，
+   *   所以先抢到这条审核的处理权。 */
+  const finalNote = ((!approved ? '【判定：' + NATURE_TEXT[nature] + '】' : '') + note).slice(0, 300);
+  const claim = await db.execute(
+    `UPDATE audit
+        SET status = ?, review_note = ?, pending_key = NULL,
+            reviewer = ?, reviewer_name = ?, reviewed_at = NOW(), updated_at = NOW()
+      WHERE id = ? AND status = 'pending'`,
+    [approved ? 'approved' : 'rejected', finalNote, REVIEWER_ID, REVIEWER_NAME, a.id]
+  );
+  if (claim && Number(claim.affectedRows) === 0) {
+    throw new BizError(ERR.CONFLICT, '这条已经审过了');
+  }
+
+  const ended = ['success', 'failed', 'cancelled'].includes(flag.status);
+  let terminated = false;
+  let settleInfo = null;
+  let flippedCheckin = false;
+
+  /* ---- ② 不通过：先终止 FLAG（最容易出错的一步放前面，出错可整体回滚）---- */
+  if (!approved && !ended) {
+    try {
+      if (ck.status === 'ok') {
+        await flagService.applyVerdict({
+          checkinId: ck.id,
+          flagId: ck.flag_id,
+          day: ck.day_index,
+          verdict: 'rejected',
+          score: null,
+          verdictText: '人工审核不通过',
+          reason: finalNote || '人工审核不通过',
+        });
+        const f2 = await db.queryOne('SELECT checked_days FROM flag WHERE id = ?', [ck.flag_id]);
+        const cd = Math.max(0, (Number(f2 ? f2.checked_days : 0) || 0) - 1);
+        await db.execute('UPDATE flag SET checked_days = ? WHERE id = ?', [cd, ck.flag_id]);
+        flippedCheckin = true;
+      }
+      settleInfo = await flagService.settleFlag(
+        ck.flag_id,
+        nature === 'cheat' ? { cheatEstablished: true } : { forceInvalid: true }
+      );
+      terminated = !(settleInfo && settleInfo.skipped);
+    } catch (e) {
+      /* 回滚：打卡改回通过、天数加回、audit 改回待审，让审核员重试 */
+      logger.error('事件审核：终止 FLAG 失败，回滚', { auditId: a.id, err: e.message });
+      if (flippedCheckin) {
+        await db.execute(`UPDATE checkin SET status = 'ok', updated_at = NOW() WHERE id = ?`, [ck.id]);
+        const f3 = await db.queryOne('SELECT checked_days FROM flag WHERE id = ?', [ck.flag_id]);
+        await db.execute('UPDATE flag SET checked_days = ? WHERE id = ?',
+          [(Number(f3 ? f3.checked_days : 0) || 0) + 1, ck.flag_id]);
+      }
+      await db.execute(
+        `UPDATE audit SET status = 'pending', pending_key = ?, review_note = '',
+                reviewed_at = NULL, updated_at = NOW() WHERE id = ?`,
+        [a.biz_id, a.id]
+      );
+      throw e;
+    }
+  }
+
+  /* ---- ③ 异议逐条定性 ---- */
+  await db.execute(
+    `UPDATE objection
+        SET status = ?, handled_at = NOW(), handle_note = ?
+      WHERE checkin_id = ? AND status = 'pending'`,
+    [approved ? 'rejected' : 'upheld', finalNote, ck.id]
+  );
+
+  /* ---- ④ 按原规则计分 ---- */
+  const wits = await db.query(
+    `SELECT fw.user_id, u.nickname FROM flag_witness fw
+       JOIN \`user\` u ON u.id = fw.user_id
+      WHERE fw.flag_id = ? AND fw.status = 'accepted'`,
+    [ck.flag_id]
+  );
+  const witSet = {};
+  (wits || []).forEach(function (w) { witSet[w.user_id] = true; });
+
+  let verdicts = [];
+  if (Number(ck.is_node_day) === 1) {
+    const node = R.nodeIndexOf(Number(flag.period_days) || 0, Number(ck.day_index));
+    if (node > 0) {
+      verdicts = await db.query(
+        `SELECT witness_id, decision FROM verdict
+          WHERE flag_id = ? AND node_index = ? AND decision IS NOT NULL`,
+        [ck.flag_id, node]
+      );
+    }
+  }
+
+  const plan = buildCreditPlan(approved, objs || [], witSet, verdicts || []);
+  const deltas = {};
+  const planIds = Object.keys(plan);
+  for (let i = 0; i < planIds.length; i++) {
+    const uid = planIds[i];
+    if (uid === flag.user_id) continue;     /* 局主人不参与这类计分 */
+    try {
+      const d = await grantEventCredit(uid, ck.flag_id, plan[uid].event, ck.id, plan[uid].note);
+      if (d !== null) deltas[uid] = d;
+    } catch (e) {
+      logger.error('事件审核：入账信用分失败', { userId: uid, err: e.message });
+    }
+  }
+
+  /* ---- ⑤ 通知：打卡用户 + 所有异议人 + 见证人 ---- */
+  const dayText = '第 ' + ck.day_index + ' 天';
+  const title = flag.title || '这一局';
+  const noteTail = note ? '备注：' + note : '';
+
+  let ownerText;
+  if (approved) {
+    ownerText = '你' + dayText + '的打卡被人提出异议，平台已审核：打卡无异常，目标继续。';
+  } else if (terminated) {
+    ownerText = '平台审核认定你' + dayText + '的打卡' + (nature === 'cheat' ? '存在造假' : '不符合要求')
+      + '，目标已终止并判负。';
+  } else {
+    ownerText = '平台审核认定你' + dayText + '的打卡' + (nature === 'cheat' ? '存在造假' : '不符合要求') + '。';
+  }
+  try {
+    await pushNotification(
+      flag.user_id, 'checkin_review',
+      approved ? '打卡审核通过' : '打卡审核未通过',
+      (ownerText + noteTail), ck.flag_id
+    );
+  } catch (e) {
+    logger.error('事件审核：通知打卡用户失败', { err: e.message });
+  }
+
+  const recipients = {};
+  (objs || []).forEach(function (o) { recipients[o.user_id] = true; });
+  (wits || []).forEach(function (w) { recipients[w.user_id] = true; });
+  delete recipients[flag.user_id];
+
+  const rids = Object.keys(recipients);
+  for (let i = 0; i < rids.length; i++) {
+    const uid = rids[i];
+    const d = deltas[uid];
+    const deltaText = d ? '，你的信用分 ' + (d > 0 ? '+' : '') + d : '';
+    const body = approved
+      ? '「' + title + '」' + dayText + '的打卡经平台审核：无异常，目标继续进行' + deltaText + '。'
+      : '「' + title + '」' + dayText + '的打卡经平台审核：存在问题，该目标已终止'
+        + (terminated ? '' : '（该局此前已结算）') + deltaText + '。';
+    try {
+      await pushNotification(uid, 'objection_result', '异议审核结果', body + noteTail, ck.flag_id);
+    } catch (e) {
+      logger.error('事件审核：通知失败', { userId: uid, err: e.message });
+    }
+  }
+
+  logger.info('网页后台：事件审核完成', {
+    auditId: a.id, checkinId: ck.id, action: approved ? 'approve' : 'reject',
+    nature: nature || null, objections: (objs || []).length,
+    credited: Object.keys(deltas).length, terminated: terminated,
+  });
+
+  return {
+    auditId: a.id,
+    status: approved ? 'approved' : 'rejected',
+    nature: nature || null,
+    terminated: terminated,
+    objections: (objs || []).length,
+    credited: deltas,
+  };
+}
+
+/* ---------------------------------------------------------------------------
+ * 异议 → 打卡 的归并与入队
+ * ------------------------------------------------------------------------- */
+
+/**
+ * 给还没有 checkin_id 的老异议补上它指向的打卡
+ * （口径：提交那一天的 day_index —— 跟「异议针对今天的物证」一致）
+ */
+async function linkObjectionsToCheckins() {
+  const rows = await db.query(
+    `SELECT o.id, o.flag_id, o.created_at, f.period_days, f.start_date
+       FROM objection o JOIN flag f ON f.id = o.flag_id
+      WHERE o.checkin_id IS NULL AND o.type = 'doubt'
+      LIMIT 500`
+  );
+  let linked = 0;
+  for (const o of rows || []) {
+    const period = Number(o.period_days) || 0;
+    if (!period || !o.start_date) continue;
+    const day = R.dayIndexOf(period, String(o.start_date).slice(0, 10), new Date(o.created_at));
+    if (day < 1 || day > period) continue;
+    const ck = await db.queryOne(
+      'SELECT id FROM checkin WHERE flag_id = ? AND day_index = ?',
+      [o.flag_id, day]
+    );
+    if (!ck) continue;
+    await db.execute('UPDATE objection SET checkin_id = ? WHERE id = ?', [ck.id, o.id]);
+    linked++;
+  }
+  return linked;
+}
+
+/**
+ * 把待处理异议归并到打卡并入队；关掉老的「单条异议」待审行
+ */
+async function syncObjectionAudits() {
+  const linked = await linkObjectionsToCheckins();
+
+  /* ---- 待处理异议所在的打卡 → 入队（一条打卡一行）---- */
+  const pend = await db.query(
+    `SELECT checkin_id FROM objection WHERE status = 'pending' AND checkin_id IS NOT NULL`
+  );
+  const seen = {};
+  let enqueued = 0;
+  for (const o of pend || []) {
+    if (seen[o.checkin_id]) continue;
+    seen[o.checkin_id] = true;
+    const before = await db.queryOne(
+      `SELECT id FROM audit WHERE biz_type = 'checkin' AND biz_id = ? AND status = 'pending' LIMIT 1`,
+      [o.checkin_id]
+    );
+    if (before) continue;
+    await auditQueue.enqueueCheckin(o.checkin_id);
+    enqueued++;
+  }
+
+  /* ---- 老的「单条异议」待审行：异议已经有归属打卡 → 并入事件，关掉旧行 ---- */
+  const oldRows = await db.query(
+    `SELECT id, biz_id FROM audit WHERE biz_type = 'objection' AND status = 'pending'`
+  );
+  let merged = 0;
+  for (const r of oldRows || []) {
+    const o = await db.queryOne('SELECT checkin_id FROM objection WHERE id = ?', [r.biz_id]);
+    if (o && o.checkin_id) {
+      await db.execute('DELETE FROM audit WHERE id = ?', [r.id]);
+      merged++;
+    }
+  }
+
+  return { linked: linked, enqueued: enqueued, merged: merged };
+}
+
+/** 补扫失败不能拖垮列表 */
+async function safeSyncObjectionAudits() {
+  try {
+    return await syncObjectionAudits();
+  } catch (e) {
+    logger.warn('网页后台：异议归并补扫失败', { err: e.message });
+    return null;
+  }
 }
 
 /**
@@ -704,6 +1250,28 @@ async function auditStats() {
       out.rejected += n;
     }
   });
+
+  /* ---- 2026-12-07：有异议的打卡事件算「异议」，不算「打卡材料」---- */
+  try {
+    const pendCk = await db.query(
+      `SELECT biz_id FROM audit WHERE biz_type = 'checkin' AND status = 'pending'`
+    );
+    if (pendCk && pendCk.length) {
+      const objs = await db.query(
+        `SELECT checkin_id FROM objection WHERE status = 'pending' AND checkin_id IS NOT NULL`
+      );
+      const has = {};
+      (objs || []).forEach(function (o) { has[o.checkin_id] = true; });
+      pendCk.forEach(function (c) {
+        if (has[c.biz_id]) {
+          out.pendingCheckin = Math.max(0, out.pendingCheckin - 1);
+          out.pendingObjection += 1;
+        }
+      });
+    }
+  } catch (e) {
+    logger.warn('网页后台：统计异议事件失败', { err: e.message });
+  }
   return out;
 }
 
@@ -744,15 +1312,19 @@ async function resyncPending(p) {
     ckAdded++;
   }
 
-  /* ---- 异议：pending 的 ---- */
+  /* ---- 异议：先归并到「单条打卡」下（事件审核）---- */
+  const synced = await syncObjectionAudits();
+  let objAdded = synced.enqueued;
+
+  /* ---- 没有归属打卡的异议（举报类 / 找不到对应打卡）：保持老口径，一条一行 ---- */
   const objs = await db.query(
-    `SELECT id FROM objection
+    `SELECT id, checkin_id FROM objection
       WHERE status = 'pending'
       ORDER BY created_at DESC
       LIMIT ${limit}`
   );
-  let objAdded = 0;
   for (const o of objs || []) {
+    if (o.checkin_id) continue;
     const before = await db.queryOne(
       `SELECT id FROM audit WHERE biz_type='objection' AND biz_id=? AND status='pending' LIMIT 1`,
       [o.id]
@@ -1082,6 +1654,7 @@ module.exports = {
   review,
   auditStats,
   resyncPending,
+  syncObjectionAudits,
   BIZ_TYPES,
   /* 账号 */
   initAccounts,

@@ -506,6 +506,8 @@ async function getFlag(flagId, viewerId) {
       outcomeText = '未达到目标体重';
     } else if (result === 'no_data') {
       outcomeText = '缺少最终体重数据';
+    } else if (result === 'invalid') {
+      outcomeText = '打卡审核不通过';
     } else if (result === 'failed') {
       outcomeText = '这一局没做成';
     } else {
@@ -1568,7 +1570,7 @@ async function settleFlag(flagId, opt = {}) {
     const finalWeight = (finalCk ? normalizeWeight(finalCk.weight) : null)
       ?? normalizeWeight(f.cur_weight);
 
-    const outcome = R.judgeOutcome({
+    let outcome = R.judgeOutcome({
       periodDays: f.period_days,
       checkedDays: f.checked_days,
       finalWeight,
@@ -1576,6 +1578,13 @@ async function settleFlag(flagId, opt = {}) {
       breaks: f.breaks,
       cheatEstablished: cheatEstablished || !!opt.cheatEstablished,
     });
+
+    /* ⚠️ 2026-12-07：人工审核「不合规」（非作弊）→ 终止这一局并判负
+     *   · 不走 flag_cheat 的 -30，信用分按普通失败扣（下面 flag_fail_N）
+     *   · 作弊优先：已经判作弊的不降级成 invalid */
+    if (opt.forceInvalid && outcome.reason !== 'cheat') {
+      outcome = { success: false, reason: 'invalid', reasonText: '打卡审核不通过，终止判负' };
+    }
 
     /* ---- 4. 押金结算 ----
      * 【关键】实收金额只看 deposit_paid（真的收到过多少钱），

@@ -20,6 +20,8 @@ const { requireAuth } = require('../middleware/auth');
 const { ok, BizError, ERR, newId } = require('../utils');
 /* ⚠️ 2026-12-07：异议的「今天」口径要用 R.dayIndexOf（见下面 POST /objections 的注释） */
 const R = require('../domain/rules');
+/* ⚠️ 2026-12-07：人工审核以「单条打卡」为单元（见 services/auditQueue.js） */
+const auditQueue = require('../services/auditQueue');
 
 const router = express.Router();
 
@@ -393,6 +395,7 @@ router.post('/objections', requireAuth, async (req, res, next) => {
      *   空投不该消耗用户的互动次数。
      * ====================================================================== */
     const isDoubt = type === 'doubt';
+    let targetCheckinId = null;   /* 这条异议指向的打卡（只有 doubt 才有） */
     if (isDoubt) {
       const periodDays = Number(f.period_days) || 0;
       const dayNow = R.dayIndexOf(periodDays, f.start_date);
@@ -405,7 +408,7 @@ router.post('/objections', requireAuth, async (req, res, next) => {
       }
 
       const todayCk = await db.queryOne(
-        'SELECT status, photo_url FROM checkin WHERE flag_id = ? AND day_index = ?',
+        'SELECT id, status, photo_url FROM checkin WHERE flag_id = ? AND day_index = ?',
         [flagId, dayNow]
       );
       if (!todayCk) {
@@ -417,14 +420,22 @@ router.post('/objections', requireAuth, async (req, res, next) => {
       if (todayCk.status !== 'ok' || !todayCk.photo_url) {
         throw new BizError(ERR.CONFLICT, 'Ta 今天还没打卡成功，打卡成功后才能提出异议');
       }
+
+      /* ---- 平台已经审核过这条打卡 → 不再收异议 ----
+       * 审核单元是「这条打卡」：审核员已经看过照片、给了结论，
+       * 再收异议只会让同一件事反复被审。 */
+      if (await auditQueue.isCheckinReviewed(todayCk.id)) {
+        throw new BizError(ERR.CONFLICT, 'Ta 今天的打卡平台已经审核过了，不能再提出异议');
+      }
+      targetCheckinId = todayCk.id;
     }
 
     const id = newId('obj');
     await db.execute(
-      `INSERT INTO objection (id, flag_id, user_id, type, reason_code, content, evidence_url)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO objection (id, flag_id, checkin_id, user_id, type, reason_code, content, evidence_url)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       [
-        id, flagId, req.userId,
+        id, flagId, targetCheckinId, req.userId,
         type === 'doubt' ? 'doubt' : 'report',
         reasonCode,
         (content || '').slice(0, 500),
@@ -433,6 +444,16 @@ router.post('/objections', requireAuth, async (req, res, next) => {
     );
 
     await addInteraction(req.userId);
+
+    /* 放进待审队列（以这条打卡为单元，多条异议聚合在同一行）。
+     * ⚠️ 入队失败不能让异议提交失败 —— 后台打开待审列表时会自动补扫。 */
+    if (targetCheckinId) {
+      try {
+        await auditQueue.enqueueCheckin(targetCheckinId);
+      } catch (e) {
+        logger.warn('异议入审核队列失败（后台会自动补扫）', { objectionId: id, err: e.message });
+      }
+    }
 
     res.json(ok({ id }, '已提交，我们会尽快核实'));
   } catch (e) {

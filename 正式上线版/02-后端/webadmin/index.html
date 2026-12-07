@@ -331,7 +331,7 @@
           <span class="sp" style="flex:1"></span>
           <button class="ghost" id="btnResync" title="把该审但漏入队的记录补进来">补扫待审</button>
         </div>
-        <div class="hint" id="auditHint">审核时机：先发后审 —— 打卡材料和异议先入库，审完才定最终结论。</div>
+        <div class="hint" id="auditHint">审核时机：先发后审。审核单元是「单条打卡」—— 多人对同一条打卡提的异议会聚合成一行，看一次照片、判一次，结果同步给所有异议人。</div>
       </div>
 
       <div class="card">
@@ -459,6 +459,7 @@
   /* 待审列表的当前筛选条件
    * ⚠️ 2026-12-07 新增：审核原因 + 排序 */
   var PENDING_TYPE = '';
+  var EVENT_SUGGEST = 'cheat';   /* 事件审核：系统建议的「不通过」性质 */
   var PENDING_REASON = '';
   var PENDING_SORT = 'oldest';
 
@@ -835,10 +836,19 @@
       list.forEach(function (it) {
         var tr = document.createElement('tr');
         var summary = '';
+        var typeText = it.bizTypeText;
         if (it.content && it.content.kind === 'checkin') {
           summary = '<b>第 ' + it.content.dayIndex + ' 天</b> · ' + esc(it.content.flagTitle || '')
             + ' · ' + (it.content.weight ? it.content.weight + 'kg' : '')
             + (it.content.note ? ' · ' + esc(it.content.note) : '');
+          /* 2026-12-07：以事件（单条打卡）为审核单元 —— 多条异议聚合成一行 */
+          var ev = it.content.event;
+          if (ev) {
+            typeText = '打卡事件';
+            summary += '<br><b style="color:#c0392b">' + ev.total + ' 人异议</b>：'
+              + (ev.byReason || []).map(function (r) { return esc(r.text) + ' ' + r.count + ' 人'; }).join(' · ')
+              + ' <span class="kv">（围观者 ' + ev.byRole.supervisor + ' · 见证人 ' + ev.byRole.witness + '）</span>';
+          }
         } else if (it.content && it.content.kind === 'objection') {
           summary = '<b>' + esc(it.content.typeText) + '</b> · ' + esc(it.content.reasonTextDetail || '')
             + ' · ' + esc(it.content.flagTitle || '')
@@ -846,7 +856,7 @@
         }
         var s = it.summary || {};
         tr.innerHTML =
-          '<td>' + esc(it.bizTypeText) + '</td>'
+          '<td>' + esc(typeText) + '</td>'
           + '<td>' + esc(it.reasonText || '—') + '</td>'
           + '<td><code>' + esc(it.bizId) + '</code></td>'
           + '<td>' + summary + '</td>'
@@ -942,6 +952,33 @@
           ps += '<img src="' + esc(p.url) + '" onclick="zoom(this.src)">';
         });
         h += ps ? '<div class="photos">' + ps + '</div>' : '<div class="empty">没有照片</div>';
+
+        /* ---- 2026-12-07：事件聚合 —— 这条打卡下的全部异议 ---- */
+        if (c.event) {
+          var ev = c.event;
+          EVENT_SUGGEST = ev.suggestedNature;
+          h += '<h2 style="font-size:13px;margin:16px 0 6px">异议汇总（' + ev.total + ' 人）</h2>'
+            + '<div class="grid g2" style="margin-bottom:8px">'
+            + kv('异议理由', (ev.byReason || []).map(function (r) { return r.text + ' ' + r.count + ' 人'; }).join('、'))
+            + kv('身份', '围观者 ' + ev.byRole.supervisor + ' 人 · 见证人 ' + ev.byRole.witness + ' 人')
+            + kv('类型', '质疑 ' + ev.byType.doubt + ' 人 · 举报 ' + ev.byType.report + ' 人')
+            + kv('系统建议性质', ev.suggestedNature === 'cheat' ? '造假' : '不合规')
+            + '</div>';
+          h += '<div class="scroll"><table><thead><tr><th>提出人</th><th>身份</th><th>类型</th><th>理由</th><th>留言</th><th>时间</th></tr></thead><tbody>';
+          (ev.items || []).forEach(function (x) {
+            h += '<tr><td>' + esc(x.nickname || '—') + '</td><td>' + esc(x.roleText) + '</td>'
+              + '<td>' + esc(x.typeText) + '</td><td>' + esc(x.reasonText) + '</td>'
+              + '<td>' + esc(x.content || '—')
+              + (x.evidenceUrl ? ' <a href="' + esc(x.evidenceUrl) + '" target="_blank">证据图</a>' : '') + '</td>'
+              + '<td>' + esc(fmtTime(x.createdAt)) + '</td></tr>';
+          });
+          h += '</tbody></table></div>';
+          if ((ev.witnessVerdicts || []).length) {
+            h += '<h2 style="font-size:13px;margin:12px 0 6px">见证席对该节点的判定</h2><div class="kv">'
+              + ev.witnessVerdicts.map(function (v) { return esc(v.nickname || '—') + '：' + esc(v.decisionText); }).join('　');
+            h += '</div>';
+          }
+        }
       } else if (c.kind === 'objection') {
         h += '<div class="grid g2" style="margin-bottom:12px">'
           + kv('目标', c.flagTitle)
@@ -979,12 +1016,23 @@
         h += '<div class="hint">还没有审核过</div>';
       }
 
-      h += '<h2 style="font-size:13px;margin:16px 0 6px">本次审核</h2>'
-        + '<textarea id="rvNote" placeholder="驳回时可填一句备注（会回写小程序）" maxlength="300"></textarea>'
+      var isEvent = !!(c.kind === 'checkin' && c.event && it.status === 'pending');
+      h += '<h2 style="font-size:13px;margin:16px 0 6px">本次审核</h2>';
+      if (isEvent) {
+        h += '<div class="hint" style="margin-bottom:8px">'
+          + '<b>通过</b>：打卡无异常，目标继续，异议人按「不成立」计分（-8）。<br>'
+          + '<b>不通过</b>：打卡有问题，<b>终止该 FLAG</b>，异议人按「成立」计分；结果会通知所有异议人、见证人和打卡用户。</div>'
+          + '<div class="row" style="margin-bottom:8px"><label style="margin:0">不通过的性质</label>'
+          + '<select id="rvNature" style="width:auto;min-width:200px">'
+          + '<option value="cheat"' + (EVENT_SUGGEST === 'cheat' ? ' selected' : '') + '>造假（作弊判负，信用分 -30）</option>'
+          + '<option value="invalid"' + (EVENT_SUGGEST === 'invalid' ? ' selected' : '') + '>不合规（终止判负，不算作弊）</option>'
+          + '</select></div>';
+      }
+      h += '<textarea id="rvNote" placeholder="可填一句备注（会随通知发给相关用户）" maxlength="300"></textarea>'
         + '<div style="height:12px"></div>'
         + '<div class="row">'
-        + '<button class="ok" id="btnApprove">通过</button>'
-        + '<button class="err" id="btnReject">驳回</button>'
+        + '<button class="ok" id="btnApprove">' + (isEvent ? '通过（打卡无异常）' : '通过') + '</button>'
+        + '<button class="err" id="btnReject">' + (isEvent ? '不通过（终止 FLAG）' : '驳回') + '</button>'
         + '<span class="sp" style="flex:1"></span>'
         + '<button class="ghost" id="btnCloseModal">关闭</button>'
         + '</div>';
@@ -1002,12 +1050,17 @@
 
   function doReview(auditId, action) {
     var note = ($('rvNote') && $('rvNote').value) || '';
-    if (action === 'reject' && !note.trim()) {
+    var nature = $('rvNature') ? $('rvNature').value : '';
+    if (action === 'reject' && !note.trim() && !nature) {
       toast('驳回建议写一句备注', 'warn');
     }
-    req('/audit/' + auditId + '/review', { method: 'POST', body: { action: action, note: note } })
+    /* 事件审核「不通过」会终止 FLAG、不可撤销 —— 二次确认 */
+    if (nature && action === 'reject') {
+      if (!window.confirm('确认「不通过」？\n该 FLAG 将被终止并判负（' + (nature === 'cheat' ? '造假，信用分 -30' : '不合规，不算作弊') + '），不可撤销。')) return;
+    }
+    req('/audit/' + auditId + '/review', { method: 'POST', body: { action: action, note: note, nature: nature } })
       .then(function () {
-        toast(action === 'approve' ? '已通过' : '已驳回', 'ok');
+        toast(action === 'approve' ? '已通过' : (nature ? '已不通过，FLAG 已终止' : '已驳回'), 'ok');
         closeModal();
         loadOverview();
         loadPending(PENDING_TYPE);

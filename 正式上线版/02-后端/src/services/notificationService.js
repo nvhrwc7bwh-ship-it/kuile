@@ -47,6 +47,9 @@ const TYPE_ICON = {
   flag_failed: 'archive',
   flag_broken: 'alert',
   objection: 'alert',
+  /* 2026-12-07：人工审核（事件）出结果后的通知 */
+  objection_result: 'gavel',
+  checkin_review: 'gavel',
   message_reply: 'message',
   default: 'bell',
 };

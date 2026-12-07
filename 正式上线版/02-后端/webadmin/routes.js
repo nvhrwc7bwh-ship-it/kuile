@@ -124,6 +124,8 @@ api.post('/audit/:id/review', async (req, res, next) => {
       auditId: req.params.id,
       action: body.action,
       note: body.note,
+      /* 事件审核「不通过」的性质：cheat 造假 / invalid 不合规 */
+      nature: body.nature,
     });
     res.json(ok(r, r.status === 'approved' ? '已通过' : '已驳回'));
   } catch (e) {

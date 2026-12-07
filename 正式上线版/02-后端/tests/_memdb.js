@@ -108,6 +108,12 @@ function makeMemDb() {
       obj.id = obj.id || ('id_' + (++seq));
       obj.created_at = obj.created_at || new Date().toISOString();
 
+      /* 个别表的列默认值（真 MySQL 靠 DEFAULT，这个替身不读建表语句）
+       * ⚠️ 2026-12-07：objection.status 默认 'pending' —— 人工审核按它找待处理的异议 */
+      if (table === 'objection' && (obj.status === null || obj.status === undefined)) {
+        obj.status = 'pending';
+      }
+
       /* ON DUPLICATE KEY UPDATE 分支 */
       if (/ON\s+DUPLICATE\s+KEY\s+UPDATE/i.test(s)) {
         const updPart = s.match(/ON\s+DUPLICATE\s+KEY\s+UPDATE\s+([\s\S]+)$/i)[1];

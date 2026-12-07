@@ -133,7 +133,10 @@ function columnsIn(sql) {
  * 主流程
  * ------------------------------------------------------------------------ */
 function main() {
-  const sql = fs.readFileSync(SQL_FILE, 'utf8');
+  /* ⚠️ 2026-12-07：除了 001 的建表，还要认 011 的 audit 表
+   *   （src/services/auditQueue.js 是业务侧入队，用到了 audit）。 */
+  const sql = fs.readFileSync(SQL_FILE, 'utf8') + '\n' +
+    fs.readFileSync(path.join(ROOT, 'migrations', '011_audit.sql'), 'utf8');
   const tables = parseTables(sql);
 
   console.log('══════ 亏了 · 数据层一致性检查 ══════\n');
