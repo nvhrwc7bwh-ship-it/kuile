@@ -97,8 +97,8 @@ function cleanNickname(raw) {
 /**
  * 判断一个用户「还需不需要完善资料」
  * ---------------------------------------------------------------------------
- *   后端给的新用户默认昵称是「新朋友」、头像是空串。
- *   —— 用它来判断是不是「还没设过昵称」。
+ *   后端给的新用户默认昵称是「亏了XXXXX」、头像是默认柴犬图（都不算「没设置」，不弹）。
+ *   只有老数据的「新朋友」或者没有头像，才算「还没完善」。
  *
  * @param {object} user 后端返回的 user 对象
  * @returns {boolean} true = 建议引导用户完善昵称头像
@@ -107,7 +107,7 @@ function needProfile(user) {
   if (!user) return false;
   const nickname = String(user.nickname || '').trim();
   const avatar = String(user.avatarUrl || user.avatar || '').trim();
-  /* 昵称是默认的「新朋友」，或者压根没头像 → 算「还没完善」 */
+  /* 昵称是老的「新朋友」，或者压根没头像 → 算「还没完善」 */
   const nicknameMissing = !nickname || nickname === '新朋友';
   const avatarMissing = !avatar;
   return nicknameMissing || avatarMissing;

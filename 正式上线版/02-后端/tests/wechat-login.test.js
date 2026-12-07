@@ -277,9 +277,20 @@ const server = app.listen(PORT, '127.0.0.1', function () {
         assert('③ 头也没被冲掉', store.users[0] && store.users[0].avatar_url === 'https://cos/xx.png',
           '实际：' + (store.users[0] ? store.users[0].avatar_url : '(无)'));
 
-        console.log('  ── ④ 微信返回 errcode ──');
-        mockWechat.response = { errcode: 40029, errmsg: 'invalid code' };
-        return call('/api/auth/login', { code: 'code_bad' });
+        console.log('  ── ③b 新用户没传昵称头像 → 默认「亏了XXXXX」+ 默认柴犬头像 ──');
+        /* mock 微信固定返回一个 openid，这里换一个新的，才会建出一个新用户 */
+        mockWechat.response = { openid: 'o_test_openid_default', session_key: 'sk_default' };
+        return call('/api/auth/login', { code: 'code_new_default' }).then(function (rd) {
+          const du = rd.body && rd.body.data && rd.body.data.user;
+          assert('③b 默认昵称是「亏了」+ 5 位数字', !!(du && /^亏了\d{5}$/.test(du.nickname)),
+            '实际：' + String(rd.raw).slice(0, 300));
+          assert('③b 默认头像是柴犬图', !!(du && String(du.avatarUrl).indexOf('avatar/default/dog-v1.jpg') >= 0),
+            '实际：' + String(rd.raw).slice(0, 300));
+
+          console.log('  ── ④ 微信返回 errcode ──');
+          mockWechat.response = { errcode: 40029, errmsg: 'invalid code' };
+          return call('/api/auth/login', { code: 'code_bad' });
+        });
       });
     })
     .then(function (r) {

@@ -6,26 +6,19 @@
  * 【服务器地址怎么自动选】
  *   本文件会【自动判断】当前跑在哪个环境，你永远不用手动改地址：
  *
- *     · 开发者工具里调试 / 预览 / 体验版 → http://127.0.0.1:3000
- *     · 正式版（已发布给用户）            → https://kuile.banshengcomp.com
+ *     · 开发者工具的模拟器（非正式版）      → http://127.0.0.1:3000
+ *     · 手机上跑的一切（真机调试 / 预览 / 体验版 / 正式版）
+ *                                          → https://kuile.banshengcomp.com
  *
- *   判断依据是微信官方的 envVersion（小程序版本类型）：
- *     develop = 开发版（开发者工具、预览）
- *     trial   = 体验版（上传后、审核通过前）
- *     release = 正式版（审核通过、已发布）
+ *   判断依据：
+ *     · envVersion === 'release'（正式版）→ 一定连线上；
+ *     · 否则看是不是开发者工具模拟器（platform === 'devtools'）：
+ *         是 → 连本机；不是（手机）→ 连线上。
  *
- * ⚠️【为什么只有 release 才用线上域名】
- *   因为 release 是【唯一】表示"这个包已经正式发布给用户了"的状态。
- *   只要不是 release，就说明它还在开发/体验阶段，指向你的电脑是安全的。
- *
- *   最关键的一点：正式版小程序跑的是 release，
- *   所以【打包上传时不会把 127.0.0.1 带进正式版】——
- *   你永远不用手动改接口地址，也不用担心线上包打错地址。
- *
- * 【手机预览连不上本地？】
- *   手机上的 127.0.0.1 指的是【手机自己】，连不到你电脑。
- *   把下面 LOCAL_URL 改成你电脑的局域网 IP，例如 'http://192.168.1.5:3000'。
- *   查 IP：PowerShell 里运行 ipconfig，看「IPv4 地址」。
+ * ⚠️ 2026-12-07：原来是「只有 release 才连线上」，
+ *   真机调试 / 预览 / 体验版都连 127.0.0.1 ——
+ *   手机上的 127.0.0.1 指的是【手机自己】，登录请求根本发不出去，真机无法登录。
+ *   现在只有模拟器连本机；手机一律连线上（会读写线上数据）。
  * ===========================================================================
  */
 
@@ -38,14 +31,29 @@ const ONLINE_URL = 'https://kuile.banshengcomp.com';
 
 /**
  * 本地调试地址
- * ⚠️ 127.0.0.1 只在「代码跑在你自己电脑上」时才对。
- *    手机预览时要用电脑的局域网 IP —— 见文件头说明。
+ * ⚠️ 127.0.0.1 只在「代码跑在你自己电脑上」时才对，所以只给模拟器用。
  */
 const LOCAL_URL = 'http://127.0.0.1:3000';
 
 /* ---------------------------------------------------------------------------
  * 二、自动判断环境
  * ------------------------------------------------------------------------- */
+
+/**
+ * 是不是跑在开发者工具的模拟器里
+ *   getDeviceInfo 是新接口，老基础库退回 getSystemInfoSync；都拿不到就当手机。
+ */
+function isDevtools() {
+  try {
+    if (typeof wx.getDeviceInfo === 'function') {
+      return wx.getDeviceInfo().platform === 'devtools';
+    }
+    if (typeof wx.getSystemInfoSync === 'function') {
+      return wx.getSystemInfoSync().platform === 'devtools';
+    }
+  } catch (e) { /* 拿不到 → 当手机处理 */ }
+  return false;
+}
 
 /**
  * 当前的服务器地址
@@ -58,12 +66,10 @@ function detectBaseUrl() {
     const info = wx.getAccountInfoSync();
     const envVersion = info && info.miniProgram ? info.miniProgram.envVersion : '';
 
-    /* release = 正式版 → 用线上域名。
-     * 其余（develop / trial）→ 用本地。 */
     if (envVersion === 'release') {
       return ONLINE_URL;
     }
-    return LOCAL_URL;
+    return isDevtools() ? LOCAL_URL : ONLINE_URL;
   } catch (e) {
     /* 万一这个 API 在某些老基础库上不可用，
      * 退回到「线上」——

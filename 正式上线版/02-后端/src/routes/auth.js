@@ -7,12 +7,30 @@
  *   GET  /api/auth/profile    获取当前用户资料 + 信用分
  *   PUT  /api/auth/profile    修改资料（昵称 / 头像 / 简介）
  */
+const crypto = require('crypto');
 const express = require('express');
 const db = require('../db');
 const { requireAuth, code2Openid, issueToken } = require('../middleware/auth');
 const { ok, BizError, ERR, newId } = require('../utils');
 const R = require('../domain/rules');
 const profileService = require('../services/profileService');
+
+/* ---------------------------------------------------------------------------
+ * 新用户默认头像 / 默认昵称
+ * ---------------------------------------------------------------------------
+ * ⚠️ 2026-12-07：新用户没传头像昵称时，统一用「柴犬头像」+「亏了XXXXX」（XXXXX 为随机 5 位数字）。
+ *   头像图存在 COS：avatar/default/dog-v1.jpg（换图就另起一个 v2 文件名，别覆盖旧的，
+ *   否则已经注册的用户头像会变）。
+ *   ⚠️ 这里写死完整地址（不走 cos.buildUrl），因为地址不随环境变化，写死最稳。
+ *   ⚠️ 小程序端 utils/wechatUser.js 里的 DEFAULT_AVATAR_URL 要和这里一致。 */
+const DEFAULT_AVATAR_URL =
+  'https://kuile-prod-1250000000-1436266316.cos.ap-guangzhou.myqcloud.com/avatar/default/dog-v1.jpg';
+const DEFAULT_NICK_PREFIX = '亏了';
+
+/** 亏了 + 随机 5 位数字（正好 7 个字，等于昵称上限） */
+function randomDefaultNickname() {
+  return DEFAULT_NICK_PREFIX + String(crypto.randomInt(0, 100000)).padStart(5, '0');
+}
 
 const router = express.Router();
 
@@ -65,8 +83,8 @@ router.post('/login', async (req, res, next) => {
          VALUES (?, ?, ?, ?, ?, ?)`,
         [
           userId, openid, unionid || null,
-          normalizeNickname(nickname, '新朋友'),
-          (avatarUrl || '').slice(0, 512),
+          normalizeNickname(nickname, randomDefaultNickname()),
+          (avatarUrl || DEFAULT_AVATAR_URL).slice(0, 512),
           R.CREDIT.initial,
         ]
       );
