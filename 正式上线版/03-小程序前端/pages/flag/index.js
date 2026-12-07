@@ -211,6 +211,34 @@ Page({
     const todaySlots = [];
     for (let i = todayPhotos.length; i < 4; i++) todaySlots.push({ index: i });
 
+    /* ---- 能不能提异议（2026-12-07 新增）----
+     * 【规则】
+     *   异议是针对【今天的打卡物证】的怀疑 ——
+     *   Ta 今天还没打卡（或打卡没通过）就没有物证，无凭可疑。
+     *   （跟后端 POST /api/social/objections 的那道闸同一口径。）
+     *
+     * 【已结束的局 → 不显示异议入口】
+     *   用户口径：「已结束的局，隐藏入口吧，不用判定了。」
+     *
+     * 【口径拆开说】
+     *   · 打卡通过 = status='ok' 且有照片
+     *     （status='ok' 时照片一定在 COS 上 —— 打卡流程是「先传照片 → AI 判定 → 通过」，
+     *      所以照片是打卡成功的前提，见 flagService.applyVerdict 的注释）
+     *   · status='pending' → 还没打卡（占位行）或照片被 AI 拒了（还没落库）
+     *   · status='rejected' → 断卡
+     */
+    const settled = !!(f.settled);           /* success / failed / cancelled 三种终态 */
+    const todayChecked = !!(todayCk && todayCk.status === 'ok' && todayCk.photoUrl);
+    const canObjection = !f.isMine && !settled && todayChecked;
+    /* ⚠️ 文案要跟后端一致，用户看到的解释才统一 */
+    const objectionBlockedText = settled
+      ? '这一局已经结束了'
+      : (dayNow < 1
+        ? '这一局还没开始，开始打卡后才能提出异议'
+        : (todayCk && todayCk.status === 'rejected'
+          ? 'Ta 今天打卡断卡了，不能提出异议'
+          : 'Ta 今天还没打卡成功，打卡成功后才能提出异议'));
+
     /* ---- 【按天分组】打卡照 + 生活照（折叠区展开后显示）----
      * ⚠️ 审阅的单位是「天」不是「第 37 张图」——
      *   所以一天一行，行内是 3+1（跟今天那块视觉语言一致）。
@@ -353,6 +381,11 @@ Page({
       objectionText,
       objectionReason,
       canCancel,
+      /* ⚠️ 2026-12-07：能不能提异议（今天没打卡就不能提）
+       *   canObjection           —— 能不能进异议页 / 能不能提交
+       *   objectionBlockedText   —— 不能提时给用户看的解释（跟后端文案一致） */
+      canObjection,
+      objectionBlockedText,
       /* ⚠️ 2026-12-04：已结束的局显示「这一局的结果」卡
        *   —— 时间 + 原因 + 打卡统计。
        *   ⚠️【必须放进 flag 对象里】
@@ -680,6 +713,23 @@ Page({
    *     这次只是把入口接上。
    */
   reportFlag() {
+    /* ⚠️ 2026-12-07：今天没打卡 → 不让进异议页
+     *   异议是针对【今天的打卡物证】的怀疑 ——
+     *   Ta 今天还没打卡就没有物证，无凭可疑。
+     *
+     *   （后端 POST /api/social/objections 也有一道同样的闸，
+     *     这里是体验层的前置拦截 —— 省得用户白填一遍表单。）
+     *
+     *   ⚠️ 已结束的局，入口本身就不显示（见 index.wxml 的 wx:if），
+     *      这里只是双保险。 */
+    if (!this.data.canObjection) {
+      wx.showToast({
+        title: this.data.objectionBlockedText || 'Ta 今天还没打卡，暂时不能提出异议',
+        icon: 'none',
+        duration: 2200,
+      });
+      return;
+    }
     wx.navigateTo({ url: '/pages/objection/index?id=' + this.data.flagId });
   },
 

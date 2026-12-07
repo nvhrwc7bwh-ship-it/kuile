@@ -67,6 +67,11 @@ Page({
     note: '',
     uploads: [],
     evidenceUrl: '',
+    /* ⚠️ 2026-12-07：今天没打卡就不让提异议
+     *   canObjection —— 今天这个 day 打卡通过（status='ok' 且有照片）才有物证
+     *   blockedText  —— 不能提时给用户看的解释 */
+    canObjection: false,
+    blockedText: 'Ta 今天还没打卡，打卡成功后才能提出异议',
   },
 
   onLoad(options) {
@@ -94,18 +99,53 @@ Page({
         return;
       }
       const f = res.data;
-      const photos = (f.checkins || []).slice(-SLOTS).map(function (c, i) {
-        return {
-          idx: c.day + '_' + i,
-          src: c.photoUrl || '',
-          day: c.day,
-        };
-      }).filter(function (p) { return !!p.src; });
+
+      /* ⚠️ 2026-12-07【只取今天的照片】
+       *   原来用 slice(-4) 取「最近 4 条打卡记录」——
+       *   那不是今天的照片，标题写着「今天的照片」内容却是前几天的。
+       *   现在按 dayNow 精确过滤。
+       *
+       * 【为什么用 dayNow 而不是「最后一条」】
+       *   dayNow = R.dayIndexOf(period_days, start_date) —— 今天是第几天，
+       *   跟后端、后端那道闸的判定口径完全一致。
+       *   （补卡场景：第 3 天补了第 2 天 → 今天（第 3 天）依然算「没打卡」，
+       *     跟后端 POST /api/social/objections 的行为一致。） */
+      const dayNow = f.dayNow || 0;
+      const todayCk = (f.checkins || []).filter(function (c) {
+        return c.day === dayNow;
+      })[0];
+
+      /* 照片：生活照优先、打卡照排最后（跟详情页口径一致）
+       * ⚠️ 只有 status='ok' 才算数 —— pending 是占位行/照片还没落库，
+       *    rejected 是断卡。 */
+      const photos = [];
+      if (todayCk && todayCk.status === 'ok') {
+        (todayCk.photos || []).forEach(function (p) {
+          if (!p || !p.url) return;
+          photos.push({ idx: 'p' + photos.length, src: p.url, day: todayCk.day });
+        });
+        if (todayCk.photoUrl) {
+          photos.push({ idx: 'c' + photos.length, src: todayCk.photoUrl, day: todayCk.day });
+        }
+      }
+
+      /* 能不能提异议 —— 跟后端同一口径 */
+      const canObjection = !!(todayCk && todayCk.status === 'ok' && todayCk.photoUrl);
+      let blockedText = 'Ta 今天还没打卡，打卡成功后才能提出异议';
+      if (f.settled) {
+        blockedText = '这一局已经结束了';
+      } else if (dayNow < 1) {
+        blockedText = '这一局还没开始，开始打卡后才能提出异议';
+      } else if (todayCk && todayCk.status === 'rejected') {
+        blockedText = 'Ta 今天打卡断卡了，不能提出异议';
+      }
 
       that.setData({
         loading: false,
         photos: photos,
         emptySlots: buildSlots(photos.length),
+        canObjection: canObjection,
+        blockedText: blockedText,
       });
     }).catch(function () {
       that.setData({ loading: false });
@@ -171,6 +211,20 @@ Page({
     const flagId = this.data.flagId;
     if (!flagId) {
       wx.showToast({ title: '缺少 Flag 信息', icon: 'none' });
+      return;
+    }
+
+    /* ⚠️ 2026-12-07：没打卡不能提异议
+     *   这是一道【前端保险】——
+     *   用户可能停在异议页期间，对方状态变了（或者用户直接改 URL 进来）。
+     *   真正的那道闸在后端 POST /api/social/objections，
+     *   这里只是省得用户白填一遍表单。 */
+    if (!this.data.canObjection) {
+      wx.showToast({
+        title: this.data.blockedText || 'Ta 今天还没打卡，不能提出异议',
+        icon: 'none',
+        duration: 2200,
+      });
       return;
     }
 

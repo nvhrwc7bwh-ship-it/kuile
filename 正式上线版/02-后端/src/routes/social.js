@@ -18,6 +18,8 @@ const db = require('../db');
 const logger = require('../logger');
 const { requireAuth } = require('../middleware/auth');
 const { ok, BizError, ERR, newId } = require('../utils');
+/* ⚠️ 2026-12-07：异议的「今天」口径要用 R.dayIndexOf（见下面 POST /objections 的注释） */
+const R = require('../domain/rules');
 
 const router = express.Router();
 
@@ -345,9 +347,77 @@ router.post('/objections', requireAuth, async (req, res, next) => {
     if (!flagId) throw new BizError(ERR.PARAM, '缺少 Flag ID');
     if (!REASON_CODES.includes(reasonCode)) throw new BizError(ERR.PARAM, '请选择理由');
 
-    const f = await db.queryOne('SELECT id, user_id FROM flag WHERE id = ?', [flagId]);
+    const f = await db.queryOne(
+      'SELECT id, user_id, period_days, start_date FROM flag WHERE id = ?',
+      [flagId]
+    );
     if (!f) throw new BizError(ERR.NOT_FOUND, '这个 Flag 不存在');
     if (f.user_id === req.userId) throw new BizError(ERR.FORBIDDEN, '不能对自己的 Flag 提出异议');
+
+    /* ======================================================================
+     * 【异议必须有物证 —— 今天没打卡就不能提异议】
+     * ---------------------------------------------------------------------
+     * ⚠️ 2026-12-07 新增（用户口径：「当天还没打卡就不能提异议」）
+     *
+     * 【⚠️ 只对 type='doubt'（质疑/异议）生效 —— 不动 type='report'（举报）】
+     *   objection 表有两种类型（见 migrations/001_init.sql）：
+     *     · 'doubt'  = 质疑 —— 「我怀疑 Ta 今天的打卡物证是假的」
+     *     · 'report' = 举报 —— 「我举报这个局有问题」（泛泛的举报，
+     *                  不针对打卡物证）
+     *   用户说的「提出异议」对应的是前者（异议页 pages/objection 固定传 doubt）。
+     *   举报是另一类行为、不需要物证，而且前端目前没有举报入口 ——
+     *   —— 不该顺手把它也拦住（那会改变举报的既有语义）。
+     *
+     * 【为什么要这道闸】
+     *   异议是对【今天的打卡物证】的怀疑 —— 没有今天的打卡照，
+     *   围观者就【无凭可疑】，投出来的异议是空投。
+     *   （跟见证席判定那道闸是同一个道理，见 routes/witness.js 的
+     *     「这个节点还没打卡，不用判定」。）
+     *
+     * 【为什么用 dayNow 而不是 CURDATE()】
+     *   checkin.check_date 是【从 start_date 推出来的】（见 flagService.ensureCheckin），
+     *   不是提交时刻 —— 所以只有 day_index 跟 dayNow 严格对齐。
+     *   用 CURDATE() 会在 UTC 时区下错位 8 小时
+     *   （db.js 里 timezone: 'Z'，而 check_date 是 DATE 类型）。
+     *   —— dayNow 也是全站统一口径（getFlag / /api/flags/my / 见证席都用它）。
+     *
+     * 【四种情况】
+     *   status='ok'       → 打卡通过（照片一定在 COS 上）→ ✅ 放行
+     *   status='pending'  → 还没打卡 / 照片被 AI 拒了（还没落库）→ ❌
+     *   status='rejected' → 断卡 → ❌
+     *   没有记录          → 还没打卡（checkin 是懒生成的）→ ❌
+     *
+     * 【⚠️ 这道闸放在 INSERT 之前】
+     *   不合格的异议【不会进库】，也不会 +1 互动次数
+     *   （互动次数是进见证席候选池的门槛，见上面的 addInteraction）——
+     *   空投不该消耗用户的互动次数。
+     * ====================================================================== */
+    const isDoubt = type === 'doubt';
+    if (isDoubt) {
+      const periodDays = Number(f.period_days) || 0;
+      const dayNow = R.dayIndexOf(periodDays, f.start_date);
+
+      if (dayNow < 1) {
+        throw new BizError(ERR.CONFLICT, '这一局还没开始，开始打卡后才能提出异议');
+      }
+      if (dayNow > periodDays) {
+        throw new BizError(ERR.CONFLICT, '这一局已经结束了');
+      }
+
+      const todayCk = await db.queryOne(
+        'SELECT status, photo_url FROM checkin WHERE flag_id = ? AND day_index = ?',
+        [flagId, dayNow]
+      );
+      if (!todayCk) {
+        throw new BizError(ERR.CONFLICT, 'Ta 今天还没打卡，打卡成功后才能提出异议');
+      }
+      if (todayCk.status === 'rejected') {
+        throw new BizError(ERR.CONFLICT, 'Ta 今天打卡断卡了，不能提出异议');
+      }
+      if (todayCk.status !== 'ok' || !todayCk.photo_url) {
+        throw new BizError(ERR.CONFLICT, 'Ta 今天还没打卡成功，打卡成功后才能提出异议');
+      }
+    }
 
     const id = newId('obj');
     await db.execute(

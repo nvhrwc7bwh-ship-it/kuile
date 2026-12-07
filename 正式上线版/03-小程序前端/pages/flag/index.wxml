@@ -341,8 +341,18 @@
     </view>
   </view>
 
-  <!-- ============ 围观者：提出异议（页面最底部，单独一个）============ -->
-  <view class="section" wx:if="{{!flag.isMine}}">
+  <!-- ============ 围观者：提出异议（页面最底部，单独一个）============
+       ⚠️ 2026-12-07【两处改动】
+         ① 已结束的局 → 整个入口隐藏
+            （用户口径：「已结束的局，隐藏入口吧，不用判定了。」
+              局都结算了，今天的物证早就没意义了。）
+         ② 今天没打卡 → 入口【还在】，但点了会提示不能提
+            （用户口径：「当天如果还没有打卡，其他人如果点『提出异议』
+              会弹出，该用户今天尚未打卡……需要等用户打了卡以后才能点」
+            —— 入口直接消失的话用户会以为这个功能坏了，
+              不如留着 + 给一句解释。）
+            能不能提的判断在 reportFlag() 里（见 index.js）。 -->
+  <view class="section" wx:if="{{!flag.isMine && !flag.settled}}">
     <view class="list sparse">
       <view class="row tap" bindtap="reportFlag">
         <view class="row-icon">
@@ -355,6 +365,10 @@
         <view class="row-arrow">
           <k-icon name="chevR" color="#B3A79A" size="26" />
         </view>
+      </view>
+      <!-- 今天没打卡 → 提示一句（入口照常在，点了会 toast 拦截） -->
+      <view class="center tiny muted" wx:if="{{!canObjection}}" style="padding: 8px 0 0;">
+        <text>{{objectionBlockedText}}</text>
       </view>
     </view>
   </view>

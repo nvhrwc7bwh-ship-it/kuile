@@ -47,8 +47,10 @@
         </view>
         <view class="tr-cell tr-empty" wx:for="{{emptySlots}}" wx:key="es"></view>
       </view>
-      <view class="card obj-empty" wx:if="{{photos.length === 0}}">
-        <text>Ta 今天还没有拍照</text>
+      <!-- ⚠️ 2026-12-07：今天没打卡 → 不能提异议
+         *   文案跟后端 / 详情页入口的提示保持一致。 -->
+      <view class="card obj-empty" wx:if="{{!canObjection}}">
+        <text>{{blockedText}}</text>
       </view>
     </view>
   </view>
@@ -102,7 +104,8 @@
       </button>
 
       <!-- 提交 -->
-      <button class="btn block mt" bindtap="submit">提交异议</button>
+      <!-- ⚠️ 2026-12-07：今天没打卡 → 按钮置灰（disabled） -->
+      <button class="btn block mt" bindtap="submit" disabled="{{!canObjection}}">提交异议</button>
       <view class="center tiny muted mt">异议成立 +1 信用分；不成立 -8</view>
     </view>
   </view>
