@@ -281,87 +281,87 @@ async function listAccounts() {
   const witnessRows = await db.query(
     `SELECT fw.user_id, fw.flag_id, fw.status,
             f.title AS flag_title, f.period_days, f.start_date, f.checked_days,
-            f.status AS flag_status
+            f.status AS flag_status, f.user_id AS owner_id
        FROM flag_witness fw
        JOIN flag f ON f.id = fw.flag_id
       WHERE fw.status = 'accepted'
         AND f.status IN ('prep','running','settling')`
   );
 
-  /* 取出所有已给出的判定（witness_id + flag_id） */
-  const doneVerdicts = await db.query(
-    `SELECT witness_id, flag_id FROM verdict
-      WHERE decision IS NOT NULL`
-  );
-  const doneSet = new Set();
-  (doneVerdicts || []).forEach(function (v) {
-    doneSet.add(v.witness_id + '|' + v.flag_id);
-  });
-
   /* ---------------------------------------------------------------------
    * 待判节点要【精确】算出来，不能拍脑袋
    * ---------------------------------------------------------------------
-   * ⚠️ 2026-12-07 修正
-   *   原来是用「开始日过了几天 ÷ 周期÷3」粗算节点号 —— 那是猜的，
-   *   猜出来的节点号经常不是真正待判的那一步，
-   *   点「待见证 → 快速见证」直接就被后端挡回来
-   *   （「这个节点还没打卡，不用判定」）。
+   * ⚠️ 2026-12-07 再修正（用户反馈：有需要见证的节点时，页面上没有提示）
+   *   之前有两处口径错了：
+   *     ① 「这个局上只要给过一票就不再算待见证」——
+   *        实际上一个局有好几个节点，判完第 1 个节点，第 2 个节点来了照样要判；
+   *     ② 「我投过的票」没按【见证人】过滤 ——
+   *        只要【别的见证人】在某个节点投过票，我这边也被当成「判过了」，
+   *        于是多人见证时，后面的人永远看不到「待见证」。
    *
-   * 【正确的口径】跟 src/routes/witness.js 的 buildWitnessGroup 一致：
+   * 【现在的口径】对每个「我已接受的、进行中的、不是我自己的」局，逐个节点看：
    *   ① 节点日 = PERIODS[周期].nodeDays[i]
-   *   ② 那个节点日的打卡必须 status='ok'（照片已落库，才有的判）
-   *   ③ 见证席在这个节点上还没投过票
-   *   满足 ①②③ 的【最小节点号】就是「待见证的那一步」。
+   *   ② 那个节点日的打卡 status='ok'（有照片，才有的判）
+   *   ③ 【我自己】在这个节点上还没投过票
+   *   ④ 判定窗口（打卡通过后 48 小时）还没结束
+   *   同时满足 → 这个节点就是「待我见证」的。
+   *   待见证节点数 = witnessPendingCount，最小的节点号用来定位。
    */
   const pendingNodeRows = await db.query(
-    `SELECT c.flag_id, c.day_index, c.status
+    `SELECT c.flag_id, c.day_index, c.status, c.passed_at
        FROM checkin c
       WHERE c.status = 'ok'`
   );
-  /* flagId|dayIndex → 打卡状态 */
-  const okCheckins = new Set();
+  /* flagId|dayIndex → passed_at */
+  const okCheckins = new Map();
   (pendingNodeRows || []).forEach(function (c) {
-    okCheckins.add(c.flag_id + '|' + c.day_index);
+    okCheckins.set(c.flag_id + '|' + c.day_index, c.passed_at);
   });
 
-  /* 我投过的票（flagId + nodeIndex） */
+  /* 每个见证人自己投过的票（witnessId + flagId + nodeIndex）*/
   const myVerdictRows = await db.query(
-    `SELECT flag_id, node_index FROM verdict
+    `SELECT witness_id, flag_id, node_index FROM verdict
       WHERE decision IS NOT NULL`
   );
   const myVerdictSet = new Set();
   (myVerdictRows || []).forEach(function (v) {
-    myVerdictSet.add(v.flag_id + '|' + v.node_index);
+    myVerdictSet.add(v.witness_id + '|' + v.flag_id + '|' + v.node_index);
   });
 
-  /* user_id → { pending: bool, flagId, flagTitle, nodeIndex } */
+  /* user_id → { pending: bool, flagId, flagTitle, nodeIndex, count } */
   const witnessState = {};
   (witnessRows || []).forEach(function (w) {
     const key = w.user_id;
-    if (doneSet.has(w.user_id + '|' + w.flag_id)) return;  /* 这个局判完了 */
-    if (witnessState[key]) return;  /* 已经有待见证的局了 */
+    if (w.owner_id === w.user_id) return;   /* 自己的局不用自己见证 */
 
-    /* 待判的是第几个节点 —— 精确按节点日 + 打卡通过 + 我没投过票来找 */
     const period = R.PERIODS[Number(w.period_days)] || R.PERIODS[7];
-    let nodeIndex = 0;
+    let firstNode = 0;
+    let count = 0;
     for (let i = 0; i < period.nodeDays.length; i++) {
       const idx = i + 1;
       const day = period.nodeDays[i];
-      if (!okCheckins.has(w.flag_id + '|' + day)) continue;   /* 没打卡通过，没得判 */
-      if (myVerdictSet.has(w.flag_id + '|' + idx)) continue;   /* 我已经判过这一步 */
-      nodeIndex = idx;
-      break;                                                  /* 取最小的那一步 */
+      const key2 = w.flag_id + '|' + day;
+      if (!okCheckins.has(key2)) continue;                                    /* 没打卡通过，没得判 */
+      if (myVerdictSet.has(w.user_id + '|' + w.flag_id + '|' + idx)) continue; /* 我已经判过这一步 */
+      const nodeDate = new Date(new Date(String(w.start_date) + 'T00:00:00Z').getTime() + (day - 1) * 86400000)
+        .toISOString().slice(0, 10);
+      if (R.isJudgeWindowClosedByCheckin(okCheckins.get(key2), nodeDate)) continue; /* 窗口结束了 */
+      count++;
+      if (!firstNode) firstNode = idx;
     }
+    if (!firstNode) return;   /* 这个局上没有待我见证的事 */
 
-    /* 一个能判的节点都没有 → 这个号在这个局上【没有待见证的事】 */
-    if (!nodeIndex) return;
-
-    witnessState[key] = {
-      pending: true,
-      flagId: w.flag_id,
-      flagTitle: w.flag_title,
-      nodeIndex: nodeIndex,
-    };
+    if (!witnessState[key]) {
+      witnessState[key] = {
+        pending: true,
+        flagId: w.flag_id,
+        flagTitle: w.flag_title,
+        nodeIndex: firstNode,
+        count: count,
+      };
+    } else {
+      witnessState[key].count += count;
+    }
   });
 
   return (rows || []).map(function (r) {
@@ -445,6 +445,7 @@ async function listAccounts() {
       witnessFlagId: witnessState[r.user_id] ? witnessState[r.user_id].flagId : '',
       witnessFlagTitle: witnessState[r.user_id] ? witnessState[r.user_id].flagTitle : '',
       witnessNodeIndex: witnessState[r.user_id] ? witnessState[r.user_id].nodeIndex : 0,
+      witnessPendingCount: witnessState[r.user_id] ? witnessState[r.user_id].count : 0,
       /* ---- 未结束的局（2026-12-07 新增）----
        *   有它 → 这个号已经有局了，不能再建（按钮要置灰）。
        *   没有 → 可以建。 */
@@ -822,8 +823,8 @@ async function setAccountAvatar(accountId, assetId, avatarUrl) {
     }
     url = s.slice(0, 512);
   } else if (assetId) {
-    const asset = await db.queryOne('SELECT * FROM test_asset WHERE id = ?', [assetId]);
-    if (!asset) throw new BizError(ERR.NOT_FOUND, '这个素材不存在');
+  const asset = await db.queryOne('SELECT * FROM test_asset WHERE id = ?', [assetId]);
+  if (!asset) throw new BizError(ERR.NOT_FOUND, '这个素材不存在');
     url = asset.photo_url;
   } else if (avatarUrl === undefined || avatarUrl === null) {
     /* 完全没传 avatarUrl 参数 —— 可能是老的「按素材设头像」调用 */
@@ -969,6 +970,11 @@ async function listTestFlags() {
       tier: f.tier,
       periodDays: f.period_days,
       checkedDays: Number(f.checked_days) || 0,
+      /* 今天是第几天（自动算；不在周期内 = 0）—— 打卡弹窗直接用，不让手填 */
+      todayDay: (function () {
+        const d = R.dayIndexOf(Number(f.period_days), String(f.start_date));
+        return d >= 1 && d <= Number(f.period_days) ? d : 0;
+      })(),
       startWeight: Number(f.start_weight),
       targetWeight: Number(f.target_weight),
       curWeight: f.cur_weight === null ? null : Number(f.cur_weight),
@@ -1501,16 +1507,27 @@ async function doCheckinByUrl(p) {
     throw new BizError(ERR.PARAM, '打卡照是必填的 —— 先选一张照片');
   }
 
+  /* ⚠️ 2026-12-07：第几天【自动算】，体重【由 AI 从照片读】，都不再让人填。
+   *   · 没传 day → 按开始日算出今天是第几天（跟小程序「今天打卡」一致）
+   *   · 没传 weight → 不写体重，交给 submitCheckin 里的 AI 识别（读不到时兜底）
+   *   （批量打卡等老入口仍可显式传 day / weight，行为不变）*/
+  let day = day;
+  if (!Number.isInteger(day) || day < 1) {
+    day = R.dayIndexOf(Number(f.period_days), String(f.start_date));
+    if (day < 1 || day > Number(f.period_days)) {
+      throw new BizError(ERR.CONFLICT, '今天不在这个局的打卡周期内，不能打卡');
+    }
+  }
   const weight = p.weight !== undefined && p.weight !== '' && p.weight !== null
     ? Number(p.weight)
-    : Number(f.start_weight);
+    : 0;
 
   const extra = Array.isArray(p.photoUrls) ? p.photoUrls.filter(Boolean).slice(0, 3) : [];
 
   const r = await flagService.submitCheckin({
     userId: acc.user_id,
     flagId: p.flagId,
-    dayIndex: Number(p.day),
+    dayIndex: day,
     weight: weight,
     handwrite: p.handwrite || '',
     photoUrl: p.photoUrl,
@@ -1523,7 +1540,7 @@ async function doCheckinByUrl(p) {
     const isUnavailable = r.code === 'AI_UNAVAILABLE';
     return {
       checkinId: r.checkinId || '',
-      day: Number(p.day),
+      day: day,
       status: isTimeout ? 'ai_error' : (isUnavailable ? 'ai_unavailable' : 'rejected'),
       statusText: isTimeout
         ? 'AI 判定超时（再试一次即可放行）'
@@ -1537,7 +1554,7 @@ async function doCheckinByUrl(p) {
 
   return {
     checkinId: r.checkinId || '',
-    day: Number(p.day),
+    day: day,
     status: 'ok',
     statusText: CHECKIN_STATUS_TEXT.ok || '通过（已计入打卡天数）',
     aiVerdict: 'pass',

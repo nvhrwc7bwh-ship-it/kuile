@@ -4,12 +4,32 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>亏了 · 网页后台</title>
+<script>
+  /* 主题要在页面画出来之前就定下，避免先黑一下再变白 */
+  try {
+    if (localStorage.getItem('admin_theme') === 'light') {
+      document.documentElement.setAttribute('data-theme', 'light');
+    }
+  } catch (e) {}
+</script>
 <style>
   :root{
     --bg:#0f1115; --card:#171a21; --card2:#1e222b; --line:#2a2f3a;
     --txt:#e6e8ee; --dim:#8b93a3; --acc:#4c8dff; --ok:#2ecc71;
     --warn:#f5a623; --err:#ff5c5c;
   }
+  /* 2026-12-07：白色背景配色（右上角「白色 / 深色」切换，记在浏览器里）*/
+  html[data-theme="light"]{
+    --bg:#f3f5f9; --card:#ffffff; --card2:#f0f2f7; --line:#d8dde8;
+    --txt:#1f2430; --dim:#667085; --acc:#2f6fed; --ok:#1f9d57;
+    --warn:#d98200; --err:#d93a3a;
+    color-scheme:light;
+  }
+  html[data-theme="light"] tr:hover td{background:rgba(0,0,0,.03)}
+  html[data-theme="light"] .warnbox{color:#8a5a00;background:rgba(245,166,35,.12)}
+  html[data-theme="light"] button.ok{color:#fff}
+  html[data-theme="light"] .dot.idle{background:#b6bdcb}
+  html[data-theme="light"] .toast{box-shadow:0 6px 20px rgba(0,0,0,.15)}
   *{box-sizing:border-box}
   body{margin:0;background:var(--bg);color:var(--txt);
        font:14px/1.6 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif}
@@ -219,6 +239,7 @@
     <h1>亏了 · 网页后台</h1>
     <span class="pill" id="pillAudit"></span>
     <span class="sp"></span>
+    <button class="ghost" id="btnTheme" title="切换白色 / 深色背景">白色背景</button>
     <button class="ghost" id="btnLogout">退出</button>
   </header>
 
@@ -585,6 +606,18 @@
   $('pwd').addEventListener('keydown', function (e) {
     if (e.key === 'Enter') $('btnLogin').click();
   });
+
+  /* ---------------- 主题：白色 / 深色 ---------------- */
+  function applyTheme(light) {
+    if (light) document.documentElement.setAttribute('data-theme', 'light');
+    else document.documentElement.removeAttribute('data-theme');
+    $('btnTheme').textContent = light ? '深色背景' : '白色背景';
+    try { localStorage.setItem('admin_theme', light ? 'light' : 'dark'); } catch (e) {}
+  }
+  applyTheme(document.documentElement.getAttribute('data-theme') === 'light');
+  $('btnTheme').onclick = function () {
+    applyTheme(document.documentElement.getAttribute('data-theme') !== 'light');
+  };
 
   $('btnLogout').onclick = function () {
     /* ⚠️ /logout 不在 api 路由下（在 router 顶层），所以不能用 API_BASE */
@@ -1103,7 +1136,9 @@
       var body = $('accBody');
       body.innerHTML = '';
       ACCOUNTS = list || [];
-      $('accCount').textContent = '共 ' + ACCOUNTS.length + ' 个账号';
+      var wpTodo = ACCOUNTS.filter(function (a) { return a.witnessPending; }).length;
+      $('accCount').textContent = '共 ' + ACCOUNTS.length + ' 个账号'
+        + (wpTodo ? ' · ' + wpTodo + ' 个账号有节点待见证' : '');
       ACCOUNTS.forEach(function (a) {
         var tr = document.createElement('tr');
         tr.innerHTML =
@@ -1226,7 +1261,7 @@
     /* 2026-12-07：入口常驻 —— 不管有没有待见证，都能点开弹窗（招募 / 邀请 / 申请也在里面） */
     return '<button class="pill ' + (a.witnessPending ? 'warn' : '') + '" data-witness="1" '
       + 'data-wno="' + esc(a.accountNo) + '" '
-      + 'title="' + esc(a.witnessFlagTitle || '') + '">' + (a.witnessPending ? '待见证' : '见证') + '</button>';
+      + 'title="' + esc(a.witnessFlagTitle || '') + '">' + (a.witnessPending ? '待见证 ' + (a.witnessPendingCount || 1) : '见证') + '</button>';
   }
 
   /**
@@ -1638,18 +1673,57 @@
           var cell;
           if (v.decision) {
             cell = wpDecisionPill(v.decision, v.decisionText) + (v.reason ? ' <span class="kv">' + esc(v.reason) + '</span>' : '');
-          } else if (v.canVerdict) {
-            var base = 'data-wp="verdict" data-f="' + esc(f.flagId) + '" data-n="' + n.index + '" data-a="' + esc(v.accountNo) + '"';
-            cell = '<button class="ok" ' + base + ' data-d="pass">通过</button> '
-              + '<button class="ghost" ' + base + ' data-d="doubt">存疑</button> '
-              + '<button class="err" ' + base + ' data-d="cheat">作弊</button>';
           } else if (!v.isTest) {
             cell = '<span class="kv">待其本人判定（后台不替正式用户操作）</span>';
           } else {
-            cell = '<span class="kv">暂不能判定</span>';
+            /* 判定在「那个见证账号自己的弹窗 → 我见证的局」里做，这里只看进度 */
+            cell = '<span class="kv">待判定（到测试账号 ' + esc(v.accountNo) + ' 的见证弹窗里判）</span>';
           }
           return '<tr><td>' + wpPersonName(v) + '</td><td>' + cell + '</td></tr>';
         }).join('') + '</tbody></table>';
+      }
+      h += '</div>';
+    });
+    return h + '</div>';
+  }
+
+  /** 「我见证的局」：只看自己这一票 —— 照片 + 理由输入框 + 判定按钮（理由随判定一并提交） */
+  function wpMyJudgeHtml(f) {
+    var h = '<div class="card" style="margin-bottom:12px">';
+    h += '<div><b>' + esc(f.title || '') + '</b> <span class="pill">' + esc(f.status) + '</span> '
+      + '<span class="kv">发起人 ' + esc(f.owner.nickname) + ' ' + wpTag(f.owner.isTest) + '</span></div>';
+    if (!f.nodes.length) {
+      h += '<div class="kv" style="margin-top:10px">还没有到达见证节点</div>';
+    }
+    f.nodes.forEach(function (n) {
+      var m = n.mine;
+      h += '<div style="border:1px solid var(--line);border-radius:8px;padding:10px;margin-top:10px;background:var(--card2)">';
+      h += '<div class="row" style="justify-content:space-between">'
+        + '<div><b>节点 ' + n.index + '</b> <span class="kv">第 ' + n.day + ' 天 · ' + esc(fmtDate(n.date)) + '</span> '
+        + '<span class="pill ' + (n.stateText === '见证中' ? 'warn' : '') + '">' + esc(n.stateText) + '</span> '
+        + (n.auditText ? '<span class="pill warn">' + esc(n.auditText) + '</span>' : '') + '</div>'
+        + (m && m.decision ? '<div>我的判定：' + wpDecisionPill(m.decision, m.decisionText) + '</div>' : '')
+        + '</div>';
+      if (n.checkinStatus === 'ok') {
+        h += '<div class="kv" style="margin-top:4px">'
+          + (n.weight !== null ? '体重 ' + esc(n.weight) + 'kg　' : '')
+          + (n.note ? '备注：' + esc(n.note) + '　' : '')
+          + '判定截止：' + esc(fmtTime(n.deadlineAt)) + (n.closed ? '（已结束）' : '') + '</div>';
+      }
+      if (n.checkinStatus !== 'none') h += wpPhotosHtml(n.photos);
+      if (m && m.decision) {
+        if (m.reason) h += '<div class="kv">我的理由：' + esc(m.reason) + '</div>';
+      } else if (m && m.canVerdict) {
+        var rid = 'wpR_' + f.flagId + '_' + n.index;
+        var base = 'data-wp="verdict" data-f="' + esc(f.flagId) + '" data-n="' + n.index + '" data-a="' + esc(m.accountNo) + '" data-rid="' + rid + '"';
+        h += '<div style="margin-top:8px"><label>判定理由（可选，存疑 / 作弊建议填写，随判定一并提交）</label>'
+          + '<input id="' + rid + '" placeholder="比如：秤面读数与照片对不上"></div>'
+          + '<div class="row" style="margin-top:8px">'
+          + '<button class="ok" ' + base + ' data-d="pass">通过</button> '
+          + '<button class="ghost" ' + base + ' data-d="doubt">存疑</button> '
+          + '<button class="err" ' + base + ' data-d="cheat">作弊</button></div>';
+      } else {
+        h += '<div class="kv" style="margin-top:6px">暂不能判定</div>';
       }
       h += '</div>';
     });
@@ -1739,10 +1813,8 @@
     var pendingApps = my ? my.applicants.filter(function (a) { return a.status === 'applied'; }).length : 0;
     var respondable = d.invites.filter(function (i) { return i.canRespond; }).length;
     var todo = 0;
-    (my ? [my] : []).concat(d.asWitness).forEach(function (f) {
-      f.nodes.forEach(function (n) {
-        n.votes.forEach(function (v) { if (v.canVerdict) todo++; });
-      });
+    d.asWitness.forEach(function (f) {
+      f.nodes.forEach(function (n) { if (n.mine && n.mine.canVerdict) todo++; });
     });
 
     var TABS = [
@@ -1763,16 +1835,14 @@
       }).join('') + '</div>';
 
     if (WP.tab === 'nodes') {
-      h += '<div class="row" style="margin-bottom:10px"><label style="margin:0">判定理由（可选）</label>'
-        + '<input id="wpReason" style="max-width:360px" placeholder="作弊 / 存疑建议填写，如：秤面读数与照片对不上"></div>';
-      var flags = (my ? [{ f: my, tag: '我的局' }] : []).concat(d.asWitness.map(function (f) { return { f: f, tag: '我见证的局' }; }));
-      if (!flags.length) {
+      if (!my && !d.asWitness.length) {
         h += '<div class="empty">这个账号当前没有进行中的局，也没有在见证的局</div>';
-      } else {
-        flags.forEach(function (x) {
-          h += '<div class="kv" style="margin:4px 0">' + x.tag + '</div>' + wpNodesHtml(x.f);
-        });
       }
+      /* 我见证的局放前面（有要判定的事先看到）；只看自己，看不到其他见证人 */
+      d.asWitness.forEach(function (f) {
+        h += '<div class="kv" style="margin:4px 0">我见证的局</div>' + wpMyJudgeHtml(f);
+      });
+      if (my) h += '<div class="kv" style="margin:4px 0">我的局</div>' + wpNodesHtml(my);
     } else if (WP.tab === 'recruit') {
       h += my ? wpRecruitHtml(my) : '<div class="empty">这个账号当前没有进行中的局。先点「立FLAG」建局，再回来发起招募 / 邀请。</div>';
     } else if (WP.tab === 'apps') {
@@ -1874,7 +1944,7 @@
       var decision = t.getAttribute('data-d');
       var txt = { pass: '通过', doubt: '存疑', cheat: '作弊' }[decision];
       if (decision !== 'pass' && !confirm('判「' + txt + '」会自动转人工审核，确定吗？')) return;
-      var reasonEl = $('wpReason');
+      var reasonEl = $(t.getAttribute('data-rid') || '');
       wpPost('/witness/quick', {
         accountNo: t.getAttribute('data-a'),
         flagId: f,
@@ -2192,21 +2262,22 @@
       }
       var defFlag = runningFlags.filter(function (f) { return f.id === defId; })[0];
 
-      var flagOpts = runningFlags.map(function (f) {
-        return '<option value="' + esc(f.id) + '"' + (f.id === defId ? ' selected' : '') + '>'
-          + esc(f.title) + '（' + esc(f.statusText || f.status)
-          + '，已打 ' + esc(f.checkedDays) + '/' + esc(f.periodDays) + ' 天）</option>';
-      }).join('');
-
-      /* 默认打「下一个该打的天」 */
-      var nextDay = (Number(defFlag.checkedDays) || 0) + 1;
-      if (nextDay > (Number(defFlag.periodDays) || 0)) nextDay = Number(defFlag.checkedDays) || 1;
+      /* ⚠️ 2026-12-07（用户要求）：打卡窗口里这三项都【不让选 / 不让填】——
+       *   ① 局：一个人只有一个进行中的局，不用选 → 直接展示，不给下拉；
+       *   ② 第几天：按开始日自动算出来（后端也会再算一遍，前端不传）；
+       *   ③ 体重：由 AI 从打卡照片里识别，不手填。 */
+      var autoDay = Number(defFlag.todayDay) || 0;
+      if (!autoDay) {
+        toast('今天不在这个局的打卡周期内，不能打卡', 'warn');
+        return;
+      }
 
       var h = '<h2 style="font-size:15px">账号 ' + esc(no) + ' —— 打卡</h2>'
         + '<div class="grid g2" style="margin-top:12px">'
-        + '<div><label>选哪个局</label><select id="ckFlag">' + flagOpts + '</select></div>'
-        + '<div><label>第几天</label><input id="ckDay" type="number" value="' + nextDay + '" min="1"></div>'
-        + '<div><label>体重（留空自动按起始体重）</label><input id="ckWeight" type="number" step="0.1" placeholder="留空自动"></div>'
+        + '<div><label>局</label><div><b>' + esc(defFlag.title) + '</b> <span class="kv">'
+        + esc(defFlag.statusText || defFlag.status) + '，已打 ' + esc(defFlag.checkedDays) + '/' + esc(defFlag.periodDays) + ' 天</span></div></div>'
+        + '<div><label>打卡日（自动计算）</label><div><b>第 ' + autoDay + ' 天</b> <span class="kv">/ 共 ' + esc(defFlag.periodDays) + ' 天</span></div></div>'
+        + '<div><label>体重</label><div class="kv">由 AI 从打卡照片里识别，不用填</div></div>'
         + '<div><label>心情 / 体悟</label><input id="ckNote" placeholder="可留空"></div>'
         + '</div>'
         + '<div style="height:16px"></div>'
@@ -2309,15 +2380,6 @@
       renderGrid($('ckPhotoGrid'), mainPhotos, 1, true);
       renderGrid($('ckExtraGrid'), extraPhotos, 3, false);
 
-      $('ckFlag').onchange = function () {
-        var f = flags.filter(function (x) { return x.id === $('ckFlag').value; })[0];
-        if (f) {
-          var nd = (Number(f.checkedDays) || 0) + 1;
-          if (nd > (Number(f.periodDays) || 0)) nd = Number(f.checkedDays) || 1;
-          $('ckDay').value = nd;
-        }
-      };
-
       $('btnCloseModal3').onclick = closeModal;
       $('btnSubmitCheckin').onclick = function () {
         if (!mainPhotos.length) {
@@ -2326,14 +2388,12 @@
         }
         var body = {
           accountNo: no,
-          flagId: $('ckFlag').value,
-          day: Number($('ckDay').value) || 1,
+          flagId: defFlag.id,
+          /* 不传 day / weight：第几天后端自动算，体重由 AI 识别 */
           photoUrl: mainPhotos[0].url,
           photoUrls: extraPhotos.map(function (p) { return p.url; }),
           note: $('ckNote').value,
         };
-        var w = $('ckWeight').value;
-        if (w !== '') body.weight = Number(w);
 
         $('btnSubmitCheckin').disabled = true;
         $('btnSubmitCheckin').textContent = '正在识别照片…';

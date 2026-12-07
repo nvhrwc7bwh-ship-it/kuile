@@ -110,7 +110,8 @@ async function mustOwnFlag(acc, flagId) {
  * 二、一个局的「见证视图」：名册 + 招募/申请 + 每个节点的见证进度
  * ------------------------------------------------------------------------ */
 
-async function buildFlagView(f) {
+async function buildFlagView(f, opt) {
+  const viewerId = opt && opt.viewerId ? opt.viewerId : '';
   const period = R.PERIODS[Number(f.period_days)];
   const ended = ['success', 'failed', 'cancelled'].indexOf(f.status) >= 0;
 
@@ -261,6 +262,48 @@ async function buildFlagView(f) {
     });
   }
 
+  /* ---- 「我见证的局」视角（viewerId）：只看自己，看不到其他见证人 ----
+   *   用户要求：我见证的局里，其他人的见证情况不需要看到。
+   *   所以在这里【服务端直接剥掉】—— 名册 / 申请 / 别人的判定 / 人数统计都不返回，
+   *   前端想显示也拿不到。只留「我自己」这一票和能不能判。 */
+  if (viewerId) {
+    const mineOnly = nodes.map(function (n) {
+      const mine = n.votes.filter(function (v) { return v.userId === viewerId; })[0] || null;
+      const mineFlagged = !!(mine && (mine.decision === 'cheat' || mine.decision === 'doubt'));
+      return {
+        index: n.index,
+        day: n.day,
+        date: n.date,
+        checkinStatus: n.checkinStatus,
+        photos: n.photos,
+        weight: n.weight,
+        note: n.note,
+        deadlineAt: n.deadlineAt,
+        closed: n.closed,
+        stateText: n.stateText,
+        auditText: mineFlagged ? n.auditText : '',
+        mine: mine
+          ? {
+            decision: mine.decision,
+            decisionText: mine.decisionText,
+            reason: mine.reason,
+            canVerdict: mine.canVerdict,
+            accountNo: mine.accountNo,
+          }
+          : null,
+      };
+    });
+    return {
+      flagId: f.id,
+      title: f.title,
+      status: f.status,
+      periodDays: Number(f.period_days) || 0,
+      startDate: f.start_date,
+      owner: brief(f.user_id),
+      nodes: mineOnly,
+    };
+  }
+
   const isPrep = f.status === 'prep';
   return {
     flagId: f.id,
@@ -328,7 +371,7 @@ async function getPanel(accountNo) {
   for (const w of accRows || []) {
     const f = await db.queryOne('SELECT * FROM flag WHERE id = ?', [w.flag_id]);
     if (!f || f.user_id === acc.user_id || ACTIVE_STATUS.indexOf(f.status) < 0) continue;
-    asWitness.push(await buildFlagView(f));
+    asWitness.push(await buildFlagView(f, { viewerId: acc.user_id }));
   }
 
   return {

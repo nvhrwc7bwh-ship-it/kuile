@@ -342,6 +342,19 @@ async function main() {
     assert.strictEqual(byId[T4].canVerdict, true, '04 仍可判');
   });
 
+  await test('账号列表「待见证」提示：02 判完后不再提示，03 / 04 仍然提示（别人判过不影响我）', async function () {
+    const dt = require(path.join(root, 'devtool', 'service'));
+    const list = await dt.listAccounts();
+    const by = {};
+    list.forEach(function (a) { by[a.accountNo] = a; });
+    assert.strictEqual(by['02'].witnessPending, false);
+    assert.strictEqual(by['03'].witnessPending, true);
+    assert.strictEqual(by['03'].witnessPendingCount, 1);
+    assert.strictEqual(by['03'].witnessNodeIndex, 4);
+    assert.strictEqual(by['04'].witnessPending, true);
+    assert.strictEqual(by['01'].witnessPending, false, '发起人自己的局不用自己见证');
+  });
+
   await test('同一个人不能重复判同一节点', async function () {
     await rejects(function () {
       return panel.verdict({ accountNo: '02', flagId: FL, nodeIndex: 4, decision: 'cheat' });
@@ -371,10 +384,28 @@ async function main() {
     assert.strictEqual(a.length, 1, '同一条打卡只有一行待审');
   });
 
+  await test('账号列表「待见证」提示：判完节点 4 后 03/04 已判、没有别的节点 → 都不再提示；别人判过不影响我', async function () {
+    const dt = require(path.join(root, 'devtool', 'service'));
+    const list = await dt.listAccounts();
+    ['02', '03', '04'].forEach(function (no) {
+      const a = list.find(function (x) { return x.accountNo === no; });
+      assert.strictEqual(a.witnessPending, false, no + ' 号该判的都判完了');
+    });
+  });
+
   await test('见证席视角：02 号的「我见证的局」里能看到这个局的统计', async function () {
     const d = await panel.getPanel('02');
     assert.strictEqual(d.asWitness.length, 1);
-    assert.strictEqual(d.asWitness[0].nodes[3].shouldTotal, 4);
+    const f = d.asWitness[0];
+    const n4 = f.nodes.find(function (n) { return n.index === 4; });
+    /* 只看自己：看不到其他见证人 / 名册 / 人数统计 */
+    assert.strictEqual(n4.mine.decision, 'pass');
+    assert.strictEqual(n4.mine.canVerdict, false);
+    assert.strictEqual(n4.votes, undefined, '不返回别人的判定');
+    assert.strictEqual(n4.shouldTotal, undefined, '不返回人数统计');
+    assert.strictEqual(f.roster, undefined, '不返回名册');
+    assert.ok(n4.photos.length >= 1, '照片要有');
+    assert.strictEqual(n4.auditText, '', '自己判通过，不展示别人触发的人工审核');
     assert.strictEqual(d.myFlag, null, '02 号自己没有局');
   });
 
