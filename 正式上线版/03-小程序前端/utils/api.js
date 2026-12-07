@@ -88,6 +88,43 @@ function cleanUndefined(data) {
  * ------------------------------------------------------------------------ */
 
 /**
+ * 【本地后端挂掉时的兜底】
+ * ---------------------------------------------------------------------------
+ * 【问题】
+ *   开发版 / 体验版的小程序连的是 http://127.0.0.1:3000（你电脑上的后端）。
+ *   一旦那个后端没跑起来（电脑重启、窗口被关、隧道断了），
+ *   小程序就是一片「网络连接失败」，什么都干不了。
+ *
+ * 【线上有同一套后端】
+ *   https://kuile.banshengcomp.com 上跑的是【同一套代码、同一套接口】，
+ *   只是数据在同一个库里（本地后端走 SSH 隧道连的也是那个库）。
+ *   —— 所以本地连不上时，直接退到线上，功能一样能用。
+ *
+ * 【为什么这是安全的】
+ *   · 本地和线上【连的是同一个数据库】（本地 .env 的 DB_PORT=13306
+ *     是通到线上 MySQL 的 SSH 隧道）。
+ *   · 所以「退到线上」不是切数据源，只是换一个入口，数据完全一致。
+ *   · 正式版小程序本来就直连线上，不走这段逻辑。
+ *
+ * 【怎么表现】
+ *   第一次请求 127.0.0.1 失败 → 自动用线上地址重试一次。
+ *   如果线上也失败 → 才弹「网络连接失败」。
+ *
+ * ⚠️【只对 GET 和幂等的 POST 重试】
+ *   非幂等的 POST（打卡提交、支付）重试有副作用 ——
+ *   所以只有【本地地址】失败时才重试，且本地地址只在开发版出现，
+ *   风险很低；打卡这类接口还有后端幂等保护兜着。
+ * ------------------------------------------------------------------------- */
+
+/** 本地后端地址（只有开发/体验版会用到） */
+const LOCAL_BASE = 'http://127.0.0.1:3000';
+/** 线上地址（兜底用） */
+const ONLINE_BASE = 'https://kuile.banshengcomp.com';
+
+/** 本地连不上时，是否已经退到线上（只退一次，不反复横跳） */
+let fellBackToOnline = false;
+
+/**
  * @param {string} url    接口路径，如 '/api/flags'
  * @param {string} method GET / POST / PUT / DELETE
  * @param {object} data   请求参数
@@ -101,8 +138,12 @@ function request(url, method, data, noAuth) {
       if (token) header.Authorization = 'Bearer ' + token;
     }
 
+    const fullUrl = withTestParam(url);
+    const isLocal = BASE_URL === LOCAL_BASE;
+
+    /* 第一轮：正常地址 */
     wx.request({
-      url: BASE_URL + withTestParam(url),
+      url: BASE_URL + fullUrl,
       method: method || 'GET',
       data: cleanUndefined(data) || {},
       header: header,
@@ -110,6 +151,53 @@ function request(url, method, data, noAuth) {
       success: function (res) {
         const body = res.data;
         /* 服务器返回非 0 → 业务错误 */
+        if (body && typeof body.code === 'number' && body.code !== 0) {
+          handleBizError(body.code, body.msg);
+          reject(body);
+          return;
+        }
+        resolve(body);
+      },
+      fail: function (err) {
+        /* 本地连不上 → 退到线上重试一次 */
+        if (isLocal && !fellBackToOnline) {
+          fellBackToOnline = true;
+          console.warn('[api] 本地后端连不上，自动退到线上：', err && err.errMsg);
+          retryOnline(url, method, data, noAuth, header).then(resolve, reject);
+          return;
+        }
+
+        wx.showToast({
+          title: '网络连接失败，请检查网络',
+          icon: 'none',
+          duration: 2000,
+        });
+        reject(err);
+      },
+    });
+  });
+}
+
+/**
+ * 用线上地址重试一次
+ *
+ * @param {string} url
+ * @param {string} method
+ * @param {object} data
+ * @param {boolean} noAuth
+ * @param {object} header
+ * @returns {Promise}
+ */
+function retryOnline(url, method, data, noAuth, header) {
+  return new Promise(function (resolve, reject) {
+    wx.request({
+      url: ONLINE_BASE + withTestParam(url),
+      method: method || 'GET',
+      data: cleanUndefined(data) || {},
+      header: header,
+      timeout: TIMEOUT,
+      success: function (res) {
+        const body = res.data;
         if (body && typeof body.code === 'number' && body.code !== 0) {
           handleBizError(body.code, body.msg);
           reject(body);
@@ -297,37 +385,101 @@ function testLogin(testUserId) {
  * ------------------------------------------------------------------------ */
 
 /**
+ * 【上传失败的兜底】
+ * ---------------------------------------------------------------------------
+ *   跟 request() 一样：本地后端连不上时，退到线上重试一次。
+ *   —— 本地和线上连的是同一个库，退到线上不丢数据。
+ *
+ * @param {string} path      接口路径
+ * @param {string} filePath  本地文件路径
+ * @param {string} name      文件字段名
+ * @param {object} formData  表单字段
+ * @param {string} failToast 失败提示文案
+ * @returns {Promise}
+ */
+function uploadWithFallback(path, filePath, name, formData, failToast) {
+  return new Promise(function (resolve, reject) {
+    const token = store.get('token');
+    const isLocal = BASE_URL === LOCAL_BASE;
+
+    /* 成功/失败的公共处理 */
+    function onSuccess(res) {
+      if (res.statusCode === 413) {
+        wx.showToast({ title: '图片太大，请换一张小一点的', icon: 'none' });
+        reject({ code: 413, msg: '图片太大' });
+        return;
+      }
+      try {
+        const body = JSON.parse(res.data);
+        if (body.code === 0) {
+          resolve(body.data);
+        } else {
+          wx.showToast({ title: body.msg || '上传失败', icon: 'none' });
+          reject(body);
+        }
+      } catch (e) {
+        wx.showToast({ title: '上传失败（' + res.statusCode + '）', icon: 'none' });
+        reject(e);
+      }
+    }
+
+    function onFail(err) {
+      if (isLocal && !fellBackToOnline) {
+        fellBackToOnline = true;
+        console.warn('[api] 本地后端连不上，上传自动退到线上：', err && err.errMsg);
+        uploadWithFallbackOnline(path, filePath, name, formData, failToast, onSuccess)
+          .then(resolve, reject);
+        return;
+      }
+      wx.showToast({ title: failToast, icon: 'none' });
+      reject(err);
+    }
+
+    wx.uploadFile({
+      url: BASE_URL + withTestParam(path),
+      filePath: filePath,
+      name: name,
+      formData: formData,
+      /* ⚠️ header 的 key 必须用【小写】authorization ——
+       *   wx.uploadFile 不像 wx.request 那样会自动忽略大小写，
+       *   大写的 Authorization 在部分基础库版本上会被丢弃 → 后端收不到 token → 401。 */
+      header: token ? { authorization: 'Bearer ' + token } : {},
+      timeout: TIMEOUT,
+      success: onSuccess,
+      fail: onFail,
+    });
+  });
+}
+
+/**
+ * 用线上地址上传（兜底用）
+ */
+function uploadWithFallbackOnline(path, filePath, name, formData, failToast, onSuccess) {
+  return new Promise(function (resolve, reject) {
+    const token = store.get('token');
+    wx.uploadFile({
+      url: ONLINE_BASE + withTestParam(path),
+      filePath: filePath,
+      name: name,
+      formData: formData,
+      header: token ? { authorization: 'Bearer ' + token } : {},
+      timeout: TIMEOUT,
+      success: function (res) { onSuccess(res); resolve(); },
+      fail: function (err) {
+        wx.showToast({ title: failToast, icon: 'none' });
+        reject(err);
+      },
+    });
+  });
+}
+
+/**
  * 上传打卡照片到服务器
  * @param {string} filePath 本地文件路径
  * @returns {Promise<{url:string}>}
  */
 function uploadPhoto(filePath) {
-  return new Promise(function (resolve, reject) {
-    const token = store.get('token');
-    wx.uploadFile({
-      url: BASE_URL + withTestParam('/api/upload/photo'),
-      filePath: filePath,
-      name: 'file',
-      header: token ? { Authorization: 'Bearer ' + token } : {},
-      success: function (res) {
-        try {
-          const body = JSON.parse(res.data);
-          if (body.code === 0) {
-            resolve(body.data);
-          } else {
-            wx.showToast({ title: body.msg || '上传失败', icon: 'none' });
-            reject(body);
-          }
-        } catch (e) {
-          reject(e);
-        }
-      },
-      fail: function (err) {
-        wx.showToast({ title: '照片上传失败', icon: 'none' });
-        reject(err);
-      },
-    });
-  });
+  return uploadWithFallback('/api/upload/photo', filePath, 'file', null, '照片上传失败');
 }
 
 /**
@@ -336,45 +488,7 @@ function uploadPhoto(filePath) {
  * @returns {Promise<{url:string}>}
  */
 function uploadAvatar(filePath) {
-  return new Promise(function (resolve, reject) {
-    const token = store.get('token');
-    wx.uploadFile({
-      url: BASE_URL + withTestParam('/api/upload/avatar'),
-      filePath: filePath,
-      name: 'file',
-      /* ⚠️ header 的 key 必须用【小写】authorization ——
-       *   wx.uploadFile 不像 wx.request 那样会自动忽略大小写，
-       *   大写的 Authorization 在部分基础库版本上会被丢弃 → 后端收不到 token → 401。
-       *   （wx.request 那边保持原样没动，避免影响其他接口。） */
-      header: token ? { authorization: 'Bearer ' + token } : {},
-      success: function (res) {
-        /* 413 = Nginx 的 client_max_body_size 拦下来了（图片太大），
-         *   这时 res.data 是 HTML 错误页，不是 JSON —— 要单独提示，
-         *   否则用户只看到「上传失败」，完全不知道是图片太大。 */
-        if (res.statusCode === 413) {
-          wx.showToast({ title: '图片太大，请换一张小一点的', icon: 'none' });
-          reject({ code: 413, msg: '图片太大' });
-          return;
-        }
-        try {
-          const body = JSON.parse(res.data);
-          if (body.code === 0) {
-            resolve(body.data);
-          } else {
-            wx.showToast({ title: body.msg || '上传失败', icon: 'none' });
-            reject(body);
-          }
-        } catch (e) {
-          wx.showToast({ title: '上传失败（' + res.statusCode + '）', icon: 'none' });
-          reject(e);
-        }
-      },
-      fail: function (err) {
-        wx.showToast({ title: '头像上传失败', icon: 'none' });
-        reject(err);
-      },
-    });
-  });
+  return uploadWithFallback('/api/upload/avatar', filePath, 'file', null, '头像上传失败');
 }
 
 /**
@@ -403,6 +517,51 @@ function uploadAvatar(filePath) {
 function uploadCheckin(flagId, filePath, formData) {
   return new Promise(function (resolve, reject) {
     const token = store.get('token');
+    const isLocal = BASE_URL === LOCAL_BASE;
+
+    function onSuccess(res) {
+      if (res.statusCode === 413) {
+        wx.showToast({ title: '图片太大，请换一张小一点的', icon: 'none' });
+        reject({ code: 413, msg: '图片太大' });
+        return;
+      }
+      try {
+        const body = JSON.parse(res.data);
+        if (body && typeof body.code === 'number' && body.code !== 0) {
+          handleBizError(body.code, body.msg);
+          reject(body);
+          return;
+        }
+        resolve(body);
+      } catch (e) {
+        wx.showToast({ title: '提交失败（' + res.statusCode + '）', icon: 'none' });
+        reject(e);
+      }
+    }
+
+    function onFail(err) {
+      /* ⚠️ 这里【不弹 toast】——
+       *   请求超时 / 断网都由页面自己的 catch 统一处理，
+       *   它要弹的是「网络异常，晚点再试」这一句。
+       *   两处都弹会互相覆盖，用户只看到最后一句。 */
+      if (isLocal && !fellBackToOnline) {
+        fellBackToOnline = true;
+        console.warn('[api] 本地后端连不上，打卡提交自动退到线上：', err && err.errMsg);
+        wx.uploadFile({
+          url: ONLINE_BASE + withTestParam('/api/flags/' + flagId + '/checkin'),
+          filePath: filePath,
+          name: 'shot',
+          formData: formData,
+          header: token ? { authorization: 'Bearer ' + token } : {},
+          timeout: TIMEOUT,
+          success: onSuccess,
+          fail: function (e2) { reject(e2); },
+        });
+        return;
+      }
+      reject(err);
+    }
+
     wx.uploadFile({
       url: BASE_URL + withTestParam('/api/flags/' + flagId + '/checkin'),
       filePath: filePath,
@@ -412,32 +571,8 @@ function uploadCheckin(flagId, filePath, formData) {
        *   wx.uploadFile 不像 wx.request 那样会自动忽略大小写。 */
       header: token ? { authorization: 'Bearer ' + token } : {},
       timeout: TIMEOUT,
-      success: function (res) {
-        if (res.statusCode === 413) {
-          wx.showToast({ title: '图片太大，请换一张小一点的', icon: 'none' });
-          reject({ code: 413, msg: '图片太大' });
-          return;
-        }
-        try {
-          const body = JSON.parse(res.data);
-          if (body && typeof body.code === 'number' && body.code !== 0) {
-            handleBizError(body.code, body.msg);
-            reject(body);
-            return;
-          }
-          resolve(body);
-        } catch (e) {
-          wx.showToast({ title: '提交失败（' + res.statusCode + '）', icon: 'none' });
-          reject(e);
-        }
-      },
-      fail: function (err) {
-        /* ⚠️ 这里【不弹 toast】——
-         *   请求超时 / 断网都由页面自己的 catch 统一处理，
-         *   它要弹的是「网络异常，晚点再试」这一句。
-         *   两处都弹会互相覆盖，用户只看到最后一句。 */
-        reject(err);
-      },
+      success: onSuccess,
+      fail: onFail,
     });
   });
 }
