@@ -1745,7 +1745,7 @@
       + '<div class="kv">见证席 ' + f.acceptedCount + ' / ' + f.witnessMax + '</div></div>';
     h += '<div style="margin-top:12px" class="row">';
     if (f.recruit.open) {
-      h += '<span class="pill warn">招募中 · 截止 ' + esc(fmtTime(f.recruit.deadlineAt)) + '</span>';
+      h += '<span class="pill warn">招募中 · 筹备期结束自动关闭</span>';
     } else if (f.canRecruit) {
       h += '<button class="ghost" data-wp="recruit" data-f="' + esc(f.flagId) + '">发起招募</button>';
     }
@@ -1774,6 +1774,34 @@
       return '<tr><td>' + wpPersonName(a) + '</td><td class="kv">' + esc(fmtTime(a.appliedAt)) + '</td>'
         + '<td>' + esc(a.statusText) + '</td><td>' + ops + '</td></tr>';
     }).join('') + '</tbody></table>';
+  }
+
+  /** 「招募中的 FLAG」页：全部正在招见证席的局，可以以这个测试账号申请 */
+  function wpRecruitingHtml() {
+    var RC = WP.recruiting;
+    if (!RC) return '<div class="empty">加载中…</div>';
+    if (!RC.list.length) return '<div class="empty">现在没有正在招募的 FLAG（只有筹备期的局可以招募）</div>';
+    return '<div class="kv" style="margin:4px 0">共 ' + RC.total + ' 个正在招募的 FLAG（不含这个账号自己的局）；申请后要等发起人通过。</div>'
+      + '<table><thead><tr><th>FLAG</th><th>发起人</th><th>见证席</th><th>发布招募</th><th>状态</th><th></th></tr></thead><tbody>'
+      + RC.list.map(function (x) {
+        var op = x.canApply
+          ? '<button class="ok" data-wp="applyRec" data-f="' + esc(x.flagId) + '">申请当见证席</button>'
+          : '<span class="kv">' + esc(x.myStatusText) + '</span>';
+        return '<tr><td><b>' + esc(x.title || '') + '</b> <span class="kv">' + x.periodDays + ' 天 · ' + esc(x.tier || '') + '</span></td>'
+          + '<td>' + wpPersonName(x.owner) + '</td>'
+          + '<td class="kv">' + x.witnessCount + ' / ' + x.witnessMax + '</td>'
+          + '<td class="kv">' + esc(fmtTime(x.recruitAt)) + '</td>'
+          + '<td class="kv">' + (x.canApply ? '未申请' : '') + '</td>'
+          + '<td>' + op + '</td></tr>';
+      }).join('') + '</tbody></table>';
+  }
+
+  function wpLoadRecruiting() {
+    return req('/witness/recruiting?accountNo=' + encodeURIComponent(WP.no)).then(function (r) {
+      if (!WP) return;
+      WP.recruiting = r;
+      renderWitnessPanel();
+    }).catch(fail);
   }
 
   /** 邀请选人（全部用户：测试 + 正式） */
@@ -1832,6 +1860,8 @@
       { key: 'recruit', text: '招募与邀请', badge: 0 },
       { key: 'apps', text: '见证申请', badge: pendingApps },
       { key: 'invites', text: '收到的邀请', badge: respondable },
+      /* 2026-12-07：在【收到的邀请】右侧新增 —— 看全部招募中的 FLAG，可申请当见证席 */
+      { key: 'recruiting', text: '招募中的 FLAG', badge: 0 },
     ];
     if (!WP.tab) WP.tab = 'nodes';
 
@@ -1857,6 +1887,8 @@
       h += my ? wpRecruitHtml(my) : '<div class="empty">这个账号当前没有进行中的局。先点「立FLAG」建局，再回来发起招募 / 邀请。</div>';
     } else if (WP.tab === 'apps') {
       h += my ? wpApplicantsHtml(my) : '<div class="empty">这个账号当前没有进行中的局</div>';
+    } else if (WP.tab === 'recruiting') {
+      h += wpRecruitingHtml();
     } else {
       if (!d.invites.length) {
         h += '<div class="empty">没有待回应的邀请</div>';
@@ -1907,7 +1939,21 @@
 
     if (act === 'close') { closeModal(); loadAccounts(); return; }
     if (act === 'refresh') { reloadWitnessPanel(); return; }
-    if (act === 'tab') { WP.tab = t.getAttribute('data-t'); renderWitnessPanel(); return; }
+    if (act === 'tab') {
+      WP.tab = t.getAttribute('data-t');
+      renderWitnessPanel();
+      /* 招募中的 FLAG 每次进入都重新拉一遍（别人随时在发布 / 结束招募） */
+      if (WP.tab === 'recruiting') { WP.recruiting = null; renderWitnessPanel(); wpLoadRecruiting(); }
+      return;
+    }
+    if (act === 'applyRec') {
+      req('/witness/apply-recruit', { method: 'POST', body: { accountNo: WP.no, flagId: f } }).then(function () {
+        toast('申请已提交，等发起人通过', 'ok');
+        loadAccounts();
+        return wpLoadRecruiting();
+      }).catch(function (e) { fail(e); wpLoadRecruiting(); });
+      return;
+    }
     if (act === 'recruit') { wpPost('/witness/recruit', { flagId: f }, '招募已发布'); return; }
     if (act === 'pick') {
       WP.pick = { flagId: f, list: [], sel: {}, q: '', show: 'all' };

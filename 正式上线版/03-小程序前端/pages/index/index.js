@@ -101,7 +101,6 @@ const PILL_CLS = {
  *   后端 witness.js 的 judgeDeadlineText() 是同一套口径。
  * ------------------------------------------------------------------------- */
 const remainTextOf = dateUtil.fmtCountdownHours;
-const durationTextOf = dateUtil.fmtDurationHours;
 
 /* ---------------------------------------------------------------------------
  * 见证条
@@ -433,7 +432,6 @@ Page({
     appCount: 0,
     acceptedCount: 0,
     applicants: [],
-    recruitRemainText: '',
     showRecruitConfirm: false,
     showRecruitSheet: false,
   },
@@ -853,6 +851,9 @@ Page({
       if (res && res.code === 0) {
         wx.showToast({ title: '见证席召集令已发布', icon: 'success' });
         that.setData({ showRecruitConfirm: false, recruitOn: true });
+        /* 2026-12-07：给广场打个「要刷新」的标记 —— 广场「招募中」页立刻能看到这一局 */
+        const app = getApp();
+        if (app && app.globalData) app.globalData.squareDirty = true;
         /* 发布完直接把报名情况拉出来 —— 用户大概率想看有没有人报名 */
         that.loadRecruit();
       }
@@ -888,7 +889,6 @@ Page({
           applicants: [],
           appCount: 0,
           acceptedCount: 0,
-          recruitRemainText: '',
         });
         return;
       }
@@ -917,7 +917,6 @@ Page({
         applicants: applicants,
         appCount: appCount,
         acceptedCount: acceptedCount,
-        recruitRemainText: durationTextOf(r.deadlineAt),
       });
     }).catch(function () {});
   },

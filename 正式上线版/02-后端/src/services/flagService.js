@@ -17,6 +17,7 @@ const checkinIssues = require('../domain/checkinIssues');
 const cos = require('./cos');
 const { newId, BizError, ERR, todayStr, addDays, normalizeWeight } = require('../utils');
 const aiReview = require('./aiReview');
+const { closeRecruitOfFlag } = require('./recruitService');
 
 /* ---------------------------------------------------------------------------
  * 体重上限（2026-12-06 新增）
@@ -701,8 +702,25 @@ async function syncLifecycles() {
          VALUES (?, ?, 'flag_running', '筹备期结束，你的 Flag 开始了', '见证席名单已冻结，现在开始每天打卡', ?)`,
         [newId('ntf'), f.user_id, f.id]
       );
+      /* 2026-12-07：筹备期一结束，招募立刻关闭（没处理的报名作废并通知报名人） */
+      await closeRecruitOfFlag(tx, f.id, f.title);
     });
     logger.info('筹备期结束，转入进行中', { flagId: f.id });
+  }
+
+  /* ---- 1b. 兜底：局已经不在筹备期、招募却还开着 → 关掉 ----
+   *   正常不会出现（四个结束筹备的入口都会关招募），
+   *   这里防的是历史数据和以后新增入口时漏掉的情况。 */
+  const openRecruits = await db.query(`SELECT flag_id FROM recruit WHERE status = 'open'`);
+  const seenRecruitFlags = new Set();
+  for (const rc of openRecruits || []) {
+    if (seenRecruitFlags.has(rc.flag_id)) continue;
+    seenRecruitFlags.add(rc.flag_id);
+    const ff = await db.queryOne('SELECT id, title, status FROM flag WHERE id = ?', [rc.flag_id]);
+    if (!ff || ff.status !== 'prep') {
+      await closeRecruitOfFlag(db, rc.flag_id, ff ? ff.title : '');
+      logger.info('兜底关闭失效招募', { flagId: rc.flag_id });
+    }
   }
 
   /* ---- 2. 断卡判定（每个打卡日的次日凌晨） ---- */
@@ -1752,6 +1770,8 @@ async function cancelFlag(userId, flagId) {
     await refundDeposit({ flagId, refundAmount: paid, reason: '发起人取消，全额退还' });
   }
   await db.execute(`UPDATE flag SET status = 'cancelled', settled_at = NOW() WHERE id = ?`, [flagId]);
+  /* 2026-12-07：取消 = 招募也结束，报名人收到「招募已结束」 */
+  await closeRecruitOfFlag(db, flagId, f.title);
   logger.info('Flag 已取消', { flagId });
   return { ok: true, refunded: paid };
 }

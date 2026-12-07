@@ -397,7 +397,7 @@
        ============================================================ -->
   <k-sheet visible="{{showRecruitSheet}}" title="见证席召集令 · 报名情况" bind:close="closeRecruitSheet">
     <view class="rc-sum">
-      <text>报名窗口{{recruitRemainText || '已结束'}} · 已报名 <text class="rc-sum-b">{{appCount}}</text> 人 · 已接受 <text class="rc-sum-b">{{acceptedCount}}</text> 位</text>
+      <text>筹备期内可报名 · 已报名 <text class="rc-sum-b">{{appCount}}</text> 人 · 已接受 <text class="rc-sum-b">{{acceptedCount}}</text> 位</text>
     </view>
 
     <view class="rc-list" wx:if="{{applicants.length > 0}}">
@@ -438,7 +438,7 @@
 
     <!-- 没人报名 -->
     <view class="note sky" wx:else>
-      <text>还没有人报名。召集令已发出去，{{recruitRemainText ? '报名窗口还剩 ' + recruitRemainText : '报名窗口已结束'}} —— 有人报名会推给你。</text>
+      <text>还没有人报名。召集令已发出去，筹备期内一直开放报名 —— 有人报名会推给你。</text>
     </view>
 
     <text class="rc-tip">点头像（或名字）<text class="rc-tip-b">进他的主页</text> —— 信用分、成立率、见证次数都在里面，看完再决定接不接受。</text>

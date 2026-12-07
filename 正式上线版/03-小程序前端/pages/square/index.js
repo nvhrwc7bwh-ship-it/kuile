@@ -98,23 +98,68 @@ Page({
        —— filterLabel  条件条上的文案（"进行中 · 30 天"）
        —— filterCount  导航栏漏斗角标上的数字 */
 
-    /* ---- 招募倒计时 ---- */
-    now: 0,
   },
 
-  onLoad() {
-    this.setData({ now: Date.now() });
-    this.timer = setInterval(() => {
-      this.setData({ now: Date.now() });
-    }, 1000);
-  },
+  /* ⚠️ 2026-12-07：招募倒计时【整体去掉】
+   *   招募不再有固定 24 小时窗口 —— 只要这一局还在筹备期就一直招，
+   *   筹备期结束招募自动关闭。所以这里不需要每秒走表的 timer 了。 */
 
   onUnload() {
-    if (this.timer) clearInterval(this.timer);
+    this.stopAutoRefresh();
   },
 
   onShow() {
     this.loadList();
+    /* 刚在首页发布了招募 → 上面这次重载已经把它拉进来了，清掉标记 */
+    const app = getApp();
+    if (app && app.globalData) app.globalData.squareDirty = false;
+    this.startAutoRefresh();
+  },
+
+  onHide() {
+    this.stopAutoRefresh();
+  },
+
+  /* ⚠️ 2026-12-07：「招募中」页前台自动刷新
+   *   别人刚发布招募 / 刚结束筹备期，这一页不用手动下拉就能跟上。
+   *   · 只在【招募中】视图、停留在第一页时刷新（翻过页的不打断用户）
+   *   · 页面不在前台（切走 / 退到后台）就停，不白耗流量
+   *   · 静默刷新：不闪「加载中」，只在数据真有变化时才 setData */
+  startAutoRefresh() {
+    this.stopAutoRefresh();
+    const that = this;
+    this._refreshTimer = setInterval(function () {
+      if (that.data.view !== 'recruit') return;
+      if ((that.data.page || 1) > 1) return;
+      if (that.data.loading || that.data.loadingMore) return;
+      that.silentRefresh();
+    }, 12000);
+  },
+
+  stopAutoRefresh() {
+    if (this._refreshTimer) {
+      clearInterval(this._refreshTimer);
+      this._refreshTimer = null;
+    }
+  },
+
+  silentRefresh() {
+    const that = this;
+    return api.get('/api/flags', { view: this.data.view, page: 1, size: 20 }).then(function (res) {
+      if (!res || res.code !== 0) return;
+      /* 请求回来时用户可能已经切走视图 / 翻了页 —— 不覆盖 */
+      if (that.data.view !== 'recruit' || (that.data.page || 1) > 1) return;
+      const list = that.decorate(res.data.list || []);
+      const sig = function (arr) {
+        return arr.map(function (x) { return x.id + ':' + x.witnessCount + ':' + (x.myApplied ? 1 : 0); }).join('|');
+      };
+      if (sig(list) === sig(that.data.list || [])) return;
+      that.setData({
+        list: list,
+        total: res.data.total || list.length,
+        hasMore: list.length < (res.data.total || 0),
+      });
+    }).catch(function () {});
   },
 
   onPullDownRefresh() {
@@ -223,30 +268,8 @@ Page({
         avatar: (f.user && f.user.avatar) || '',
         /* 昵称首字 —— 没有头像时的兜底 */
         initial: (f.user && f.user.name ? f.user.name[0] : '?'),
-        /* 招募倒计时文案 */
-        remainText: this.remainText(f.recruitDeadline),
-        remainUrgent: this.remainUrgent(f.recruitDeadline),
       });
     });
-  },
-
-  /** 招募剩余时间文案（demo: fmtRecruitRemain） */
-  remainText(deadline) {
-    if (!deadline) return '';
-    const ms = new Date(deadline).getTime() - (this.data.now || Date.now());
-    if (ms <= 0) return '已截止';
-    const h = Math.floor(ms / 3600000);
-    const m = Math.floor((ms % 3600000) / 60000);
-    if (h >= 24) return Math.floor(h / 24) + ' 天后截止';
-    if (h > 0) return h + ':' + String(m).padStart(2, '0');
-    return m + ' 分钟后截止';
-  },
-
-  /** 剩余不足 24 小时 → 标红（demo 里倒计时是品牌橙，紧迫时更醒目） */
-  remainUrgent(deadline) {
-    if (!deadline) return false;
-    const ms = new Date(deadline).getTime() - (this.data.now || Date.now());
-    return ms > 0 && ms < 24 * 3600 * 1000;
   },
 
   /* =======================================================================

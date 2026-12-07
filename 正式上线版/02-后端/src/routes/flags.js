@@ -94,7 +94,6 @@ router.get('/config', requireAuth, async (req, res, next) => {
         checkinNoteMax: R.CHECKIN_NOTE_MAX,
         witnessMaxConcurrent: 3,
         witnessApplyMaxFlags: 3,
-        recruitWindowHours: 24,
         inviteTtlHours: 48,
         /* ⚠️【见证席总人数上限】—— 前端各处显示的「坑位总数」都用它。
          *   之前前端是各写各的硬编码（首页 5 / 立据页 4 / 招募页 10），
@@ -161,10 +160,12 @@ router.get('/', optionalAuth, async (req, res, next) => {
       where.push(`f.user_id IN (${followed.map(() => '?').join(',')})`);
       followed.forEach(f => params.push(f.to_user));
     } else if (v === 'recruit') {
-      /* 「招募中」= 正在公开招见证席的局 */
+      /* 「招募中」= 正在公开招见证席的局
+       *   ⚠️ 2026-12-07：只有筹备期的局才算招募中；不再看 24 小时截止时间。 */
+      where.push(`f.status = 'prep'`);
       where.push(`f.id IN (
         SELECT r.flag_id FROM recruit r
-        WHERE r.status = 'open' AND r.deadline_at > NOW()
+        WHERE r.status = 'open'
       )`);
       /* ⚠️【自己不能报名自己发布的召集令】
        *   demo 的规则（state.js 的 recruitingFlags）：
@@ -213,7 +214,20 @@ router.get('/', optionalAuth, async (req, res, next) => {
      *   —— 进行中的局排在前面，正在发生的事优先。
      *   （广场已经看不到超过 3 天的老局，但 3 天内的仍会跟进行中的混排。） */
     const runningFirst = "(f.status IN ('prep','running','settling')) DESC, ";
-    const orderSql = sort === 'hot'
+    /* ⚠️ 2026-12-07：「招募中」页按【最新动态】倒序
+     *   动态 = 最近一次发布招募 / 最近一个新报名 / 最近一次打卡 —— 取最新的那个时间。
+     *   COALESCE 兜底成局创建时间，避免某一项为 NULL 时 GREATEST 整个变 NULL。
+     *   只对 view=recruit 生效，推荐 / 关注的人排序不变。 */
+    const activitySql = `GREATEST(
+        COALESCE((SELECT MAX(r.created_at) FROM recruit r WHERE r.flag_id = f.id), f.created_at),
+        COALESCE((SELECT MAX(ra.created_at) FROM recruit_applicant ra
+                    JOIN recruit r3 ON r3.id = ra.recruit_id WHERE r3.flag_id = f.id), f.created_at),
+        COALESCE((SELECT MAX(c.updated_at) FROM checkin c WHERE c.flag_id = f.id), f.created_at),
+        f.created_at
+      )`;
+    const orderSql = v === 'recruit'
+      ? 'ORDER BY ' + activitySql + ' DESC, f.created_at DESC'
+      : sort === 'hot'
       ? 'ORDER BY ' + runningFirst + 'f.watch_count DESC, f.like_count DESC'
       : sort === 'tier'
         ? 'ORDER BY ' + runningFirst + "FIELD(f.tier,'T3','T2','T1','T0'), f.created_at DESC"
@@ -237,14 +251,11 @@ router.get('/', optionalAuth, async (req, res, next) => {
                 WHERE c.flag_id = f.id AND c.photo_url <> ''
                 ORDER BY c.day_index DESC LIMIT 1) AS cover_main,
               (SELECT r.id FROM recruit r
-                WHERE r.flag_id = f.id AND r.status = 'open' AND r.deadline_at > NOW()
+                WHERE r.flag_id = f.id AND r.status = 'open' AND f.status = 'prep'
                 ORDER BY r.created_at DESC LIMIT 1) AS recruit_id,
               (SELECT r.slots FROM recruit r
-                WHERE r.flag_id = f.id AND r.status = 'open' AND r.deadline_at > NOW()
+                WHERE r.flag_id = f.id AND r.status = 'open' AND f.status = 'prep'
                 ORDER BY r.created_at DESC LIMIT 1) AS recruit_slots,
-              (SELECT r.deadline_at FROM recruit r
-                WHERE r.flag_id = f.id AND r.status = 'open' AND r.deadline_at > NOW()
-                ORDER BY r.created_at DESC LIMIT 1) AS recruit_deadline,
               (SELECT COUNT(*) FROM recruit_applicant ra
                 JOIN recruit r2 ON r2.id = ra.recruit_id
                 WHERE r2.flag_id = f.id AND r2.status = 'open' AND ra.user_id = ? AND ra.status <> 'declined'
@@ -330,7 +341,6 @@ router.get('/', optionalAuth, async (req, res, next) => {
           recruiting: !!f.recruit_id,
           recruitId: f.recruit_id || '',
           recruitSlots: Number(f.recruit_slots) || 0,
-          recruitDeadline: f.recruit_deadline,
           myApplied: Number(f.my_applied) > 0,
           /* ---- 「我」跟这局的关系 ---- */
           myLike: Number(f.my_like) > 0,

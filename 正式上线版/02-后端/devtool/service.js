@@ -39,6 +39,7 @@ const logger = require('../src/logger');
 const cos = require('../src/services/cos');
 const R = require('../src/domain/rules');
 const flagService = require('../src/services/flagService');
+const { closeRecruitOfFlag } = require('../src/services/recruitService');
 const profileService = require('../src/services/profileService');
 const { issueToken } = require('../src/middleware/auth');
 const { newId, BizError, ERR } = require('../src/utils');
@@ -393,6 +394,7 @@ async function listAccounts() {
        JOIN recruit rc ON rc.id = ra.recruit_id
        JOIN flag f ON f.id = rc.flag_id
       WHERE ra.status = 'applied'
+        AND rc.status = 'open'
         AND ra.user_id <> rc.publisher_id
         AND f.status = 'prep'
       GROUP BY f.user_id`
@@ -1261,6 +1263,8 @@ async function skipPrep(f) {
        VALUES (?, ?, 'flag_running', '筹备期结束，你的 Flag 开始了', '见证席名单已冻结，现在开始每天打卡', ?)`,
       [newId('ntf'), f.user_id, f.id]
     );
+    /* 2026-12-07：筹备期一结束，招募立刻关闭 */
+    await closeRecruitOfFlag(tx, f.id, f.title);
   });
 
   logger.info('开发工具面板：结束筹备期', { flagId: f.id, tier: tier, attended: attended });

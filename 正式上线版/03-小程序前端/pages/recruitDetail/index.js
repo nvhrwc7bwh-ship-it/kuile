@@ -132,7 +132,6 @@ Page({
       applicantCount: applicants.length,
       acceptedCount: acceptedCount,
       applicants: applicants,
-      remainText: remainText(r.deadlineAt),
       /* ⚠️【我在这个局的状态】（2026-12-04）
        *   数据源：GET /api/witness/recruit/:flagId 新返回的 myStatus 字段
        *     'applied'  —— 我报名了，等对方接受   → 按钮「待通过」
@@ -199,22 +198,6 @@ Page({
 /* ---------------------------------------------------------------------------
  * 小工具
  * ------------------------------------------------------------------------- */
-
-/** 截止倒计时文案（demo: fmtRecruitRemain） */
-function remainText(deadlineAt) {
-  if (!deadlineAt) return '已截止';
-  const end = new Date(deadlineAt).getTime();
-  if (!isFinite(end)) return '—';
-  const diff = end - Date.now();
-  if (diff <= 0) return '已截止';
-  const hours = Math.floor(diff / 3600000);
-  const minutes = Math.floor((diff % 3600000) / 60000);
-  if (hours >= 24) {
-    return '还有 ' + Math.floor(hours / 24) + ' 天 ' + (hours % 24) + ' 小时';
-  }
-  if (hours >= 1) return '还有 ' + hours + ' 小时 ' + minutes + ' 分';
-  return '还有 ' + minutes + ' 分钟';
-}
 
 /** 状态 → 文案 */
 function statusText(s) {

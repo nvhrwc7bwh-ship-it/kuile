@@ -88,7 +88,6 @@
             <text>{{item.days}} 天</text>
             <text>押金 ¥{{item.depositPaid}}</text>
             <text>已有 {{item.witnessCount}} 位见证席</text>
-            <text class="rs-clock {{item.remainUrgent ? 'rs-clock-urgent' : ''}}">{{item.remainText}}</text>
           </view>
         </view>
         <button class="btn btn-xs {{item.myApplied ? 'btn-ghost' : 'btn-primary'}}"

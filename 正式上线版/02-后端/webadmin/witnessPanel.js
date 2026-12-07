@@ -162,9 +162,11 @@ async function buildFlagView(f, opt) {
     .filter(function (a) { return !lastRecruit || a.user_id !== lastRecruit.publisher_id; })
     .map(function (a) {
       const b = brief(a.user_id);
+      /* 2026-12-07：招募已关闭（筹备期结束 / 取消）时，没处理的申请已作废 */
+      const expired = a.status === 'applied' && lastRecruit && lastRecruit.status !== 'open';
       return Object.assign({}, b, {
-        status: a.status,
-        statusText: APPLICANT_STATUS_TEXT[a.status] || a.status,
+        status: expired ? 'expired' : a.status,
+        statusText: expired ? '招募已结束，已作废' : (APPLICANT_STATUS_TEXT[a.status] || a.status),
         appliedAt: a.created_at,
       });
     });
@@ -316,7 +318,8 @@ async function buildFlagView(f, opt) {
     isPrep: isPrep,
     acceptedCount: accepted.length,
     witnessMax: R.WITNESS_MAX,
-    recruit: recruit ? { open: true, id: recruit.id, deadlineAt: recruit.deadline_at } : { open: false },
+    /* 2026-12-07：没有固定截止时间了 —— 招募跟着筹备期走 */
+    recruit: recruit ? { open: true, id: recruit.id } : { open: false },
     /* ---- 哪些动作现在能做（名单只在筹备期可改，之后冻结）---- */
     canRecruit: isPrep && !recruit,
     canInvite: isPrep,
@@ -455,9 +458,88 @@ async function recruitOpen(p) {
   const r = await devtool().callApi('/api/witness/recruit', {
     method: 'POST',
     token: await tokenOf(acc),
-    body: { flagId: f.id, deadlineHours: Number(p.deadlineHours) || 24 },
+    body: { flagId: f.id },
   });
   return { id: r.data && r.data.id, msg: r.msg || '招募已发布' };
+}
+
+/**
+ * 全部「招募中」的 FLAG（别人的局）—— 测试账号可以申请成为这些局的见证席
+ * ---------------------------------------------------------------------------
+ *   口径跟小程序广场「招募中」页一致：
+ *     · 局在筹备期、招募开着
+ *     · 不含这个账号自己的局
+ *   每一条带「我跟这一局的关系」：能不能申请 / 已申请 / 已邀请 / 已是见证席
+ */
+async function listRecruiting(accountNo) {
+  const acc = await mustTestAccount(accountNo);
+  const allRows = await db.query(
+    `SELECT r.id AS recruit_id, r.created_at AS recruit_at, f.id, f.title, f.user_id,
+            f.period_days, f.tier, f.created_at
+       FROM recruit r JOIN flag f ON f.id = r.flag_id
+      WHERE r.status = 'open' AND f.status = 'prep'
+      ORDER BY r.created_at DESC`
+  );
+  /* 不含自己的局（在 JS 里过滤，口径一目了然） */
+  const rows = (allRows || []).filter(function (x) { return x.user_id !== acc.user_id; });
+  const briefs = await loadUserBriefs((rows || []).map(function (x) { return x.user_id; }));
+  const list = [];
+  for (const x of rows || []) {
+    const ap = await db.queryOne(
+      'SELECT status FROM recruit_applicant WHERE recruit_id = ? AND user_id = ?',
+      [x.recruit_id, acc.user_id]
+    );
+    const fw = await db.queryOne(
+      'SELECT status FROM flag_witness WHERE flag_id = ? AND user_id = ?',
+      [x.id, acc.user_id]
+    );
+    const accepted = await db.queryOne(
+      `SELECT COUNT(*) AS c FROM flag_witness WHERE flag_id = ? AND status = 'accepted'`,
+      [x.id]
+    );
+    let my = '';
+    if (fw && fw.status === 'accepted') my = 'accepted';
+    else if (fw && fw.status === 'invited') my = 'invited';
+    else if (ap && ap.status === 'accepted') my = 'accepted';
+    else if (ap && ap.status === 'applied') my = 'applied';
+    else if (ap && ap.status === 'declined') my = 'declined';
+    const owner = briefs[x.user_id] || { nickname: '', isTest: false, accountNo: '' };
+    list.push({
+      flagId: x.id,
+      title: x.title,
+      periodDays: Number(x.period_days) || 0,
+      tier: x.tier,
+      owner: owner,
+      witnessCount: Number(accepted && accepted.c) || 0,
+      witnessMax: R.WITNESS_MAX,
+      recruitAt: x.recruit_at,
+      myStatus: my,
+      myStatusText: ({
+        accepted: '已是见证席', invited: '已邀请，待回应',
+        applied: '已申请，待发起人通过', declined: '申请被拒绝',
+      })[my] || '',
+      /* 没关系 / 之前被拒绝 → 不能重复申请（后端也会拦：已报名过） */
+      canApply: !my,
+    });
+  }
+  return { list: list, total: list.length };
+}
+
+/** 以测试账号的身份申请成为某个招募中 FLAG 的见证席（走既有业务接口，规则原样生效） */
+async function applyRecruiting(p) {
+  const acc = await mustTestAccount(p.accountNo);
+  if (!p.flagId) throw new BizError(ERR.PARAM, '缺少 flagId');
+  const f = await db.queryOne('SELECT user_id, status FROM flag WHERE id = ?', [p.flagId]);
+  if (!f) throw new BizError(ERR.NOT_FOUND, 'Flag 不存在');
+  if (f.user_id === acc.user_id) {
+    throw new BizError(ERR.FORBIDDEN, '不能申请自己的局');
+  }
+  const r = await devtool().callApi('/api/witness/join-flag', {
+    method: 'POST',
+    token: await tokenOf(acc),
+    body: { flagId: p.flagId },
+  });
+  return { msg: r.msg || '申请已提交' };
 }
 
 /** 发起见证邀请（被邀请的可以是任何用户） */
@@ -569,6 +651,8 @@ module.exports = {
   getPanel,
   candidates,
   recruitOpen,
+  listRecruiting,
+  applyRecruiting,
   invite,
   handleApplicant,
   respondInvite,

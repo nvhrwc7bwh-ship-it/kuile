@@ -68,6 +68,8 @@ App({
     user: null,
     /** 服务器下发的规则参数（周期、押金档位、信用分上限等） */
     config: null,
+    /** 2026-12-07：广场需要刷新的标记（首页发布招募后置 true，广场显示时清掉） */
+    squareDirty: false,
   },
 
   onLaunch() {

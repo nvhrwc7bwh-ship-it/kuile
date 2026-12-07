@@ -1042,10 +1042,12 @@ router.post('/recruit', requireAuth, async (req, res, next) => {
      *   于是发布者明明还能再邀 7 个人，点「接受」却被顶「坑位已满」。
      *   现在默认跟 WITNESS_MAX 走，不传就是满额。
      *   显式传了更小的值仍然尊重（前端可以选择要少几个坑）。 */
-    const { flagId, slots = R.WITNESS_MAX, deadlineHours = 24 } = req.body || {};
+    const { flagId, slots = R.WITNESS_MAX } = req.body || {};
     const f = await db.queryOne('SELECT * FROM flag WHERE id = ?', [flagId]);
     if (!f) throw new BizError(ERR.NOT_FOUND, 'Flag 不存在');
     if (f.user_id !== req.userId) throw new BizError(ERR.FORBIDDEN, '这不是你的 Flag');
+    /* ⚠️ 2026-12-07：只有筹备期可以招募（Flag 开始后见证席名单已冻结） */
+    if (f.status !== 'prep') throw new BizError(ERR.CONFLICT, '筹备期已结束，不能再招募见证席');
 
     const exist = await db.queryOne(
       `SELECT id FROM recruit WHERE flag_id = ? AND status = 'open'`,
@@ -1054,7 +1056,9 @@ router.post('/recruit', requireAuth, async (req, res, next) => {
     if (exist) throw new BizError(ERR.CONFLICT, '这一局已经在招募中了');
 
     const id = newId('rc');
-    const deadline = new Date(Date.now() + Number(deadlineHours) * 3600 * 1000);
+    /* deadline_at 列是 NOT NULL（旧表结构），这里写成「筹备期结束时刻」仅作记录 ——
+     *   2026-12-07 起招募是否有效只看这一局还在不在筹备期，不再读这一列。 */
+    const deadline = f.prep_end_at ? new Date(f.prep_end_at) : new Date(Date.now() + 24 * 3600 * 1000);
     await db.execute(
       `INSERT INTO recruit (id, flag_id, publisher_id, slots, deadline_at, status)
        VALUES (?, ?, ?, ?, ?, 'open')`,
@@ -1137,7 +1141,7 @@ router.get('/recruit/:flagId', requireAuth, async (req, res, next) => {
        *   前端这一行显示「已有见证席 N / 总数」，
        *   总数必须跟后端的实际判断口径一致 —— 否则用户看到的和实际不符。 */
       slots: R.WITNESS_MAX,
-      deadlineAt: r.deadline_at,
+      /* 2026-12-07：不再返回 deadlineAt —— 没有固定招募窗口了，筹备期结束招募就结束 */
       /* ⚠️【自己不能报名自己发布的召集令】
        *   多带一个「这局是不是我发布的」——
        *   前端据此把「我想参加」按钮藏掉 / 换成「这是我的召集令」，
@@ -1179,8 +1183,10 @@ router.post('/recruit/apply', requireAuth, async (req, res, next) => {
       throw new BizError(ERR.FORBIDDEN, '不能报名自己发布的召集令');
     }
     if (r.status !== 'open') throw new BizError(ERR.CONFLICT, '招募已经结束了');
-    if (new Date(r.deadline_at).getTime() < Date.now()) {
-      throw new BizError(ERR.CONFLICT, '招募已经截止了');
+    /* ⚠️ 2026-12-07：取消固定 24 小时判断，只看这一局还在不在筹备期 */
+    const rf = await db.queryOne('SELECT status FROM flag WHERE id = ?', [r.flag_id]);
+    if (!rf || rf.status !== 'prep') {
+      throw new BizError(ERR.CONFLICT, '招募已经结束了');
     }
     const exist = await db.queryOne(
       'SELECT id FROM recruit_applicant WHERE recruit_id = ? AND user_id = ?',
@@ -1239,6 +1245,12 @@ router.post('/recruit/accept', requireAuth, async (req, res, next) => {
      *   但如果数据库里有历史脏数据，这里再挡一次。 */
     if (userId === r.publisher_id) {
       throw new BizError(ERR.FORBIDDEN, '不能接受自己的报名');
+    }
+    /* ⚠️ 2026-12-07：只有筹备期能接受报名（名单只在筹备期可改） */
+    if (r.status !== 'open') throw new BizError(ERR.CONFLICT, '招募已经结束了，不能再接受报名');
+    const rf = await db.queryOne('SELECT status FROM flag WHERE id = ?', [r.flag_id]);
+    if (!rf || rf.status !== 'prep') {
+      throw new BizError(ERR.CONFLICT, '筹备期已结束，见证席名单已冻结，不能再接受报名');
     }
 
     /* ⚠️【坑位上限】
@@ -1347,6 +1359,7 @@ router.post('/recruit/decline', requireAuth, async (req, res, next) => {
     const r = await db.queryOne('SELECT * FROM recruit WHERE id = ?', [recruitId]);
     if (!r) throw new BizError(ERR.NOT_FOUND, '这个招募不存在');
     if (r.publisher_id !== req.userId) throw new BizError(ERR.FORBIDDEN, '不是你的招募');
+    if (r.status !== 'open') throw new BizError(ERR.CONFLICT, '招募已经结束了');
 
     /* 只能拒绝「还在报名中」的人 —— 已接受/已拒绝的不能重复处理 */
     const row = await db.queryOne(

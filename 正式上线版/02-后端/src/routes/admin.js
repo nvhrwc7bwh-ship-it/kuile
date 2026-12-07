@@ -48,6 +48,7 @@ const logger = require('../logger');
 const { requireAuth } = require('../middleware/auth');
 const { ok, BizError, ERR, newId, todayStr, addDays } = require('../utils');
 const R = require('../domain/rules');
+const { closeRecruitOfFlag } = require('../services/recruitService');
 
 const router = express.Router();
 
@@ -179,6 +180,8 @@ async function skipPrep(f) {
        VALUES (?, ?, 'flag_running', '筹备期结束，你的 Flag 开始了', '见证席名单已冻结，现在开始每天打卡', ?)`,
       [newId('ntf'), f.user_id, f.id]
     );
+    /* 2026-12-07：筹备期一结束，招募立刻关闭 */
+    await closeRecruitOfFlag(tx, f.id, f.title);
   });
 
   logger.info('管理后台：跳过筹备期', { flagId: f.id, tier, attended });

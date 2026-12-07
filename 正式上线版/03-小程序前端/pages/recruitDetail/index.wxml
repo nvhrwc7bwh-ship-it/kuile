@@ -76,10 +76,6 @@
           <text class="rd-st-k">已接受</text>
           <text class="rd-st-v">{{recruit.acceptedCount}} 位</text>
         </view>
-        <view class="rd-st-row">
-          <text class="rd-st-k">招募截止</text>
-          <text class="rd-st-v rd-st-clock">{{recruit.remainText}}</text>
-        </view>
       </view>
     </view>
 

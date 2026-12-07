@@ -349,7 +349,26 @@ api.get('/witness/candidates', async (req, res, next) => {
   }
 });
 
-/** POST /admin/api/witness/recruit  body: { accountNo, flagId, deadlineHours } */
+/** GET /admin/api/witness/recruiting?accountNo= —— 全部招募中的 FLAG（可申请成为见证席） */
+api.get('/witness/recruiting', async (req, res, next) => {
+  try {
+    res.json(ok(await witnessPanel.listRecruiting(req.query.accountNo)));
+  } catch (e) {
+    next(e);
+  }
+});
+
+/** POST /admin/api/witness/apply-recruit  body: { accountNo, flagId } —— 测试账号申请当见证席 */
+api.post('/witness/apply-recruit', async (req, res, next) => {
+  try {
+    const r = await witnessPanel.applyRecruiting(req.body || {});
+    res.json(ok(r, r.msg));
+  } catch (e) {
+    next(e);
+  }
+});
+
+/** POST /admin/api/witness/recruit  body: { accountNo, flagId } */
 api.post('/witness/recruit', async (req, res, next) => {
   try {
     const r = await witnessPanel.recruitOpen(req.body || {});

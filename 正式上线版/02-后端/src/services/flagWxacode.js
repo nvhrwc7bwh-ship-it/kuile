@@ -125,9 +125,6 @@ async function joinFlagAsWitness(userId, flagId) {
   if (recruit.status !== 'open') {
     throw new BizError(ERR.CONFLICT, '招募已经结束了');
   }
-  if (new Date(recruit.deadline_at).getTime() < Date.now()) {
-    throw new BizError(ERR.CONFLICT, '招募已经截止了');
-  }
 
   const exist = await db.queryOne(
     'SELECT id FROM recruit_applicant WHERE recruit_id = ? AND user_id = ?',

@@ -273,6 +273,22 @@ async function main() {
     }, /accept 或 decline/);
   });
 
+  await test('「招募中的 FLAG」：别人能看到这一局并可申请；发起人自己看不到自己的局；已是见证席的不再可申请', async function () {
+    const mine = await panel.listRecruiting('01');
+    assert.strictEqual(mine.list.filter(function (x) { return x.flagId === FL; }).length, 0, '不含自己的局');
+
+    const l4 = await panel.listRecruiting('04');
+    const row4 = l4.list.find(function (x) { return x.flagId === FL; });
+    assert.ok(row4, '04 号应该能看到正在招募的这一局');
+    assert.strictEqual(row4.canApply, true);
+    assert.strictEqual(row4.witnessMax, 10);
+
+    const l2 = await panel.listRecruiting('02');
+    const row2 = l2.list.find(function (x) { return x.flagId === FL; });
+    assert.strictEqual(row2.canApply, false, '02 已经是这一局的见证席');
+    assert.strictEqual(row2.myStatus, 'accepted');
+  });
+
   /* ============================================================
    * 三、节点判定 + 人数统计 + 多人依次见证
    * ============================================================ */
