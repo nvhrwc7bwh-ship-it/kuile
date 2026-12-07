@@ -153,10 +153,13 @@ router.get('/:id/flags', optionalAuth, async (req, res, next) => {
         ORDER BY f.created_at DESC LIMIT 50`,
       [req.params.id]
     );
+    /* 2026-12-07：最后一天已打卡通过 → 待结算 */
+    const okSet = await require('../services/flagPhase').lastDayOkSet(rows);
     res.json(ok({
       list: rows.map(f => ({
         id: f.id,
         title: f.title,
+        waitingSettle: f.status === 'running' && okSet.has(f.id),
         /* 发起人 —— 前端要用它渲染每行的小头像（demo: ava(f.user.name, 'sm')） */
         user: { id: f.user_id, name: f.nickname, avatar: f.avatar_url },
         startWeight: Number(f.start_weight),

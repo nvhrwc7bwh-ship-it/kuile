@@ -40,6 +40,7 @@ Page({
     done: [],
     other: [],
     canCreate: true,
+    createHint: '',
   },
 
   onShow() {
@@ -65,10 +66,10 @@ Page({
         active: that.pick(list, ['running', 'settling']),
         done: that.pick(list, ['success', 'failed', 'cancelled']),
         other: that.pick(list, ['broken']),
-        /* 同一时间只能有一个进行中的 Flag（见需求规格 R1.6） */
-        canCreate: !list.some(function (f) {
-          return f.status === 'running' || f.status === 'settling' || f.status === 'prep';
-        }),
+        /* 2026-12-07：能不能立新局由后端说了算（canCreate / createBlock），前端不再自己判断
+         *   —— 最后一天打卡通过后进入「待结算」，就不再挡新局了。 */
+        canCreate: res.data.canCreate !== false,
+        createHint: (res.data.createBlock && res.data.createBlock.reason) || '',
       });
     }).catch(function () {
       that.setData({ loading: false });
@@ -94,7 +95,10 @@ Page({
    *   在 JS 里算一次、WXML 里贴，比在 WXML 里写表达式稳得多。
    */
   decorate(f) {
-    const m = STATUS_MAP[f.status] || STATUS_MAP.running;
+    /* 2026-12-07：最后一天已打卡通过 → 待结算（后端算好 waitingSettle） */
+    const m = f.waitingSettle
+      ? { text: '待结算', cls: 'tag-amber' }
+      : (STATUS_MAP[f.status] || STATUS_MAP.running);
 
     const totalDays = f.totalDays || f.days || 1;
     const checked = f.checkedDays || 0;
@@ -128,7 +132,7 @@ Page({
       startText: shortDate(f.startDate),
       watchText: (f.watchCount || 0) + ' 人监督',
       /* 只有进行中的 Flag 能取消（见需求规格 R1.6） */
-      canCancel: f.status === 'running' || f.status === 'settling',
+      canCancel: (f.status === 'running' || f.status === 'settling') && !f.waitingSettle,
     });
   },
 
@@ -136,7 +140,7 @@ Page({
 
   goCreate() {
     if (!this.data.canCreate) {
-      wx.showToast({ title: '先取消现在这个 Flag', icon: 'none' });
+      wx.showToast({ title: this.data.createHint || '现在还不能立新的 Flag', icon: 'none' });
       return;
     }
     wx.navigateTo({ url: '/pages/create/index' });

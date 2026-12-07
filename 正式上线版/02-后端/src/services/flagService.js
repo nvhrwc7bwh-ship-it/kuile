@@ -18,6 +18,7 @@ const cos = require('./cos');
 const { newId, BizError, ERR, todayStr, addDays, normalizeWeight } = require('../utils');
 const aiReview = require('./aiReview');
 const { closeRecruitOfFlag } = require('./recruitService');
+const flagPhase = require('./flagPhase');
 
 /* ---------------------------------------------------------------------------
  * 体重上限（2026-12-06 新增）
@@ -227,38 +228,53 @@ async function createFlag(p) {
   const depositStatus = newbieFree ? 'free' : 'none';
 
   const flagId = newId('flg');
-  await db.execute(
-    `INSERT INTO flag
-       (id, user_id, title, reason, start_weight, target_weight, cur_weight,
-        period_days, created_at, prep_end_at, start_date, end_date, status,
-        tier, tier_history, deposit_amount, deposit_paid, deposit_rate, deposit_status,
-        checked_days, streak, breaks, break_limit, watch_count, like_count)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'prep', 'T0', JSON_ARRAY(), ?, ?, ?, ?, 0, 0, 0, ?, 0, 0)`,
-    [
-      flagId, userId, title.trim(), (reason || '').trim(),
-      startWeight, targetWeight, startWeight,
-      periodDays, now, prepEndAt, startDate, endDate,
-      amount, realPaid, failRate, depositStatus,
-      R.PERIODS[periodDays].breakLimit,
-    ]
-  );
 
-  /* 第 1 天 = 生效日，起始称重当天必须打卡
-   * ⚠️ 2026-12-02：打卡词改成「按日期取词」（366 个词顺序循环）——
-   *   第 1 天要用【生效日那天】的词，不是「今天的词」。
-   *   （生效日 = 发起当天 + 24 小时，通常就是明天） */
-  await db.execute(
-    `INSERT INTO checkin (id, flag_id, user_id, day_index, check_date, weight, handwrite, random_word, note, status, is_node_day)
-     VALUES (?, ?, ?, 1, ?, ?, '', ?, '', 'pending', 1)`,
-    [newId('cki'), flagId, userId, startDate, startWeight, R.checkinWordForDate(startDate)]
-  );
+  /* ⚠️ 2026-12-07【新建局规则】同一个人同一时间只能有一个「进行中」的局
+   *   挡住的定义见 services/flagPhase.js：
+   *     筹备中的局 → 挡；进行中且最后一天还没打卡通过 → 挡；
+   *     最后一天已通过（待结算）→ 不挡，可以立新局。
+   *   为什么放进事务、先锁用户行：
+   *     用户连点两下「立 Flag」、或者小程序和网页后台同时建，
+   *     两个请求会同时通过检查，结果建出两个并行局。
+   *     锁住这个用户的行，后到的请求会等前一个提交后再检查，就会被拦下。 */
+  await db.transaction(async (tx) => {
+    await tx.queryOne('SELECT id FROM user WHERE id = ? FOR UPDATE', [userId]);
+    const block = await flagPhase.findCreateBlock(tx, userId);
+    if (block) throw new BizError(ERR.CONFLICT, block.reason);
 
-  /* 累计发起数 +1 —— 新人保护「第 1 个 Flag 免费」靠这个字段判断。
-   * ⚠️ 必须自增，否则 flags_created 永远是 0，所有人的第一局都永远免费。 */
-  await db.execute(
-    'UPDATE user SET flags_created = flags_created + 1 WHERE id = ?',
-    [userId]
-  );
+    await tx.execute(
+      `INSERT INTO flag
+         (id, user_id, title, reason, start_weight, target_weight, cur_weight,
+          period_days, created_at, prep_end_at, start_date, end_date, status,
+          tier, tier_history, deposit_amount, deposit_paid, deposit_rate, deposit_status,
+          checked_days, streak, breaks, break_limit, watch_count, like_count)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'prep', 'T0', JSON_ARRAY(), ?, ?, ?, ?, 0, 0, 0, ?, 0, 0)`,
+      [
+        flagId, userId, title.trim(), (reason || '').trim(),
+        startWeight, targetWeight, startWeight,
+        periodDays, now, prepEndAt, startDate, endDate,
+        amount, realPaid, failRate, depositStatus,
+        R.PERIODS[periodDays].breakLimit,
+      ]
+    );
+
+    /* 第 1 天 = 生效日，起始称重当天必须打卡
+     * ⚠️ 2026-12-02：打卡词改成「按日期取词」（366 个词顺序循环）——
+     *   第 1 天要用【生效日那天】的词，不是「今天的词」。
+     *   （生效日 = 发起当天 + 24 小时，通常就是明天） */
+    await tx.execute(
+      `INSERT INTO checkin (id, flag_id, user_id, day_index, check_date, weight, handwrite, random_word, note, status, is_node_day)
+       VALUES (?, ?, ?, 1, ?, ?, '', ?, '', 'pending', 1)`,
+      [newId('cki'), flagId, userId, startDate, startWeight, R.checkinWordForDate(startDate)]
+    );
+
+    /* 累计发起数 +1 —— 新人保护「第 1 个 Flag 免费」靠这个字段判断。
+     * ⚠️ 必须自增，否则 flags_created 永远是 0，所有人的第一局都永远免费。 */
+    await tx.execute(
+      'UPDATE user SET flags_created = flags_created + 1 WHERE id = ?',
+      [userId]
+    );
+  });
 
   logger.info('Flag 已创建', { flagId, userId, periodDays, amount });
   return getFlag(flagId, userId);
@@ -560,6 +576,12 @@ async function getFlag(flagId, viewerId) {
     startDate: f.start_date,
     endDate: f.end_date,
     status: f.status,
+    /* 2026-12-07：待结算 = 最后一天已打卡通过，等见证 / 审核出结果（数据库状态仍是 running） */
+    waitingSettle: flagPhase.isWaitingSettle(f, new Set(
+      (checkins || [])
+        .filter(function (c) { return Number(c.day_index) === Number(f.period_days) && c.status === 'ok'; })
+        .map(function () { return f.id; })
+    )),
     tier: curTier,
     tierName,
     deposit: Number(f.deposit_amount),

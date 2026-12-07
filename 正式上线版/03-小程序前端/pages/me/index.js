@@ -126,9 +126,10 @@ Page({
       cancelled: { text: '已取消', cls: 'tag-gray' },
     };
     return (list || []).map(function (f) {
-      const m = map[f.status] || map.running;
+      /* 2026-12-07：最后一天已打卡通过 → 待结算 */
+      const m = f.waitingSettle ? { text: '待结算', cls: 'tag-amber' } : (map[f.status] || map.running);
       return Object.assign({}, f, {
-        statusText: f.statusText || m.text,
+        statusText: f.waitingSettle ? '待结算' : (f.statusText || m.text),
         tagText: m.text,
         tagCls: m.cls,
       });

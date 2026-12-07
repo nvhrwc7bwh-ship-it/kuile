@@ -241,7 +241,7 @@ Page({
       /* 进度条颜色：断卡=红、即将结算=琥珀、已完成=绿、进行中=绿 */
       let barCls = 'mint';
       if (f.status === 'failed') barCls = 'rose';
-      else if (f.status === 'settling') barCls = 'amber';
+      else if (f.status === 'settling' || f.waitingSettle) barCls = 'amber';
       else if (f.status === 'success') barCls = '';
 
       /* 押金角标文案 */
@@ -256,8 +256,9 @@ Page({
       return Object.assign({}, f, {
         prog: prog,
         barCls: barCls,
-        pillCls: STATUS_PILL[f.status] || 'status-pill-done',
-        statusText: STATUS_TEXT[f.status] || f.statusText || f.status,
+        /* 2026-12-07：最后一天已打卡通过 → 「待结算」（后端算好 waitingSettle），和进行中一起展示 */
+        pillCls: f.waitingSettle ? 'status-pill-soon' : (STATUS_PILL[f.status] || 'status-pill-done'),
+        statusText: f.waitingSettle ? '待结算' : (STATUS_TEXT[f.status] || f.statusText || f.status),
         depositText: depositText,
         progText: progText,
         /* ⚠️ 2026-12-07 头像：

@@ -385,7 +385,8 @@ Page({
     const objectionReason = f.objection ? (reasonMap[f.objection.reasonCode] || f.objection.reasonCode) : '';
 
     /* ---- 能不能取消（只有进行中的本人局能取消）---- */
-    const canCancel = !!f.isMine && (f.status === 'running' || f.status === 'prep');
+    /* 2026-12-07：最后一天已打卡通过（待结算）后不能再取消 */
+    const canCancel = !!f.isMine && !f.waitingSettle && (f.status === 'running' || f.status === 'prep');
 
     /* ---- 节点条右侧的「见证状态」徽标（2026-12-02）----
      * 【为什么要有】

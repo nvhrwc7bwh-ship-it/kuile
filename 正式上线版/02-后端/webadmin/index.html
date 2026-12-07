@@ -1145,7 +1145,10 @@
           '<td>' + curFlagHtml(a) + '</td>' +
           '<td>' + checkinStatusHtml(a) + '</td>' +
           '<td>' + witnessStatusHtml(a) + '</td>' +
-          '<td><button class="ghost" data-no="' + esc(a.accountNo) + '">立FLAG</button></td>' +
+          /* 2026-12-07：已经有「还挡着新局」的局 → 按钮显示「已立 FLAG」（点开看那一局）；
+           *   最后一天已通过（待结算）的局不算，那种号可以立新的 */
+          '<td><button class="ghost" data-no="' + esc(a.accountNo) + '">'
+            + (a.hasActiveFlag ? '已立 FLAG' : '立FLAG') + '</button></td>' +
           '<td>' + editableText(a, 'remark', a.remark, '备注') + '</td>';
         body.appendChild(tr);
       });
@@ -2032,8 +2035,10 @@
   function openAccountMenu(no) {
     var acc = ACCOUNTS.filter(function (x) { return x.accountNo === no; })[0];
     var local = localFlagState(no);
-    /* 本地记着 或 后端说有未结束的局 → 这个号已经有局了 */
-    var hasFlag = !!(local || (acc && acc.hasActiveFlag));
+    /* 2026-12-07：以后端为准（有没有「还挡着新局」的局）。
+     *   —— 本地记录只在拿不到账号信息时才兜底；
+     *   之前本地记录永远不清，局结束后这个号还是被锁住。 */
+    var hasFlag = acc ? !!acc.hasActiveFlag : !!local;
 
     var h = '<h2 style="font-size:15px">账号 ' + esc(no) + ' —— 立 FLAG</h2>'
       + '<div class="hint">所有操作走小程序的真实业务链路，规则完全一致。</div>'
@@ -2050,10 +2055,10 @@
       var isPrep = !!prepId;
       var flagId = isPrep
         ? prepId
-        : ((local && local.flagId) || (acc ? acc.activeFlagId : ''));
+        : ((acc && acc.activeFlagId) || (local && local.flagId) || '');
       var title = isPrep
         ? (acc ? acc.prepFlagTitle : '')
-        : (local ? '' : (acc ? acc.activeFlagTitle : ''));
+        : (acc ? acc.activeFlagTitle : '');
 
       h += '<div class="result-card ok" id="flagResult">'
         + '<h3>' + (isPrep ? '已建局（筹备中）' : '已建局') + '</h3>'

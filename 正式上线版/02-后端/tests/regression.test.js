@@ -241,6 +241,22 @@ async function main() {
 
   const flagService = require('../src/services/flagService');
 
+  /* 2026-12-07：同一个人同一时间只能有一个「挡着新局」的局（createFlag 已加校验）。
+   * 这份回归测试要给同一个用户连建好几个局，所以建之前先把他名下的局暂时标成已结束，
+   * 建完再还原 —— 只为绕开「一个人一个局」这条限制，不影响被测的打卡 / 断卡逻辑。
+   * （这条限制本身在 tests/flag-phase.test.js 里测。） */
+  async function createAnother(p) {
+    const prev = await memDb.query('SELECT id, status FROM flag WHERE user_id = ?', [p.userId]);
+    await memDb.execute("UPDATE flag SET status = 'success' WHERE user_id = ?", [p.userId]);
+    try {
+      return await flagService.createFlag(p);
+    } finally {
+      for (const r of prev) {
+        await memDb.execute('UPDATE flag SET status = ? WHERE id = ?', [r.status, r.id]);
+      }
+    }
+  }
+
   await memDb.execute(
     `INSERT INTO user (id, openid, nickname, avatar_url, credit_score, flags_created)
      VALUES (?, ?, ?, ?, ?, ?)`,
@@ -250,7 +266,7 @@ async function main() {
 
   /* ---- flags_created 自增 ---- */
   await test('创建 Flag 后 flags_created 自增（新人保护只生效一次）', async () => {
-    await flagService.createFlag({
+    await createAnother({
       userId: 'usr_reg', title: '回归：第一个 Flag',
       startWeight: 70, targetWeight: 68, periodDays: 7, depositAmount: 100,
     });
@@ -259,7 +275,7 @@ async function main() {
   });
 
   await test('第二个 Flag 不再免押金（新人保护已失效）', async () => {
-    const f = await flagService.createFlag({
+    const f = await createAnother({
       userId: 'usr_reg', title: '回归：第二个 Flag',
       startWeight: 70, targetWeight: 68, periodDays: 7, depositAmount: 100,
     });
@@ -290,7 +306,7 @@ async function main() {
   }
 
   await test('AI 判定通过后 checked_days 与 streak 递增', async () => {
-    const f = await flagService.createFlag({
+    const f = await createAnother({
       userId: 'usr_reg', title: '回归：打卡统计',
       startWeight: 70, targetWeight: 68, periodDays: 14, depositAmount: 200,
     });
@@ -471,7 +487,7 @@ async function main() {
     /* ⚠️ 单独建一个局来测 ——
      *   主线那个局只有 14 天，第 15 天会被「打卡天数不合法」拦下，
      *   测不到真正想测的逻辑。 */
-    const f3 = await flagService.createFlag({
+    const f3 = await createAnother({
       userId: 'usr_reg', title: '回归：多问题只挑一条',
       startWeight: 70, targetWeight: 68, periodDays: 14, depositAmount: 200,
     });
@@ -747,7 +763,7 @@ async function main() {
     /* 新建一个局：今天已是第 4 天，但只有第 1 天打卡了
      * ⚠️ 已过去且没打卡的是第 2、3 天 → 应该累计 2 次断卡。
      *    第 4 天是「今天」，还没到判负时刻，不算断卡。 */
-    const f2 = await flagService.createFlag({
+    const f2 = await createAnother({
       userId: 'usr_reg', title: '回归：断卡漏判',
       startWeight: 70, targetWeight: 68, periodDays: 14, depositAmount: 200,
     });

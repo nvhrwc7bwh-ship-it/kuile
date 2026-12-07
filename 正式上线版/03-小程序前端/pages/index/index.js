@@ -370,12 +370,30 @@ function buildWitnessData(res) {
   };
 }
 
+/**
+ * 把 /api/flags/my 的列表拆成「主卡」和「待结算小卡」（2026-12-07）
+ * ---------------------------------------------------------------------------
+ *   · main    = 筹备中 / 进行中 且【没到待结算】的第一个局
+ *   · waiting = 最后一天已打卡通过、等见证结果的局（后端算好 waitingSettle）
+ *   一个人可能同时有一个进行中 + 一个待结算：主卡放进行中的，待结算的退到小卡。
+ */
+function splitMyFlags(list) {
+  const active = (list || []).filter(function (f) {
+    return f.status === 'prep' || f.status === 'running';
+  });
+  const live = active.filter(function (f) { return !f.waitingSettle; });
+  const waiting = active.filter(function (f) { return !!f.waitingSettle; });
+  return { main: live.length ? live[0] : null, waiting: waiting };
+}
+
 Page({
   data: {
     user: null,
     mainFlag: null,
     todayDone: false,
     canCreate: true,
+    /* 待结算的局（最后一天已打卡通过，等见证结果）—— 首页小卡 */
+    waitingFlags: [],
     breakWarn: '',
     loading: true,
     notifUnread: 0,
@@ -518,10 +536,9 @@ Page({
       api.get('/api/witness/tasks').catch(function () { return null; }),
     ]).then(function (res) {
       const list = res[0] && res[0].data ? res[0].data.list : [];
-      const running = list.filter(function (f) {
-        return f.status === 'prep' || f.status === 'running';
-      });
-      const main = running.length ? running[0] : null;
+      /* 2026-12-07：主卡只放「没到待结算」的局；待结算的局退到下面一块小卡 */
+      const picked = splitMyFlags(list);
+      const main = picked.main;
 
       /* 断卡预警 —— 口径对齐后端 rules.breakWarning()
        * ⚠️ 原来写的是 breaks >= breakLimit，在 7 天档（breakLimit=0）恒为真，
@@ -580,7 +597,9 @@ Page({
         mainFlag: main,
         user: user || null,
         breakWarn: breakWarn,
-        canCreate: !main,
+        waitingFlags: picked.waiting,
+        /* 能不能立新局由后端说了算（不再前端自己判断） */
+        canCreate: !(res[0] && res[0].data) || res[0].data.canCreate !== false,
         /* ⚠️【今日打卡两态】首页那张卡按这个字段切换「今天还没打卡 / 今天已打卡」。
          *   数据源：GET /api/flags/my 里新加的两个【只读】字段
          *     · dayNow    —— 今天是第几天
@@ -724,10 +743,7 @@ Page({
     const that = this;
     return api.get('/api/flags/my').then(function (res) {
       const list = res && res.data && res.data.list ? res.data.list : [];
-      const running = list.filter(function (f) {
-        return f.status === 'prep' || f.status === 'running';
-      });
-      const main = running.length ? running[0] : null;
+      const main = splitMyFlags(list).main;
       const bar = buildWitnessBar(main && main.todayWitness);
 
       that.setData({ witnessBar: bar });
@@ -752,6 +768,12 @@ Page({
     wx.navigateTo({
       url: '/pages/checkin/index?flagId=' + this.data.mainFlag.id,
     });
+  },
+
+  /** 点「待结算」小卡 → 进那一局的详情 */
+  goWaitingFlag(e) {
+    const id = e.currentTarget.dataset.id;
+    if (id) wx.navigateTo({ url: '/pages/flag/index?id=' + id });
   },
 
   goFlag() {

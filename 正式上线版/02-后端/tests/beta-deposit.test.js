@@ -443,6 +443,10 @@ async function main() {
     config.deposit.enabled = true;
     const before = createPaymentCalls;
 
+    /* 2026-12-07：同一个人同一时间只能有一个进行中的局 —— 上一局先结束，才能立第二局 */
+    const prevRows = await memDb.query(`SELECT id, status FROM flag WHERE user_id = 'usr_api'`);
+    await memDb.execute(`UPDATE flag SET status = 'success' WHERE user_id = 'usr_api'`);
+
     const f = await flagService.createFlag({
       userId: 'usr_api',
       title: '接口测试局2',
@@ -452,6 +456,10 @@ async function main() {
       periodDays: 7,
       depositAmount: 200,
     });
+    /* 把上一局的状态还原（后面的用例还要拿它测「补缴」） */
+    for (const r of prevRows) {
+      await memDb.execute('UPDATE flag SET status = ? WHERE id = ?', [r.status, r.id]);
+    }
     await memDb.execute(
       'UPDATE flag SET deposit_amount = ?, deposit_status = ? WHERE id = ?',
       [200, 'none', f.id]

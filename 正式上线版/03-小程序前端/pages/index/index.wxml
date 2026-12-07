@@ -17,12 +17,12 @@
       <view class="empty-ico">
         <k-icon name="target" color="#FFFFFF" size="58" />
       </view>
-      <text class="empty-t">你还没有立下任何 Flag</text>
-      <text class="empty-s">立一个目标，让别人盯着你，才算数。</text>
+      <text class="empty-t">{{waitingFlags.length > 0 ? '上一个 Flag 已打完，等待结算' : '你还没有立下任何 Flag'}}</text>
+      <text class="empty-s">{{waitingFlags.length > 0 ? '现在就可以立下一个目标。' : '立一个目标，让别人盯着你，才算数。'}}</text>
 
       <button class="btn block btn-lg empty-cta" bindtap="goCreate">
         <k-icon name="plus" color="#FFFFFF" size="34" />
-        <text>立我的第一个 Flag</text>
+        <text>{{waitingFlags.length > 0 ? '立一个新的 Flag' : '立我的第一个 Flag'}}</text>
       </button>
     </view>
 
@@ -263,6 +263,31 @@
       </view>
     </view>
   </block>
+
+  <!-- ============================================================
+       待结算的 Flag（2026-12-07）
+       ============================================================
+       最后一天打卡通过后，这一局不再是「进行中」，而是「待结算」：
+       用户可以立新的 Flag，这一局退到这里一张小卡，等见证结果出来再结算。
+       数据源：GET /api/flags/my 里 waitingSettle = true 的局（后端算好）。 -->
+  <view class="section" wx:if="{{waitingFlags.length > 0}}">
+    <view class="section-head">
+      <text class="section-title">待结算</text>
+      <text class="section-sub">{{waitingFlags.length}} 个</text>
+    </view>
+    <view class="list">
+      <view class="row" wx:for="{{waitingFlags}}" wx:key="id" data-id="{{item.id}}" bindtap="goWaitingFlag">
+        <view class="row-icon">
+          <k-icon name="target" color="#FF6B00" size="32" />
+        </view>
+        <view class="row-main">
+          <text class="row-title">{{item.title}}</text>
+          <text class="row-sub">{{item.days}} 天已打完 · 等待见证结果，出结果后自动结算</text>
+        </view>
+        <text class="tag tag-amber">待结算</text>
+      </view>
+    </view>
+  </view>
 
   <!-- ============================================================
        见证席待办（demo: 「N 个判定等你点」）

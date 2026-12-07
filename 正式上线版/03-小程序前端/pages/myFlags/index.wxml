@@ -93,7 +93,7 @@
         <text>立一个新的 Flag</text>
       </button>
       <text class="field-hint field-hint-block" wx:if="{{!canCreate}}">
-        同一时间只能有<text class="em-b">一个</text>进行中的 Flag —— 取消现在这个，才能开新的。
+        {{createHint || '同一时间只能有一个进行中的 Flag，最后一天打卡通过后才能立新的。'}}
       </text>
     </view>
 

@@ -207,9 +207,22 @@ async function listAccounts() {
       WHERE f.status IN ('prep','running','settling')
       ORDER BY f.created_at DESC`
   );
+  /* ⚠️ 2026-12-07 新口径：「已立 FLAG」= 还挡着新局的那一局
+   *   · 筹备中 → 挡
+   *   · 进行中且最后一天还没打卡通过、结束日没过 → 挡
+   *   · 最后一天已通过（待结算）→ 不挡，可以立新的
+   *   和小程序「我的记录」、后端建局校验是同一个定义（services/flagPhase.js）。 */
+  const flagPhase = require('../src/services/flagPhase');
+  const phaseOkSet = await flagPhase.lastDayOkSet(activeRows || []);
+  const todayStr0 = require('../src/utils').todayStr();
   const activeByUser = {};
   (activeRows || []).forEach(function (f) {
+    if (!flagPhase.blocksNewFlag(f, phaseOkSet, todayStr0)) return;
     if (!activeByUser[f.user_id]) activeByUser[f.user_id] = f;
+  });
+  const waitingByUser = {};
+  (activeRows || []).forEach(function (f) {
+    if (flagPhase.isWaitingSettle(f, phaseOkSet)) waitingByUser[f.user_id] = (waitingByUser[f.user_id] || 0) + 1;
   });
 
   /* ---------------------------------------------------------------------
@@ -498,6 +511,8 @@ async function listAccounts() {
       activeFlagId: activeByUser[r.user_id] ? activeByUser[r.user_id].id : '',
       activeFlagTitle: activeByUser[r.user_id] ? activeByUser[r.user_id].title : '',
       activeFlagStatus: activeByUser[r.user_id] ? activeByUser[r.user_id].status : '',
+      /* 待结算的局数（最后一天已通过，等见证结果）—— 不挡新局 */
+      waitingSettleCount: waitingByUser[r.user_id] || 0,
       /* ---- 筹备中的局（2026-12-07 新增）----
        *   刚建好的局先落在「筹备期」（跟真实用户一样有 24 小时）。
        *   账号列表里要能看到它，并且能点「结束筹备期」提前转正。

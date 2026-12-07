@@ -18,6 +18,7 @@ const { requireAuth, optionalAuth } = require('../middleware/auth');
 const { ok, BizError, ERR, newId, normalizeWeight, todayStr, addDays } = require('../utils');
 const R = require('../domain/rules');
 const flagService = require('../services/flagService');
+const flagPhase = require('../services/flagPhase');
 
 const router = express.Router();
 
@@ -256,6 +257,8 @@ router.get('/', optionalAuth, async (req, res, next) => {
               (SELECT r.slots FROM recruit r
                 WHERE r.flag_id = f.id AND r.status = 'open' AND f.status = 'prep'
                 ORDER BY r.created_at DESC LIMIT 1) AS recruit_slots,
+              (SELECT COUNT(*) FROM checkin ck9
+                WHERE ck9.flag_id = f.id AND ck9.day_index = f.period_days AND ck9.status = 'ok') AS last_ok,
               (SELECT COUNT(*) FROM recruit_applicant ra
                 JOIN recruit r2 ON r2.id = ra.recruit_id
                 WHERE r2.flag_id = f.id AND r2.status = 'open' AND ra.user_id = ? AND ra.status <> 'declined'
@@ -308,14 +311,18 @@ router.get('/', optionalAuth, async (req, res, next) => {
            *   failed 亏了 / success 挣了 / prep 筹备中
            * 数据库的 status 枚举是 prep/running/settling/success/failed/cancelled，
            * 跟 demo 不是一套 —— 这里做一次翻译。 */
-          statusText: ({
-            prep: '筹备中',
-            running: '进行中',
-            settling: '即将结算',
-            success: '挣了',
-            failed: '亏了',
-            cancelled: '已取消',
-          })[f.status] || f.status,
+          /* 2026-12-07：最后一天已打卡通过 → 「待结算」（数据库仍是 running；
+           *   settling 是结算过程中的瞬时态，也统一叫待结算） */
+          waitingSettle: f.status === 'settling' || (f.status === 'running' && Number(f.last_ok) > 0),
+          statusText: (f.status === 'settling' || (f.status === 'running' && Number(f.last_ok) > 0))
+            ? '待结算'
+            : ({
+              prep: '筹备中',
+              running: '进行中',
+              success: '挣了',
+              failed: '亏了',
+              cancelled: '已取消',
+            })[f.status] || f.status,
           /* ⚠️【筹备期按当前已接受人数实时算档位】
            *   跟 /flags/my、/flags/:id 同一个口径 ——
            *   名单在变的时候，flag.tier 那列可能是旧的。
@@ -415,6 +422,20 @@ router.get('/my', requireAuth, async (req, res, next) => {
           rows.map(f => f.id)
         )
       : [];
+
+    /* ---- 【2026-12-07】「待结算」+「能不能立新局」----
+     *   最后一天（第 period_days 天）打卡通过 AI → 待结算（定义见 services/flagPhase.js）。
+     *   allCheckins 已经把这批局的打卡全查出来了，这里直接在内存里算，不多发 SQL。 */
+    const lastOkSet = new Set();
+    rows.forEach(function (f) {
+      const hit = allCheckins.some(function (c) {
+        return c.flag_id === f.id && Number(c.day_index) === Number(f.period_days) && c.status === 'ok';
+      });
+      if (hit) lastOkSet.add(f.id);
+    });
+    const blockingRow = rows.filter(function (f) {
+      return flagPhase.blocksNewFlag(f, lastOkSet);
+    })[0] || null;
 
     /* flag_id → Set(day_index) —— 只放「打卡成立」的（ok / pending）
      * ⚠️ 用白名单而不是黑名单 —— 将来 checkin.status 加了新枚举值，
@@ -611,6 +632,18 @@ router.get('/my', requireAuth, async (req, res, next) => {
     });
 
     res.json(ok({
+      /* ⚠️ 2026-12-07：能不能立新局由后端说了算（小程序不再自己判断）
+       *   挡住 = 筹备中，或进行中且最后一天还没打卡通过；
+       *   最后一天通过后进入「待结算」，不再挡。 */
+      canCreate: !blockingRow,
+      createBlock: blockingRow
+        ? {
+          flagId: blockingRow.id,
+          title: blockingRow.title,
+          status: blockingRow.status,
+          reason: flagPhase.blockReasonOf(blockingRow.status),
+        }
+        : null,
       list: rows.map(f => {
         /* 今天是第几天（0 = 还没开始，周期+1 = 已结束）*/
         const dayNow = R.dayIndexOf(f.period_days, f.start_date);
@@ -756,6 +789,10 @@ router.get('/my', requireAuth, async (req, res, next) => {
           startDate: f.start_date,
           endDate: f.end_date,
           status: f.status,
+          /* 2026-12-07：待结算（最后一天已打卡通过，等见证 / 审核出结果）
+           *   status 仍是 running（派生展示状态，不新增数据库状态） */
+          waitingSettle: flagPhase.isWaitingSettle(f, lastOkSet),
+          statusText: flagPhase.isWaitingSettle(f, lastOkSet) ? '待结算' : undefined,
           /* ⚠️【档位：筹备期按当前已接受人数实时算】
            *   witness_count 就是「已接受的见证席人数」，
            *   筹备期里名单还在变，flag.tier 那列可能是旧的。

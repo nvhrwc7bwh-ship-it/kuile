@@ -81,7 +81,8 @@ Page({
        拿不到就退回到【当前看的这个人】的名字（Ta 的主页里所有局都是他的）。 */
     const ownerName = (user && user.name) || '';
     return (list || []).map(function (f) {
-      const m = map[f.status] || map.running;
+      /* 2026-12-07：最后一天已打卡通过 → 待结算 */
+      const m = f.waitingSettle ? { text: '待结算', cls: 'tag-amber' } : (map[f.status] || map.running);
       const name = (f.user && f.user.name) || ownerName;
       return Object.assign({}, f, {
         initial: name ? name.slice(0, 1).toUpperCase() : '？',

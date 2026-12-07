@@ -319,14 +319,18 @@ async function buildWitnessGroup(flagId, viewerId) {
   const doneCount = nodes.filter(n => n.mine).length;
 
   /* 状态徽章文案（demo: statusPill）*/
-  const statusText = {
+  /* 2026-12-07：最后一天已打卡通过 → 「待结算」（数据库状态仍是 running） */
+  const waitingSettle = f.status === 'settling' || (f.status === 'running' && checkins.some(function (c) {
+    return Number(c.day_index) === Number(f.period_days) && c.status === 'ok';
+  }));
+  const statusText = waitingSettle ? '待结算' : ({
     running: '进行中',
     broken: '已断卡',
     ending: '即将结算',
     failed: '亏了',
     success: '挣了',
     prep: '筹备中',
-  }[f.status] || f.status;
+  }[f.status] || f.status);
 
   return {
     flagId,
@@ -338,6 +342,7 @@ async function buildWitnessGroup(flagId, viewerId) {
     endDate: f.end_date,
     status: f.status,
     statusText,
+    waitingSettle,
     tier: f.tier,
     tierName: R.tierNameOf(f.tier),
     deposit: Number(f.deposit_amount),
