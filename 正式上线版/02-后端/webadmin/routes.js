@@ -217,10 +217,46 @@ api.post('/accounts/init', async (req, res, next) => {
 /**
  * POST /admin/api/flags
  * body: { accountNo, title, startWeight, targetWeight, periodDays, depositAmount, witnessAccountNos }
+ *
+ * ⚠️ 2026-12-07：建局后【默认留在筹备期】——
+ *   跟真实用户一样（建局后有 24 小时筹备期）。
+ *   管理员可以点「结束筹备期」提前转正。
  */
 api.post('/flags', async (req, res, next) => {
   try {
-    res.json(ok(await service.createFlag(req.body || {}), '已建局'));
+    const body = Object.assign({}, req.body || {});
+    /* 默认留在筹备期（除非显式要求立刻转正） */
+    if (body.keepPrep === undefined) body.keepPrep = true;
+    res.json(ok(await service.createFlag(body), '已建局'));
+  } catch (e) {
+    next(e);
+  }
+});
+
+/**
+ * GET /admin/api/flags/options?accountNo=01
+ *
+ * ⚠️ 2026-12-07 新增
+ *   建局表单的可选项：押金档位（按规则算）+ 见证人候选。
+ *   —— 前端不再让管理员手填金额、逗号分隔见证人编号。
+ */
+api.get('/flags/options', async (req, res, next) => {
+  try {
+    res.json(ok(await service.flagOptions(req.query.accountNo)));
+  } catch (e) {
+    next(e);
+  }
+});
+
+/**
+ * POST /admin/api/flags/:id/end-prep
+ *
+ * ⚠️ 2026-12-07 新增
+ *   把筹备中的局推进到「进行中」（冻结见证席名单）。
+ */
+api.post('/flags/:id/end-prep', async (req, res, next) => {
+  try {
+    res.json(ok(await service.endPrep(req.params.id), '筹备期已结束'));
   } catch (e) {
     next(e);
   }

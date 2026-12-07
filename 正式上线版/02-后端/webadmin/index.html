@@ -134,6 +134,15 @@
   .cur-flag .t{font-weight:600;color:var(--txt)}
   .cur-flag .m{color:var(--dim);font-variant-numeric:tabular-nums}
 
+  /* 「结束筹备期」按钮 —— 放在当前局单元格里，得小一点 */
+  .cur-flag button{margin-top:6px;padding:3px 8px;font-size:11px;width:auto}
+
+  /* 立 FLAG 弹窗里的多选下拉（见证账号）
+   * ⚠️ 2026-12-07：见证账号从「手填逗号分隔」改成「下拉多选」，
+   *   所以要让它能一次看几个候选，而不是只露一行。 */
+  select[multiple]{padding:4px 6px;min-height:96px}
+  select[multiple] option{padding:4px 6px;font-size:13px}
+
   /* 进度条 */
   .bar{height:4px;border-radius:2px;background:var(--line);overflow:hidden;margin-top:3px}
   .bar i{display:block;height:100%;background:var(--ok)}
@@ -246,7 +255,7 @@
       <div class="card">
         <h2>今日打卡</h2>
         <div class="hint" style="margin-bottom:12px">
-          「该打卡」= 今天在某个进行中局的打卡周期内。没建局 / 局已结束的号不计入。
+          按【局】算：已打卡 + 没打卡 = 进行中的局数。
         </div>
         <div class="kpi-grid" id="kpiRealToday"></div>
       </div>
@@ -254,7 +263,7 @@
       <div class="card">
         <h2>失败原因分类</h2>
         <div class="hint" style="margin-bottom:12px">
-          按结算原因归类。「未达到目标体重」等其它原因不在此三类里，所以合计可能小于失败总数。
+          按结算原因归类，一个局只归一类：异议 &gt; 作弊 &gt; 断卡 &gt; 未达标 &gt; 缺数据 &gt; 其它。
         </div>
         <div class="kpi-grid" id="kpiRealFail"></div>
       </div>
@@ -275,7 +284,7 @@
       <div class="card">
         <h2>今日打卡</h2>
         <div class="hint" style="margin-bottom:12px">
-          「该打卡」= 今天在某个进行中局的打卡周期内。没建局 / 局已结束的号不计入。
+          按【局】算：已打卡 + 没打卡 = 进行中的局数。
         </div>
         <div class="kpi-grid" id="kpiTestToday"></div>
       </div>
@@ -283,7 +292,7 @@
       <div class="card">
         <h2>失败原因分类</h2>
         <div class="hint" style="margin-bottom:12px">
-          按结算原因归类。「未达到目标体重」等其它原因不在此三类里，所以合计可能小于失败总数。
+          按结算原因归类，一个局只归一类：异议 &gt; 作弊 &gt; 断卡 &gt; 未达标 &gt; 缺数据 &gt; 其它。
         </div>
         <div class="kpi-grid" id="kpiTestFail"></div>
       </div>
@@ -362,6 +371,13 @@
      *   ② 新增「见证状态」列：待见证 / 无
      *      —— 点「待见证」直接跳快速见证操作
      *   ③ 头像列【保留】（在列表里能看见头像，点一下就换）
+     *
+     * ⚠️ 2026-12-07 再再改（用户要求）：
+     *   ① 「操作」列改名为「立FLAG」—— 这列干的事就是立局，
+     *      叫「操作」太含糊，点之前不知道会弹什么。
+     *   ② 「当前局」列里，筹备中的局额外显示一个「结束筹备期」按钮
+     *      —— 刚建好的局先落在筹备期（跟真实用户一样有 24 小时），
+     *         管理员可以点这个按钮提前让它开始。
      * ============================================ -->
     <div id="tab-accounts" class="hidden">
       <div class="card">
@@ -373,6 +389,7 @@
         </div>
         <div class="hint" style="margin-top:6px;margin-bottom:12px">
           点<b>昵称</b>、<b>签名</b>、<b>信用分</b>、<b>头像</b>都能直接改 —— 改完自动保存。
+          「立FLAG」给这个号建一局；建好后落在<b>筹备期</b>，点「结束筹备期」让它正式开始。
         </div>
         <div class="scroll">
           <table>
@@ -385,7 +402,7 @@
                 <th style="width:210px">当前局</th>
                 <th style="width:84px">打卡</th>
                 <th style="width:84px">见证</th>
-                <th style="width:70px">操作</th>
+                <th style="width:80px">立FLAG</th>
               </tr>
             </thead>
             <tbody id="accBody"></tbody>
@@ -451,6 +468,13 @@
    *   如果不去缓存里找这个账号，就不知道刚才改成什么了。
    */
   var ACCOUNTS = [];
+
+  /* 立 FLAG 弹窗的可选项（押金档位 + 见证人候选）
+   * ⚠️ 2026-12-07 新增
+   *   押金档位和见证人候选都由后端算好下发 ——
+   *   押金档位是【规则】（周期 + 信用分 + 新人保护），
+   *   让管理员手填金额等于允许填出非法金额。 */
+  var FLAG_OPTIONS = null;
 
   /* 全部标签页 id —— 切换时按这个列表显示/隐藏
    * ⚠️ 新增标签页时【一定要同步改这里】，否则点了没反应。
@@ -623,10 +647,12 @@
    *   —— 所以用一个通用函数 renderScope() 渲染两遍。
    *
    * 【布局（两页统一）】
-   *   ① Flag 状态：总数 / 筹备中 / 进行中 / 成功 / 失败 / 结算中 / 已取消
+   *   ① Flag 状态：总数 / 筹备中 / 进行中 / 成功 / 失败 / 已取消
    *      每个数字下面带百分比下标
+   *      （2026-12-07 删掉了「结算中」—— 那只是个瞬时状态）
    *   ② 今日打卡：已打卡 / 没打卡（不打勾、不打感叹号、不打问号）
-   *   ③ 失败原因分类：断卡 / 用户异议判定失败 / 作弊
+   *      按【局】算 —— 已打卡 + 没打卡 = 进行中的局数
+   *   ③ 失败原因分类：异议 / 作弊 / 断卡 / 未达标 / 缺数据 / 其它
    *
    * 【移除了什么】
    *   · 押金金额（押金约定总额 / 实收 / 待收）
@@ -666,7 +692,12 @@
     /* ---- Flag 状态指标（带百分比下标）----
      * 百分比的分母 = Flag 总数。
      * —— 每个状态数字下面写清楚「占全部局的百分之多少」，
-     *   这样不用自己去拿计算器。 */
+     *   这样不用自己去拿计算器。
+     *
+     * ⚠️ 2026-12-07：删掉「结算中」
+     *   用户要求「结算中不需要了，删了」。
+     *   —— settling 只是个【瞬时状态】（结算那几秒），
+     *      在总览里几乎永远是 0，占一格没意义。 */
     var total = Number(d.flags) || 0;
     kpi($('kpi' + pfx + 'Flags'), [
       { n: d.flags, t: 'Flag 总数', k: '', p: '' },
@@ -674,7 +705,6 @@
       { n: d.flagRunning, t: '进行中', k: 'ok', p: pct(d.flagRunning, total) },
       { n: d.flagSuccess, t: '成功', k: 'ok', p: pct(d.flagSuccess, total) },
       { n: d.flagFailed, t: '失败', k: d.flagFailed ? 'err' : '', p: pct(d.flagFailed, total) },
-      { n: d.flagSettling, t: '结算中', k: '', p: pct(d.flagSettling, total) },
       { n: d.flagCancelled, t: '已取消', k: '', p: pct(d.flagCancelled, total) },
     ]);
 
@@ -682,21 +712,32 @@
      * ⚠️【去掉所有打勾 / 感叹号 / 问号标识】
      *   原来写的是「✓ 今天已打卡」「! 今天没打卡」「? 今天待审」——
      *   用户明确要求去掉这些符号，只留文字。
-     *   「没打卡」的分母是【该打卡的人数】（不是 Flag 总数）。 */
-    var should = Number(d.todayShouldCheck) || 0;
+     *
+     * ⚠️ 2026-12-07：口径改成【按局】
+     *   已打卡 + 没打卡 = 进行中的局数（恒等）。
+     *   分母也用进行中的局数 —— 这样三个数自洽。 */
+    var running = Number(d.flagRunning) || 0;
     kpi($('kpi' + pfx + 'Today'), [
-      { n: d.todayChecked, t: '已打卡', k: 'ok', p: pct(d.todayChecked, should) },
-      { n: d.todayNotChecked, t: '没打卡', k: d.todayNotChecked ? 'warn' : '', p: pct(d.todayNotChecked, should) },
+      { n: d.todayChecked, t: '已打卡', k: 'ok', p: pct(d.todayChecked, running) },
+      { n: d.todayNotChecked, t: '没打卡', k: d.todayNotChecked ? 'warn' : '', p: pct(d.todayNotChecked, running) },
     ]);
 
     /* ---- 失败原因分类 ----
-     * 分母用【失败总数】—— 这三类是失败的子集，
-     * 用失败总数做分母才看得出「失败里有多少是断卡」。 */
+     * 分母用【失败总数】—— 每一类都是失败的子集，
+     * 用失败总数做分母才看得出「失败里有多少是断卡」。
+     *
+     * ⚠️ 2026-12-07：分类补全
+     *   原来只有断卡 / 异议 / 作弊三类，
+     *   「未达到目标体重」「缺少最终体重数据」全落进「其它」看不清。
+     *   现在六类，一个局只归一类，加起来正好等于失败总数。 */
     var failed = Number(d.flagFailed) || 0;
     kpi($('kpi' + pfx + 'Fail'), [
-      { n: d.failBreak, t: '断卡', k: '', p: pct(d.failBreak, failed) },
-      { n: d.failObjection, t: '用户异议判定失败', k: '', p: pct(d.failObjection, failed) },
+      { n: d.failObjection, t: '异议判定失败', k: '', p: pct(d.failObjection, failed) },
       { n: d.failCheat, t: '作弊', k: d.failCheat ? 'err' : '', p: pct(d.failCheat, failed) },
+      { n: d.failBreak, t: '断卡', k: '', p: pct(d.failBreak, failed) },
+      { n: d.failNotReached, t: '未达标', k: '', p: pct(d.failNotReached, failed) },
+      { n: d.failNoData, t: '缺数据', k: '', p: pct(d.failNoData, failed) },
+      { n: d.failOther, t: '其它', k: '', p: pct(d.failOther, failed) },
     ]);
   }
 
@@ -985,6 +1026,10 @@
    *   ① 打卡状态拆成两列：【打卡】（已打卡 / 待打卡）+【见证】（待见证 / 无）
    *   ② 去掉所有 ✓ ! ? 符号
    *   ③ 点「待见证」直接跳快速见证操作
+   *
+   * ⚠️ 2026-12-07 再再改：
+   *   ① 「操作」列改名「立FLAG」
+   *   ② 加了「结束筹备期」按钮（筹备中的局才显示）
    */
   $('btnRefreshAcc').onclick = loadAccounts;
 
@@ -1004,11 +1049,15 @@
           '<td>' + curFlagHtml(a) + '</td>' +
           '<td>' + checkinStatusHtml(a) + '</td>' +
           '<td>' + witnessStatusHtml(a) + '</td>' +
-          '<td><button class="ghost" data-no="' + esc(a.accountNo) + '">操作</button></td>';
+          '<td><button class="ghost" data-no="' + esc(a.accountNo) + '">立FLAG</button></td>';
         body.appendChild(tr);
       });
       body.querySelectorAll('button[data-no]').forEach(function (b) {
         b.onclick = function () { openAccountMenu(b.dataset.no); };
+      });
+      /* ---- 点「结束筹备期」提前让这一局开始 ---- */
+      body.querySelectorAll('button[data-ep]').forEach(function (b) {
+        b.onclick = function () { endPrepNow(b.dataset.ep); };
       });
       /* ---- 点「待见证」跳快速见证操作 ---- */
       body.querySelectorAll('button[data-witness]').forEach(function (b) {
@@ -1109,7 +1158,7 @@
       return '<span class="kv">无</span>';
     }
     /* ⚠️ 这里用 wno 而不是 no ——
-     *   「操作」按钮用的是 data-no，如果这里也用 data-no，
+     *   「立FLAG」按钮用的是 data-no，如果这里也用 data-no，
      *   两个绑定都会命中同一个按钮，后绑的那个会把先绑的覆盖掉。
      *   （曾导致点「待见证」时弹的是快捷操作弹窗。） */
     return '<button class="pill warn" data-witness="' + esc(a.witnessFlagId) + '" '
@@ -1300,7 +1349,25 @@
     var head = '<div style="margin-bottom:3px"><span class="dot ' + esc(a.state) + '"></span>'
       + '<span class="kv">' + stateText(a) + '</span></div>';
 
+    /* ---- 筹备中的局 ----
+     * ⚠️ 2026-12-07：刚建好的局先落在筹备期（跟真实用户一样有 24 小时），
+     *   这里要能看到它，并且能点「结束筹备期」提前转正。
+     *
+     * 【为什么放在最前面渲染】
+     *   正常情况一个号只有一个局（筹备中就没有别的局），
+     *   但测试数据里可能同时有筹备中的局和进行中的局 ——
+     *   所以筹备中的局【始终】单独显示一块，不受 currentFlag 有没有影响。 */
+    var prepBlock = '';
+    if (a.prepFlagId) {
+      prepBlock = '<div class="cur-flag" style="margin-top:6px;padding-top:6px;border-top:1px dashed var(--line)">'
+        + '<div class="t">' + esc(a.prepFlagTitle) + '</div>'
+        + '<div class="m">筹备中</div>'
+        + '<button class="ghost" data-ep="' + esc(a.prepFlagId) + '">结束筹备期</button>'
+        + '</div>';
+    }
+
     if (!f) {
+      if (prepBlock) return head + prepBlock;
       return head + '<span class="kv">'
         + (a.pendingCount ? ('待审 ' + a.pendingCount + ' 条') : '暂无进行中的局')
         + '</span>';
@@ -1316,7 +1383,7 @@
       h += '<div class="m">押金 ￥' + money(f.depositAmount) + '</div>';
     }
     h += '</div>';
-    return h;
+    return h + prepBlock;
   }
 
   /**
@@ -1478,11 +1545,21 @@
   }
 
   /**
-   * 账号快捷操作弹窗
+   * 立 FLAG 弹窗
    *
    * ⚠️ 2026-12-07 改的：
-   *   ① 建局按钮在【这个号已经有局】时置灰（不能重复建）
-   *   ② 已经建过局的号，直接显示「已建局」卡片 + 引导去打卡
+   *   ① 「操作」改名「立FLAG」（列名和按钮文案都改了）
+   *   ② 建局按钮在【这个号已经有局】时置灰（不能重复建）
+   *   ③ 已经建过局的号，直接显示「已建局」卡片 + 引导去打卡
+   *
+   * ⚠️ 2026-12-07 再改（用户要求）：
+   *   ① 押金档位【不用自己输入】——
+   *      改成下拉选择，选项由后端按【周期 + 信用分 + 新人保护】算好
+   *      （跟小程序端完全一个口径，见 /flags/options）。
+   *   ② 见证账号【改成下拉选择】——
+   *      原来要手填「02,03」，容易写错；现在从候选账号里多选。
+   *   ③ 建局后【留在筹备期】——
+   *      跟真实用户一样有 24 小时筹备期，弹窗里给「结束筹备期」按钮。
    */
   function openAccountMenu(no) {
     var acc = ACCOUNTS.filter(function (x) { return x.accountNo === no; })[0];
@@ -1490,52 +1567,118 @@
     /* 本地记着 或 后端说有未结束的局 → 这个号已经有局了 */
     var hasFlag = !!(local || (acc && acc.hasActiveFlag));
 
-    var h = '<h2 style="font-size:15px">账号 ' + esc(no) + ' —— 快捷操作</h2>'
+    var h = '<h2 style="font-size:15px">账号 ' + esc(no) + ' —— 立 FLAG</h2>'
       + '<div class="hint">所有操作走小程序的真实业务链路，规则完全一致。</div>'
       + '<div style="height:12px"></div>';
 
     /* ---- 已经有局：直接显示「已建局」卡片 ---- */
     if (hasFlag) {
-      var flagId = (local && local.flagId) || (acc ? acc.activeFlagId : '');
-      var title = (local ? '' : (acc ? acc.activeFlagTitle : ''));
+      /* ⚠️ 2026-12-07：筹备中的局优先
+       *   一个号可能同时有一个「筹备中的局」和一个「进行中的局」
+       *   （测试数据里就有这种情况）。
+       *   这时候要展示【筹备中那个】—— 因为它是刚建的，
+       *   管理员接下来要做的就是「结束筹备期」。 */
+      var prepId = (acc && acc.prepFlagId) || '';
+      var isPrep = !!prepId;
+      var flagId = isPrep
+        ? prepId
+        : ((local && local.flagId) || (acc ? acc.activeFlagId : ''));
+      var title = isPrep
+        ? (acc ? acc.prepFlagTitle : '')
+        : (local ? '' : (acc ? acc.activeFlagTitle : ''));
+
       h += '<div class="result-card ok" id="flagResult">'
-        + '<h3>已建局</h3>'
+        + '<h3>' + (isPrep ? '已建局（筹备中）' : '已建局') + '</h3>'
         + (title ? '<div class="result-line"><span class="k">标题</span><span>' + esc(title) + '</span></div>' : '')
         + (flagId ? '<div class="result-line"><span class="k">局 ID</span><span><code>' + esc(flagId) + '</code></span></div>' : '')
-        + '<div class="result-line"><span class="k">说明</span><span>一个账号同时只能有一个局，建局按钮已锁定</span></div>'
+        + (isPrep
+          ? '<div class="result-line"><span class="k">状态</span><span>筹备中 —— 24 小时内自动开始，也可点下面按钮提前开始</span></div>'
+          : '<div class="result-line"><span class="k">说明</span><span>一个账号同时只能有一个局，建局按钮已锁定</span></div>')
         + '<div style="height:12px"></div>'
         + '<div class="row">'
-        + '<button class="primary" id="btnDoCheckin2">打卡</button>'
+        + (isPrep
+          ? '<button class="primary" id="btnEndPrep">结束筹备期</button>'
+          : '<button class="primary" id="btnDoCheckin2">打卡</button>')
         + '<button class="ghost" id="btnCloseModal2">关闭</button>'
         + '</div>'
         + '</div>';
       openModal(h);
       $('btnCloseModal2').onclick = closeModal;
-      $('btnDoCheckin2').onclick = function () { openCheckinDialog(no, flagId); };
+      if (isPrep) {
+        $('btnEndPrep').onclick = function () {
+          var b = $('btnEndPrep');
+          b.disabled = true;
+          b.textContent = '结束中…';
+          endPrepNow(flagId, function () {
+            b.disabled = false;
+            b.textContent = '结束筹备期';
+          });
+        };
+      } else {
+        $('btnDoCheckin2').onclick = function () { openCheckinDialog(no, flagId); };
+      }
       return;
     }
 
     /* ---- 还没有局：给建局表单 ---- */
     h += '<div class="grid g2">'
       + '<div><label>标题</label><input id="fTitle" value="测试减肥目标 ' + esc(no) + '"></div>'
-      + '<div><label>周期（天）</label><select id="fDays"><option>7</option><option selected>14</option><option>30</option></select></div>'
+      + '<div><label>周期（天）</label><select id="fDays"></select></div>'
       + '<div><label>起始体重</label><input id="fSw" type="number" value="60"></div>'
       + '<div><label>目标体重</label><input id="fTw" type="number" value="55"></div>'
-      + '<div><label>押金档位</label><input id="fDep" type="number" value="0"></div>'
-      + '<div><label>见证账号（逗号分隔，如 02,03）</label><input id="fWitness" value=""></div>'
+      + '<div><label>押金档位</label><select id="fDep"></select></div>'
+      + '<div><label>见证账号（可多选）</label><select id="fWitness" multiple size="5"></select></div>'
       + '</div>'
       + '<div style="height:14px"></div>'
       + '<div class="row">'
-      + '<button class="primary" id="btnMakeFlag">建局</button>'
+      + '<button class="primary" id="btnMakeFlag">立FLAG</button>'
       + '<button class="ghost" id="btnCloseModal2">关闭</button>'
       + '</div>'
       + '<div id="flagResult" style="margin-top:14px"></div>'
       + '<div style="height:12px"></div>'
-      + '<div class="hint">流程：先「建局」，再「打卡」。打卡时在弹窗里直接选照片就行。</div>';
+      + '<div class="hint">流程：先「立FLAG」，局会先进【筹备期】；点「结束筹备期」让它正式开始，然后才能打卡。打卡时在弹窗里直接选照片就行。</div>';
     openModal(h);
     $('btnCloseModal2').onclick = closeModal;
+
+    /* ---- 拉可选参数（押金档位 + 见证人候选）---- */
+    req('/flags/options?accountNo=' + encodeURIComponent(no)).then(function (opt) {
+      if (!opt) return;
+      FLAG_OPTIONS = opt;
+
+      /* ---- 周期下拉 ---- */
+      var daysSel = $('fDays');
+      daysSel.innerHTML = (opt.periods || []).map(function (p) {
+        return '<option value="' + esc(p.days) + '"'
+          + (p.allowed === false ? ' disabled' : '') + '>'
+          + esc(p.days) + ' 天'
+          + (p.allowed === false ? '（' + esc(p.disabledReason || '信用分不够') + '）' : '')
+          + '</option>';
+      }).join('');
+      /* 默认选一个【能立】的周期 —— 优先 14 天（跟原来一致），不行就退到第一个能立的 */
+      var pick = (opt.periods || []).filter(function (p) { return p.days === 14 && p.allowed !== false; })[0]
+        || (opt.periods || []).filter(function (p) { return p.allowed !== false; })[0];
+      daysSel.value = pick ? String(pick.days) : '';
+      refreshDepositOptions();
+
+      /* ---- 见证人下拉（多选）---- */
+      $('fWitness').innerHTML = (opt.witnessCandidates || []).map(function (w) {
+        return '<option value="' + esc(w.accountNo) + '">'
+          + esc(w.accountNo) + ' · ' + esc(w.nickname) + '</option>';
+      }).join('');
+
+      daysSel.onchange = refreshDepositOptions;
+    }).catch(function (e) {
+      toast(e.message || '读取可选项失败', 'err');
+    });
+
     $('btnMakeFlag').onclick = function () {
-      var nos = ($('fWitness').value || '').split(/[,，\s]+/).filter(Boolean);
+      var sel = $('fWitness');
+      var nos = [];
+      if (sel) {
+        for (var i = 0; i < sel.options.length; i++) {
+          if (sel.options[i].selected) nos.push(sel.options[i].value);
+        }
+      }
       var btn = $('btnMakeFlag');
       btn.disabled = true;
       btn.textContent = '建局中…';
@@ -1552,7 +1695,7 @@
         },
       }).then(function (r) {
         btn.disabled = false;
-        btn.textContent = '建局';
+        btn.textContent = '立FLAG';
         /* ⚠️ 存本地 —— 刷新页面后「已建局」还在 */
         saveLocalFlag(no, r.id || r.flagId || '');
         showFlagResult(no, r);
@@ -1560,10 +1703,66 @@
         loadOverview();
       }).catch(function (e) {
         btn.disabled = false;
-        btn.textContent = '建局';
+        btn.textContent = '立FLAG';
         fail(e);
       });
     };
+  }
+
+  /**
+   * 刷新押金档位下拉（跟着周期走）
+   *
+   * ⚠️ 2026-12-07 新增
+   *   押金档位是【规则】决定的 —— 换周期，档位就换。
+   *   （7 天和 30 天的档位完全不一样，信用分不够的档位要置灰。）
+   */
+  function refreshDepositOptions() {
+    var days = Number(($('fDays') || {}).value) || 7;
+    var p = ((FLAG_OPTIONS || {}).periods || []).filter(function (x) {
+      return Number(x.days) === days;
+    })[0];
+    var sel = $('fDep');
+    if (!sel || !p) return;
+
+    sel.innerHTML = (p.options || []).map(function (o) {
+      return '<option value="' + esc(o.amount) + '"'
+        + (o.disabled ? ' disabled' : '') + '>'
+        + esc(o.label) + (o.disabled ? '（' + esc(o.disabledReason) + '）' : '')
+        + '</option>';
+    }).join('');
+
+    /* 默认选中第一个能选的 */
+    var firstOk = (p.options || []).filter(function (o) { return !o.disabled; })[0];
+    if (firstOk) sel.value = String(firstOk.amount);
+  }
+
+  /**
+   * 结束筹备期
+   *
+   * ⚠️ 2026-12-07 新增
+   *   用户要求：「刚建好的局，现在直接跳到打卡了，应该有 24 小时筹备中，
+   *              增加一个结束筹备的按钮」。
+   *
+   * @param {string} flagId
+   * @param {function} [after] 回调（用来恢复按钮状态）
+   */
+  function endPrepNow(flagId, after) {
+    if (!flagId) return;
+    if (!confirm('结束筹备期？见证席名单会【冻结】（没回应的邀请作废），之后就邀不了新见证席了。')) {
+      if (after) after();
+      return;
+    }
+    req('/flags/' + encodeURIComponent(flagId) + '/end-prep', { method: 'POST' })
+      .then(function (r) {
+        toast('筹备期已结束，档位 ' + (r.tier || '—') + '（见证 ' + (r.attended || 0) + ' 位）', 'ok');
+        closeModal();
+        loadAccounts();
+        loadOverview();
+      })
+      .catch(function (e) {
+        fail(e);
+        if (after) after();
+      });
   }
 
   /**
@@ -1575,8 +1774,12 @@
    */
   function showFlagResult(no, r) {
     var flagId = r.id || r.flagId || '';
+    /* ⚠️ 2026-12-07：建局后落在【筹备期】——
+     *   跟真实用户一样有 24 小时筹备期，不能直接跳去打卡。
+     *   所以这里把「立即打卡」换成「结束筹备期」。 */
+    var isPrep = r.status === 'prep';
     var h = '<div class="result-card ok">'
-      + '<h3>✓ 已建局</h3>'
+      + '<h3>✓ 已建局' + (isPrep ? '（筹备中）' : '') + '</h3>'
       + '<div class="result-line"><span class="k">账号</span><span>' + esc(no) + '</span></div>'
       + '<div class="result-line"><span class="k">局 ID</span><span><code>' + esc(flagId) + '</code></span></div>'
       + '<div class="result-line"><span class="k">开始日</span><span>' + esc(fmtDate(r.startDate)) + '</span></div>'
@@ -1589,9 +1792,15 @@
       h += '<div class="result-line"><span class="k">见证席</span><span>邀请了 ' + r.invited + ' 人，接受 ' + ((r.accepted && r.accepted.length) || 0) + ' 人</span></div>';
     }
 
+    if (isPrep) {
+      h += '<div class="result-line"><span class="k">说明</span><span>这一局先进筹备期，24 小时内自动开始；也可以点下面按钮提前开始</span></div>';
+    }
+
     h += '<div style="height:12px"></div>'
       + '<div class="row">'
-      + '<button class="primary" id="btnResCheckin">立即打卡</button>'
+      + (isPrep
+        ? '<button class="primary" id="btnResEndPrep">结束筹备期</button>'
+        : '<button class="primary" id="btnResCheckin">立即打卡</button>')
       + '<button class="ghost" id="btnResClose">关闭</button>'
       + '</div>'
       + '</div>';
@@ -1599,9 +1808,13 @@
     var el = $('flagResult');
     el.innerHTML = h;
 
-    $('btnResCheckin').onclick = function () {
-      openCheckinDialog(no, flagId);
-    };
+    if (isPrep) {
+      $('btnResEndPrep').onclick = function () { endPrepNow(flagId); };
+    } else {
+      $('btnResCheckin').onclick = function () {
+        openCheckinDialog(no, flagId);
+      };
+    }
     $('btnResClose').onclick = function () {
       closeModal();
     };
@@ -1617,18 +1830,27 @@
   function openCheckinDialog(no, presetFlagId) {
     req('/flags').then(function (list) {
       var flags = (list || []).filter(function (f) { return f.accountNo === no; });
-      if (!flags.length) { toast('这个号还没有局 —— 先建局', 'warn'); return; }
+      if (!flags.length) { toast('这个号还没有局 —— 先立FLAG', 'warn'); return; }
+
+      /* ⚠️ 2026-12-07：筹备中的局【不能打卡】
+       *   业务规则（src/services/flagService.js 的 submitCheckin）：
+       *   status !== 'running' 一律拒绝打卡。
+       *   —— 所以这里只把「进行中」的局放进下拉，
+       *      筹备中的那个单独提示一句「先结束筹备期」。 */
+      var runningFlags = flags.filter(function (f) { return f.status === 'running'; });
+      if (!runningFlags.length) {
+        toast('这个局还在筹备期 —— 先点「结束筹备期」', 'warn');
+        return;
+      }
 
       /* 默认选进行中的局 */
       var defId = presetFlagId || '';
-      if (!defId) {
-        var running = flags.filter(function (f) { return f.status === 'running'; });
-        if (running.length) defId = running[0].id;
-        else defId = flags[0].id;
+      if (!defId || !runningFlags.some(function (f) { return f.id === defId; })) {
+        defId = runningFlags[0].id;
       }
-      var defFlag = flags.filter(function (f) { return f.id === defId; })[0] || flags[0];
+      var defFlag = runningFlags.filter(function (f) { return f.id === defId; })[0];
 
-      var flagOpts = flags.map(function (f) {
+      var flagOpts = runningFlags.map(function (f) {
         return '<option value="' + esc(f.id) + '"' + (f.id === defId ? ' selected' : '') + '>'
           + esc(f.title) + '（' + esc(f.statusText || f.status)
           + '，已打 ' + esc(f.checkedDays) + '/' + esc(f.periodDays) + ' 天）</option>';

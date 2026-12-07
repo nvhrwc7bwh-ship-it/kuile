@@ -835,6 +835,114 @@ async function createFlag(p) {
 }
 
 /**
+ * 结束筹备期（复用 devtool 的实现）
+ *
+ * ⚠️ 2026-12-07 新增
+ *   用户要求：「刚建好的局应该有 24 小时筹备期，增加一个结束筹备的按钮」。
+ *   —— 跟真实用户一样：建局后先落在「筹备中」，
+ *      等满 24 小时自动转正，或者后台手动点「结束筹备期」提前转正。
+ */
+async function endPrep(flagId) {
+  const devtoolService = require('../devtool/service');
+  return devtoolService.endPrep(flagId);
+}
+
+/**
+ * 建局可选参数（押金档位 + 见证人候选）
+ * ---------------------------------------------------------------------------
+ * ⚠️ 2026-12-07 新增
+ *   用户要求：「押金档位不用自己输入，按实际的逻辑，采用选择的方式；
+ *              见证账号采用下拉选择的方式」。
+ *
+ * 【为什么押金档位要后端下发】
+ *   押金档位是【规则】决定的（受周期 + 信用分 + 新人保护三层约束），
+ *   跟小程序端完全一致 —— 见 src/domain/rules.js 的 depositOptionsFor()。
+ *   让管理员手填金额 = 允许填出非法金额（createFlag 会直接报错），
+ *   所以这里直接给出可选清单，前端渲染成下拉。
+ *
+ * @param {string} accountNo 测试账号编号
+ */
+async function flagOptions(accountNo) {
+  const devtoolService = require('../devtool/service');
+  const R = require('../src/domain/rules');
+  const db = require('../src/db');
+
+  /* ---- 这个号的档案 ---- */
+  const acc = await db.queryOne(
+    `SELECT ta.user_id, ta.credit_score, u.credit_score AS live_credit, u.flags_created
+       FROM test_account ta
+       JOIN user u ON u.id = ta.user_id
+      WHERE ta.account_no = ?`,
+    [accountNo]
+  );
+  if (!acc) {
+    const e = new Error('找不到这个测试账号：' + accountNo);
+    e.code = 40400;
+    throw e;
+  }
+
+  /* 信用分取【库里实时值】（跑过业务后会变），跟小程序端一个口径 */
+  const score = Number(acc.live_credit);
+  const flagsCreated = Number(acc.flags_created) || 0;
+
+  /* ---- 各周期可选的押金档位 ---- */
+  const tierName = R.creditTierOf(score);
+  const tierRule = R.CREDIT_TIER_RULES[tierName] || R.CREDIT_TIER_RULES['普通'];
+  const periods = Object.keys(R.PERIODS).map(Number).map(function (d) {
+    const opts = R.depositOptionsFor(flagsCreated, d, score);
+    /* ⚠️ 这个周期【这个信用分能不能立】——
+     *   信用分决定可立周期（见 rules.js 的 CREDIT_TIER_RULES.periods）。
+     *   比如信用分 57 是「受限」档，只能立 7 天的局 ——
+     *   那 14 天这一档就不该让人选，选了建局也会被后端拒绝。
+     *   所以这里把它标成 disabled，前端置灰。 */
+    const allowed = tierRule.periods.includes(d);
+    return {
+      days: d,
+      totalDays: R.PERIODS[d].totalDays,
+      depositMin: R.PERIODS[d].depositMin,
+      depositMax: R.PERIODS[d].depositMax,
+      allowed: allowed,
+      disabledReason: allowed ? '' : ('信用分 ' + score + '（' + tierName + '）不能立 ' + d + ' 天的 Flag'),
+      /* 全部档位（含 0 元）—— 前端渲染成下拉 */
+      options: opts.map(function (o) {
+        return {
+          amount: o.amount,
+          label: o.amount === 0 ? '0 元（新人保护）' : (o.amount + ' 元'),
+          disabled: !!o.disabled || !allowed,
+          disabledReason: !allowed ? ('信用分 ' + score + '（' + tierName + '）不能立 ' + d + ' 天的 Flag') : (o.disabledReason || ''),
+        };
+      }),
+    };
+  });
+
+  /* ---- 见证人候选：所有测试账号（排除自己）---- */
+  const witnesses = await db.query(
+    `SELECT ta.account_no, u.nickname, u.credit_score, u.avatar_url
+       FROM test_account ta
+       JOIN user u ON u.id = ta.user_id
+      ORDER BY ta.account_no ASC`
+  );
+
+  return {
+    accountNo: accountNo,
+    creditScore: score,
+    creditTier: tierName,
+    flagsCreated: flagsCreated,
+    periods: periods,
+    witnessCandidates: (witnesses || [])
+      .filter(function (w) { return w.account_no !== accountNo; })
+      .map(function (w) {
+        return {
+          accountNo: w.account_no,
+          nickname: w.nickname || ('测试' + w.account_no + '号'),
+          creditScore: Number(w.credit_score),
+          avatarUrl: w.avatar_url || '',
+        };
+      }),
+  };
+}
+
+/**
  * 打卡（复用 devtool 的实现）
  */
 async function doCheckin(p) {
@@ -981,6 +1089,8 @@ module.exports = {
   updateAccount,
   setAccountAvatar,
   createFlag,
+  endPrep,
+  flagOptions,
   doCheckin,
   doCheckinByUrl,
   getTodayCheckin,

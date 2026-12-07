@@ -212,6 +212,25 @@ async function listAccounts() {
   });
 
   /* ---------------------------------------------------------------------
+   * 「筹备中的局」（2026-12-07 新增）
+   * ---------------------------------------------------------------------
+   * ⚠️ 为什么单独查：
+   *   上面那个 activeRows 把 prep/running/settling 混在一起，
+   *   而且同一个人可能同时有多个 —— 取到的不一定是筹备中的那个。
+   *   这里只要 prep 的，界面才知道该显示「结束筹备期」按钮。
+   */
+  const prepRows = await db.query(
+    `SELECT f.id, f.user_id, f.title, f.prep_end_at
+       FROM flag f
+      WHERE f.status = 'prep'
+      ORDER BY f.created_at DESC`
+  );
+  const prepByUser = {};
+  (prepRows || []).forEach(function (f) {
+    if (!prepByUser[f.user_id]) prepByUser[f.user_id] = f;
+  });
+
+  /* ---------------------------------------------------------------------
    * 「今天打卡没」
    * ---------------------------------------------------------------------
    * ⚠️ 为什么单独查而不是用子查询：
@@ -221,13 +240,23 @@ async function listAccounts() {
    *   所以这里查「当前局 + 今天」的组合。
    */
   const todayCkRows = await db.query(
-    `SELECT c.flag_id, c.user_id, c.status, c.day_index, c.check_date
+    `SELECT c.flag_id, c.user_id, c.status, c.day_index, c.check_date, c.photo_url
        FROM checkin c
       WHERE c.check_date = CURDATE()`
   );
-  /* flagId → 今天的打卡记录 */
+  /* flagId → 今天的打卡记录
+   *
+   * ⚠️ 2026-12-07：只认【真的提交了打卡】的那些
+   *   checkin 表里有一批【占位行】——
+   *   建局时预生成第 1 天、后面几天懒生成（见 flagService.ensureCheckin）。
+   *   那些行 photo_url 是空的、weight 还是起始体重、status='pending'，
+   *   它们【不是用户打的卡】，只是「这一天的打卡位已经占好了」。
+   *
+   *   所以这里只把 photo_url 非空的行算进来 ——
+   *   否则账号列表里会出现「今天已打卡」，但用户根本没交作业。 */
   const todayByFlag = {};
   (todayCkRows || []).forEach(function (c) {
+    if (!c.photo_url) return;   /* 占位行，不算打卡 */
     /* 一个局今天可能有多条（补卡）—— 取最后一条 */
     todayByFlag[c.flag_id] = c;
   });
@@ -423,6 +452,13 @@ async function listAccounts() {
       activeFlagId: activeByUser[r.user_id] ? activeByUser[r.user_id].id : '',
       activeFlagTitle: activeByUser[r.user_id] ? activeByUser[r.user_id].title : '',
       activeFlagStatus: activeByUser[r.user_id] ? activeByUser[r.user_id].status : '',
+      /* ---- 筹备中的局（2026-12-07 新增）----
+       *   刚建好的局先落在「筹备期」（跟真实用户一样有 24 小时）。
+       *   账号列表里要能看到它，并且能点「结束筹备期」提前转正。
+       *   —— 所以这里单独把 prep 的局查出来。 */
+      prepFlagId: prepByUser[r.user_id] ? prepByUser[r.user_id].id : '',
+      prepFlagTitle: prepByUser[r.user_id] ? prepByUser[r.user_id].title : '',
+      prepEndAt: prepByUser[r.user_id] ? prepByUser[r.user_id].prep_end_at : '',
       currentFlag: cur ? {
         id: cur.id,
         title: cur.title,
@@ -469,6 +505,7 @@ async function getTodayCheckin(accountNo) {
        FROM checkin c
        JOIN flag f ON f.id = c.flag_id
       WHERE c.user_id = ? AND c.check_date = CURDATE()
+        AND c.photo_url <> ''
       ORDER BY c.created_at DESC
       LIMIT 1`,
     [acc.user_id]
@@ -2150,6 +2187,9 @@ async function statsByType(userType) {
     failBreak: failReasons.break,
     failObjection: failReasons.objection,
     failCheat: failReasons.cheat,
+    failNotReached: failReasons.notReached,
+    failNoData: failReasons.noData,
+    failOther: failReasons.other,
 
     /* ---- 待见证人数（2026-12-07 新增）---- */
     pendingWitness: Number(pendingWitnessRow ? pendingWitnessRow.n : 0) || 0,
@@ -2162,22 +2202,36 @@ async function statsByType(userType) {
 
 /**
  * 今日打卡统计：已打卡 / 没打卡
+ * ---------------------------------------------------------------------------
+ * 【⚠️ 2026-12-07 用户要求：「已打卡 + 没打卡 应该等于进行中」】
+ *   原来这里是【按人】算的：
+ *     · 已打卡 = 今天提交过打卡记录的去重人数
+ *     · 没打卡 = 有进行中局、但今天没提交的人数
+ *   而上面的「进行中」是【按局】算的 ——
+ *   一个号可以同时有多个进行中的局（测试数据里「测试01号」有 5 个），
+ *   所以「按人」的数和「按局」的数天然对不上。
+ *
+ * 【现在统一按【局】算】
+ *   已打卡 = 进行中的局里，今天有打卡记录的那些
+ *   没打卡 = 进行中的局里，今天没有打卡记录的那些
+ *   —— 两个数加起来【恒等于】进行中的局数，一分不差。
+ *
+ * 【为什么按局是对的】
+ *   打卡记录是【每个局每天一条】（checkin 表按 flag_id + day_index 唯一），
+ *   所以「这个局今天打没打卡」才是有业务意义的问题。
+ *   同一个人给 A 局打了卡，不代表 B 局今天也打了。
+ *
+ * 【为什么原来「已打卡」会偏大】
+ *   原来那条 SQL 是「今天提交过打卡记录的人」，
+ *   不管他打的是哪个局 —— 哪怕他打的是一个已经结束的老局，
+ *   也会被算成今天已打卡。改成按局之后就没这个问题了。
  *
  * @param {string} uidSql  用户筛选 SQL 片段（内含 IN (...)）
  * @param {Array}  uidP    对应参数
  * @returns {Promise<{checked:number, notChecked:number, shouldCheck:number}>}
  */
 async function todayCheckinStats(uidSql, uidP) {
-  /* ---- ① 今天提交过打卡的人 ---- */
-  const checkedRow = await db.queryOne(
-    `SELECT COUNT(DISTINCT c.user_id) AS n
-       FROM checkin c
-      WHERE c.user_id IN (${uidSql})
-        AND c.check_date = CURDATE()`,
-    uidP
-  );
-
-  /* ---- ② 今天【应该】打卡的人（进行中的局，今天在周期内）---- */
+  /* ---- ① 进行中的局（按局算，这是分母）---- */
   const runningRows = await db.query(
     `SELECT f.id, f.user_id, f.period_days, f.start_date
        FROM flag f
@@ -2186,60 +2240,94 @@ async function todayCheckinStats(uidSql, uidP) {
     uidP
   );
 
-  /* 今天是几号 —— 用服务器本地日期，跟 check_date 的口径保持一致 */
-  const today = new Date();
-  const todayStr = today.getFullYear() + '-'
-    + String(today.getMonth() + 1).padStart(2, '0') + '-'
-    + String(today.getDate()).padStart(2, '0');
+  /* ---- ② 这些局里，今天哪些已经有打卡记录 ----
+   * ⚠️【关键：怎么才算「打了卡」】
+   *   checkin 表里的行不一定是用户真的打了卡 ——
+   *   建局时会【预生成第 1 天那条记录】，后面几天也会【懒生成】
+   *   （见 src/services/flagService.js 的 ensureCheckin）。
+   *   这些占位行的特征是：
+   *     · status = 'pending'
+   *     · photo_url = ''     ← 关键：没上传照片
+   *     · weight = 起始体重（没改过）
+   *   用户真的提交了打卡，submitCheckin 会写上 photo_url、
+   *   并把 status 推进到 'ok' / 'rejected'。
+   *
+   *   所以判断「今天打了卡」的正确口径是【有照片】：
+   *     photo_url <> ''  —— 这才是用户真的提交了打卡。
+   *
+   * ⚠️【为什么不能只看 status='ok'】
+   *   'rejected' 的行也是真提交了打卡（只是被 AI/人工驳回），
+   *   从「今天打没打卡」的角度它算打了 ——
+   *   用户看到的是「已打卡，待审 / 已打卡（被驳回）」，不是「没打卡」。
+   *
+   * ⚠️【为什么不能只看 status <> 'pending'】
+   *   断卡判定会把过期的 pending 行改成 'rejected'（见 syncLifecycles），
+   *   那行并没有照片 —— 它是「这天没打卡」，不是「打了卡被驳回」。
+   *   所以【必须看 photo_url】。
+   */
+  const flagIds = (runningRows || []).map(function (f) { return f.id; });
+  const checkedFlags = new Set();
+  if (flagIds.length) {
+    const ph = flagIds.map(function () { return '?'; }).join(',');
+    const ckRows = await db.query(
+      `SELECT DISTINCT c.flag_id
+         FROM checkin c
+        WHERE c.flag_id IN (${ph})
+          AND c.check_date = CURDATE()
+          AND c.photo_url <> ''`,
+      flagIds
+    );
+    (ckRows || []).forEach(function (r) { checkedFlags.add(r.flag_id); });
+  }
 
-  /* 该打卡的人 → Set（一个号可能有多个局，任意一个局该打卡就算） */
-  const shouldUsers = new Set();
+  let checked = 0;
   (runningRows || []).forEach(function (f) {
-    if (!f.start_date) return;
-    const s0 = new Date(String(f.start_date) + 'T00:00:00Z').getTime();
-    const n0 = new Date(todayStr + 'T00:00:00Z').getTime();
-    const dayIndex = Math.floor((n0 - s0) / 86400000) + 1;
-    if (dayIndex >= 1 && dayIndex <= Number(f.period_days)) {
-      shouldUsers.add(f.user_id);
-    }
-  });
-
-  /* ---- ③ 今天打了的人 ---- */
-  const checkedUsers = new Set();
-  const checkedRows = await db.query(
-    `SELECT DISTINCT c.user_id
-       FROM checkin c
-      WHERE c.user_id IN (${uidSql})
-        AND c.check_date = CURDATE()`,
-    uidP
-  );
-  (checkedRows || []).forEach(function (r) { checkedUsers.add(r.user_id); });
-
-  /* 没打卡 = 该打卡的人里，今天没提交记录的 */
-  let notChecked = 0;
-  shouldUsers.forEach(function (uid) {
-    if (!checkedUsers.has(uid)) notChecked++;
+    if (checkedFlags.has(f.id)) checked++;
   });
 
   return {
-    checked: Number(checkedRow ? checkedRow.n : 0) || 0,
-    notChecked: notChecked,
-    shouldCheck: shouldUsers.size,
+    checked: checked,
+    notChecked: (runningRows || []).length - checked,
+    /* 「该打卡」= 进行中的局数 —— 已打卡 + 没打卡 恒等于它 */
+    shouldCheck: (runningRows || []).length,
   };
 }
 
 /**
- * 失败原因分类：断卡 / 异议判定失败 / 作弊
+ * 失败原因分类
+ * ---------------------------------------------------------------------------
+ * 【为什么不能只分三类】
+ *   原来只统计「断卡 / 异议 / 作弊」，
+ *   但 flag.result 这一列实际能写的值远不止这三个 ——
+ *   结算时 outcome.reason 会是 'break' / 'cheat' / 'no_data' / 'not_reached'
+ *   （见 src/domain/rules.js 的 judgeOutcome）。
+ *   只统计三类的话，「未达到目标体重」「缺少最终体重数据」这些失败
+ *   全部落进「其它」，用户看不出到底为什么失败。
  *
- * ⚠️ 三类加起来可能小于「失败总数」——
- *   因为还有「未达到目标体重」「缺少最终体重数据」等失败原因，
- *   用户只要求统计这三类，剩下的不归类。
+ * 【现在分类的口径】
+ *   断卡（break）        断卡次数超上限 / 打卡天数不足
+ *   作弊（cheat）        见证席判作弊成立
+ *   异议判定失败          这个局有【成立的异议】（objection.status='upheld'）
+ *                        —— 优先于其它分类（用户主动提的，最该先看）
+ *   未达标（not_reached） 打卡都打完了，但最终体重没到目标
+ *   缺数据（no_data）    打卡天数够了，但拿不到最终体重数据
+ *                        （比如最后一天没打卡、读不出体重）
+ *
+ * 【优先级（一个局只归一类）】
+ *   异议 > 作弊 > 断卡 > 未达标 > 缺数据 > 其它
+ *   —— 异议是用户主动提的，最该先看；
+ *      作弊是见证席明确判的，比「客观没做到」更严重；
+ *      断卡是「没按时打卡」，比「打卡了但没达标」更基础。
+ *
+ * 【为什么异议要优先于 result】
+ *   异议成立后如果局被判负，result 存的可能是 'break' 或 'not_reached'，
+ *   光看 result 分不出「是断卡导致的失败」还是「是异议导致的失败」。
  *
  * @param {string} uidSql
  * @param {Array}  uidP
  */
 async function failureReasonStats(uidSql, uidP) {
-  /* ---- ① 按 result 直接分的（断卡 / 作弊）---- */
+  /* ---- ① 按 result 直接分的 ---- */
   const resultRows = await db.query(
     `SELECT f.result, COUNT(*) AS n
        FROM flag f
@@ -2266,11 +2354,7 @@ async function failureReasonStats(uidSql, uidP) {
         )`,
     uidP
   );
-
   const objection = Number(objRow ? objRow.n : 0) || 0;
-  const cheat = byResult.cheat || 0;
-  /* 断卡 = result='break' 的，减去其中同时有异议成立的（那归到异议名下）*/
-  const breakRaw = byResult.break || 0;
 
   /* 交集：既是 break 又有异议成立 —— 优先算「异议判定失败」 */
   const bothRow = await db.queryOne(
@@ -2288,10 +2372,33 @@ async function failureReasonStats(uidSql, uidP) {
   );
   const both = Number(bothRow ? bothRow.n : 0) || 0;
 
+  const totalFailed = (resultRows || []).reduce(function (s, r) {
+    return s + (Number(r.n) || 0);
+  }, 0);
+
+  /* 断卡 = result='break' 的，减去其中同时有异议成立的（那归到异议名下）*/
+  const breakCount = Math.max(0, (byResult.break || 0) - both);
+  /* 作弊 —— 只有 result='cheat' 的才算 */
+  const cheat = byResult.cheat || 0;
+  /* 未达标 —— result='not_reached' */
+  const notReached = byResult.not_reached || 0;
+  /* 缺数据 —— result='no_data' */
+  const noData = byResult.no_data || 0;
+
+  /* 「其它」= 失败总数里上面几类都没盖住的
+   *   —— 比如 result 是空串、或者将来加了新的 reason 值。
+   *   宁可放进「其它」，也不要让分类加起来跟失败总数对不上。 */
+  const classified = objection + breakCount + cheat + notReached + noData;
+  const other = Math.max(0, totalFailed - classified);
+
   return {
-    break: Math.max(0, breakRaw - both),
+    break: breakCount,
     objection: objection,
     cheat: cheat,
+    notReached: notReached,
+    noData: noData,
+    other: other,
+    total: totalFailed,
   };
 }
 
@@ -2360,6 +2467,15 @@ async function stats() {
     checkinOk: test.checkinOk,
     checkinPending: test.checkinPending,
     checkinRejected: test.checkinRejected,
+    failBreak: test.failBreak,
+    failObjection: test.failObjection,
+    failCheat: test.failCheat,
+    failNotReached: test.failNotReached,
+    failNoData: test.failNoData,
+    failOther: test.failOther,
+    todayChecked: test.todayChecked,
+    todayNotChecked: test.todayNotChecked,
+    todayShouldCheck: test.todayShouldCheck,
   };
 }
 
@@ -2423,12 +2539,16 @@ async function timeline(p) {
   const userIds = Object.keys(byUser);
   if (!userIds.length) return { days: [], rows: [] };
 
-  /* ---- ② 取这些局的打卡记录 ---- */
+  /* ---- ② 取这些局的打卡记录 ----
+   * ⚠️ 2026-12-07：只取【真的提交了打卡】的行
+   *   checkin 表里的占位行（建局预生成 / 懒生成）photo_url 是空的，
+   *   它们不是用户打的卡 —— 不能算进「pending」（那会显示成"已打卡待审"）。 */
   const placeholders = userIds.map(function () { return '?'; }).join(',');
   const ckRows = await db.query(
     `SELECT c.flag_id, c.user_id, c.day_index, c.check_date, c.status
        FROM checkin c
-      WHERE c.user_id IN (${placeholders})`,
+      WHERE c.user_id IN (${placeholders})
+        AND c.photo_url <> ''`,
     userIds
   );
 
@@ -2475,7 +2595,6 @@ async function timeline(p) {
       } else {
         state = 'future';
       }
-
       cells.push({ date: dateStr, dayIndex: d, state: state });
     }
 
