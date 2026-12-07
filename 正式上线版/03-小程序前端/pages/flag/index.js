@@ -124,11 +124,28 @@ Page({
      *   再配一个 scroll-top=0，保证一定停在【第一行】。 */
     msgScrollTop: 0,
     tickerIndex: 0,
+
+    /* ⚠️ 2026-12-07：围观者申请当见证席
+     *   joinStatus: '' | applied | invited | accepted
+     *   canJoinWitness: 筹备期 + 非本人 + 还没参与 */
+    joinStatus: '',
+    joinBtnText: '我想当见证',
+    canJoinWitness: false,
+    joining: false,
   },
 
   onLoad(options) {
-    if (!options.id) return;
-    this.setData({ flagId: options.id });
+    /* 普通跳转带 id；扫小程序码带 scene（= flagId） */
+    let id = (options && options.id) || '';
+    if (!id && options && options.scene) {
+      try {
+        id = decodeURIComponent(options.scene);
+      } catch (e) {
+        id = String(options.scene);
+      }
+    }
+    if (!id) return;
+    this.setData({ flagId: id });
     this.tickerTimer = null;
   },
 
@@ -158,8 +175,65 @@ Page({
        *   —— visibleDayRows 是「当前该渲染的那几行」。 */
       d.visibleDayRows = (d.dayRows || []).slice(0, that.data.showDays);
       that.setData(Object.assign({ loading: false }, d));
+      return that.loadJoinState(res.data);
     }).catch(function () {
       that.setData({ loading: false });
+    });
+  },
+
+  /**
+   * 拉「我能不能当这一局的见证席」
+   * ---------------------------------------------------------------------------
+   *   只对【别人的筹备中局】有意义。
+   *   复用 GET /api/witness/recruit/:flagId 的 myStatus：
+   *     '' / applied / invited / accepted
+   */
+  loadJoinState(flag) {
+    const that = this;
+    if (!flag || flag.isMine || flag.status !== 'prep') {
+      this.setData({
+        canJoinWitness: false,
+        joinStatus: '',
+        joinBtnText: '我想当见证',
+      });
+      return Promise.resolve();
+    }
+    return api.get('/api/witness/recruit/' + this.data.flagId).then(function (res) {
+      const d = (res && res.code === 0 && res.data) ? res.data : {};
+      const status = d.myStatus || '';
+      const textMap = {
+        applied: '待通过',
+        invited: '待回应',
+        accepted: '你已是见证席',
+      };
+      that.setData({
+        joinStatus: status,
+        joinBtnText: textMap[status] || '我想当见证',
+        /* 没参与过才能点；招募没开也没关系 —— join-flag 会自动开 */
+        canJoinWitness: !status,
+      });
+    }).catch(function () {
+      that.setData({
+        canJoinWitness: true,
+        joinStatus: '',
+        joinBtnText: '我想当见证',
+      });
+    });
+  },
+
+  /** 申请当见证席（扫码进详情后的主操作） */
+  joinAsWitness() {
+    const that = this;
+    if (!this.data.canJoinWitness || this.data.joining) return;
+    this.setData({ joining: true });
+    api.post('/api/witness/join-flag', { flagId: this.data.flagId }).then(function (res) {
+      that.setData({ joining: false });
+      if (res && res.code === 0) {
+        wx.showToast({ title: '报名成功，等待发起人接受', icon: 'none' });
+        that.loadJoinState(that.data.flag);
+      }
+    }).catch(function () {
+      that.setData({ joining: false });
     });
   },
 

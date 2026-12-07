@@ -82,3 +82,16 @@
 .page > .pad.created-acts .btn-ghost {
   margin-bottom: 20rpx;
 }
+
+/* 小程序码还没生成时的占位 */
+.v-qr-ph {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #F5F0EA;
+  box-sizing: border-box;
+}
+.v-qr-ph-t {
+  font-size: 22rpx;
+  color: #B3A79A;
+}

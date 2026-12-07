@@ -1063,4 +1063,22 @@ router.get('/:id/voucher', optionalAuth, async (req, res, next) => {
   }
 });
 
+/* ---------------------------------------------------------------------------
+ * 这一局的微信小程序码（立据「带码版」用）
+ * ---------------------------------------------------------------------------
+ *   GET /api/flags/:id/wxacode
+ *   · 登录后可取（发起人生成海报；别人进来也可以拿，反正码是公开的）
+ *   · 首次生成会调微信 + 上传 COS，之后复用 flag.wxacode_url
+ *   · 筹备期顺手确保招募已开，别人扫进来才能报名见证
+ * ------------------------------------------------------------------------ */
+router.get('/:id/wxacode', requireAuth, async (req, res, next) => {
+  try {
+    const flagWxacode = require('../services/flagWxacode');
+    const r = await flagWxacode.getOrCreateWxacode(req.params.id);
+    res.json(ok({ url: r.url, created: r.created }));
+  } catch (e) {
+    next(e);
+  }
+});
+
 module.exports = router;

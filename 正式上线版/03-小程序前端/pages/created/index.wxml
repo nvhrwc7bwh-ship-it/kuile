@@ -76,7 +76,11 @@
         </view>
 
         <view class="v-qr">
-          <image class="v-qr-img" src="/images/qr-voucher.png" mode="aspectFit"></image>
+          <!-- 这一局的微信小程序码：扫开进 FLAG 详情，可申请当见证 -->
+          <image class="v-qr-img" wx:if="{{wxacodeUrl}}" src="{{wxacodeUrl}}" mode="aspectFit"></image>
+          <view class="v-qr-img v-qr-ph" wx:else>
+            <text class="v-qr-ph-t">生成中…</text>
+          </view>
           <text class="v-qr-cap">扫码见证</text>
         </view>
 

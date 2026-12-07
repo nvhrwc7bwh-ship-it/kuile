@@ -44,9 +44,6 @@
  *     poster.render({ ... }).then(filePath => { ... });
  */
 
-/* ---- 二维码（内联 base64，见 utils/qr-data.js 的说明） ---- */
-const QR_DATA_URL = require('../../utils/qr-data.js').qrVoucherDataUrl;
-
 Component({
   options: {
     styleIsolation: 'apply-shared',
@@ -67,6 +64,8 @@ Component({
      *   depositAmount 押金数字（0 = 首次免费）
      *   timeText      立据时间
      *   withQr        true = 带码版
+     *   qrUrl         带码版必填：这一局的微信小程序码（COS URL）
+     *                 —— 扫码进 pages/flag/index?scene=flagId
      * }
      * @returns {Promise<string>} 临时文件路径
      */
@@ -93,41 +92,72 @@ Component({
             canvas.height = H * 2;
             ctx.scale(2, 2);
 
-            /* ⚠️ src 必须是【相对路径】——
-             *   绝对路径 '/images/xxx.png' 在小程序 canvas 里会静默加载失败，
-             *   结果就是「选了带码版、拿到的是无码版的图」。 */
-            loadImageRobust(canvas, 'images/qr-voucher.png', QR_DATA_URL)
+            /* ⚠️ 2026-12-07：带码版必须用【这一局的小程序码】
+             *   旧的 qr-voucher.png 是固定网页码，扫不开这一局。
+             *   现在后端 GET /api/flags/:id/wxacode 生成按局码，
+             *   前端用 downloadFile 拉到本地再画进 canvas
+             *   （createImage 直接吃 https 在部分机型上不稳）。 */
+            loadQrForPoster(canvas, p)
               .then(function (qr) {
-                /* ⚠️ 用户明确选了「带码版」，二维码却没加载出来 →
-                 *   【不能默默画成无码版】—— 那是骗用户。
-                 *   直接报错，让页面提示「二维码加载失败，请重试」。 */
                 if (p.withQr && !qr) {
-                  reject(new Error('二维码加载失败'));
-                  return;
+                  return Promise.reject(new Error('二维码加载失败'));
                 }
                 drawPoster(ctx, W, H, p, { qr: qr });
-              })
-              .then(function () {
-                wx.canvasToTempFilePath({
-                  canvas: canvas,
-                  x: 0,
-                  y: 0,
-                  width: W * 2,
-                  height: H * 2,
-                  destWidth: W * 2,
-                  destHeight: H * 2,
-                  fileType: 'png',
-                  quality: 1,
-                  success: function (r) { resolve(r.tempFilePath); },
-                  fail: function (e) { reject(e); },
+                return new Promise(function (res2, rej2) {
+                  wx.canvasToTempFilePath({
+                    canvas: canvas,
+                    x: 0,
+                    y: 0,
+                    width: W * 2,
+                    height: H * 2,
+                    destWidth: W * 2,
+                    destHeight: H * 2,
+                    fileType: 'png',
+                    quality: 1,
+                    success: function (r) { res2(r.tempFilePath); },
+                    fail: rej2,
+                  });
                 });
               })
+              .then(resolve)
               .catch(reject);
           });
       });
     },
   },
 });
+
+/**
+ * 带码版：优先拉这一局的小程序码；无码版直接跳过
+ */
+function loadQrForPoster(canvas, p) {
+  if (!p.withQr) return Promise.resolve(null);
+  const url = p.qrUrl ? String(p.qrUrl) : '';
+  if (!url) return Promise.resolve(null);
+
+  return new Promise(function (resolve) {
+    if (!wx.downloadFile) {
+      loadImage(canvas, url).then(resolve);
+      return;
+    }
+    wx.downloadFile({
+      url: url,
+      success: function (r) {
+        if (r.statusCode === 200 && r.tempFilePath) {
+          loadImage(canvas, r.tempFilePath).then(resolve);
+        } else {
+          console.error('[voucher-poster] 下载小程序码失败 status=' + r.statusCode);
+          resolve(null);
+        }
+      },
+      fail: function (e) {
+        console.error('[voucher-poster] 下载小程序码失败', e);
+        /* 退一步：直接用 https URL 试 createImage */
+        loadImage(canvas, url).then(resolve);
+      },
+    });
+  });
+}
 
 /* ---------------------------------------------------------------------------
  * 内部工具

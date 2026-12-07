@@ -386,6 +386,20 @@
   <view class="footer-bar" wx:if="{{flag.isMine && flag.settled}}">
     <button class="btn btn-primary" bindtap="goRecord">分享记录卡</button>
   </view>
+  <!-- 围观者底栏
+       ⚠️ 2026-12-07：筹备期多一个「我想当见证」——
+          扫立据小程序码进来的人，主操作就是申请当见证席。
+          已报名 / 已邀请 / 已是见证席 → 按钮置灰换文案。
+          进行中的局仍只保留监督 + 点赞。 -->
+  <view class="footer-bar footer-bar-join" wx:elif="{{!flag.isMine && flag.status === 'prep'}}">
+    <button class="btn btn-ghost fd-sup {{flag.isSupervising ? 'on' : ''}}" bindtap="toggleWatch">
+      <k-icon name="eyeOpen" color="#FF6B00" size="28" />
+      <text class="fd-sup-t">{{flag.isSupervising ? '已监督' : '监督'}}</text>
+    </button>
+    <button class="btn {{canJoinWitness ? 'btn-primary' : 'btn-ghost'}} fd-join"
+            bindtap="joinAsWitness"
+            disabled="{{!canJoinWitness || joining}}">{{joining ? '报名中…' : joinBtnText}}</button>
+  </view>
   <view class="footer-bar" wx:elif="{{!flag.isMine}}">
     <button class="btn btn-ghost fd-sup {{flag.isSupervising ? 'on' : ''}}" bindtap="toggleWatch">
       <k-icon name="eyeOpen" color="#FF6B00" size="28" />

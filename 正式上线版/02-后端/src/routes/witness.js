@@ -1369,4 +1369,24 @@ router.post('/recruit/decline', requireAuth, async (req, res, next) => {
   }
 });
 
+/* ---------------------------------------------------------------------------
+ * 申请当这一局的见证席（FLAG 详情页「我想当见证」）
+ * ---------------------------------------------------------------------------
+ *   POST /api/witness/join-flag  { flagId }
+ *   · 跟 /recruit/apply 同一套规则，入口改成 flagId
+ *   · 筹备期若还没发布召集令，会自动开招募再报名
+ *   · 不区分扫码 / 广场，发起人审报名时一视同仁
+ * ------------------------------------------------------------------------ */
+router.post('/join-flag', requireAuth, async (req, res, next) => {
+  try {
+    const flagId = (req.body || {}).flagId;
+    if (!flagId) throw new BizError(ERR.PARAM, '缺少 flagId');
+    const flagWxacode = require('../services/flagWxacode');
+    const r = await flagWxacode.joinFlagAsWitness(req.userId, flagId);
+    res.json(ok(r, '报名成功'));
+  } catch (e) {
+    next(e);
+  }
+});
+
 module.exports = router;

@@ -46,6 +46,8 @@ Page({
     /* ---- 保存立据图 ---- */
     showSaveSheet: false,
     saving: false,
+    /* 这一局的微信小程序码（扫码进 FLAG 详情） */
+    wxacodeUrl: '',
   },
 
   onLoad(options) {
@@ -89,8 +91,30 @@ Page({
         depositLine: zero ? '0 元（首次免费）' : deposit + ' 元（已支付）',
         depositShort: zero ? '押金 0 元' : '押金 ' + deposit + ' 元',
       });
+      /* 预取这一局的小程序码 —— 立据卡展示 + 带码版海报都要用 */
+      that.ensureWxacode();
     }).catch(function () {
       that.setData({ loading: false });
+    });
+  },
+
+  /**
+   * 取这一局的微信小程序码（扫开进 FLAG 详情）
+   * ---------------------------------------------------------------------------
+   *   后端首次会调微信生成并缓存到 COS；失败不挡页面，
+   *   保存带码版时再试一次，仍失败才提示用户。
+   */
+  ensureWxacode() {
+    const that = this;
+    const id = this.data.flagId;
+    if (!id) return Promise.resolve('');
+    if (this.data.wxacodeUrl) return Promise.resolve(this.data.wxacodeUrl);
+    return api.get('/api/flags/' + id + '/wxacode').then(function (res) {
+      const url = res && res.code === 0 && res.data ? (res.data.url || '') : '';
+      if (url) that.setData({ wxacodeUrl: url });
+      return url;
+    }).catch(function () {
+      return '';
     });
   },
 
@@ -142,20 +166,31 @@ Page({
 
     const deposit = Number(f.depositPaid !== undefined ? f.depositPaid : f.deposit) || 0;
 
-    poster.render({
-      name: (f.user && f.user.name) || '',
-      /* ID 号 —— 别人看到无码版海报能搜到这个人 */
-      userCode: (f.user && f.user.userCode) || '',
-      /* 立据编号 —— 印在海报右上角（跟 App 内的立据卡是同一个号） */
-      voucherNo: this.data.voucherNo,
-      title: f.title,
-      days: f.days,
-      startWeight: f.startWeight,
-      targetWeight: f.targetWeight,
-      deposit: this.data.depositLine,
-      depositAmount: deposit,
-      timeText: this.data.voucherTime,
-      withQr: withQr,
+    /* 带码版：先确保拿到这一局的小程序码 */
+    const ready = withQr
+      ? this.ensureWxacode().then(function (url) {
+          if (!url) throw new Error('二维码加载失败');
+          return url;
+        })
+      : Promise.resolve('');
+
+    ready.then(function (qrUrl) {
+      return poster.render({
+        name: (f.user && f.user.name) || '',
+        /* ID 号 —— 别人看到无码版海报能搜到这个人 */
+        userCode: (f.user && f.user.userCode) || '',
+        /* 立据编号 —— 印在海报右上角（跟 App 内的立据卡是同一个号） */
+        voucherNo: that.data.voucherNo,
+        title: f.title,
+        days: f.days,
+        startWeight: f.startWeight,
+        targetWeight: f.targetWeight,
+        deposit: that.data.depositLine,
+        depositAmount: deposit,
+        timeText: that.data.voucherTime,
+        withQr: withQr,
+        qrUrl: qrUrl,
+      });
     }).then(function (filePath) {
       wx.hideLoading();
       wx.saveImageToPhotosAlbum({
@@ -196,7 +231,7 @@ Page({
       if (msg.indexOf('二维码') >= 0) {
         wx.showModal({
           title: '二维码加载失败',
-          content: '带码版的二维码没能加载出来，请重试一次。若仍然失败，可能是小程序包里的图片资源没更新。',
+          content: '这一局的小程序码没能生成或下载失败，请检查网络后重试。',
           showCancel: false,
           confirmText: '知道了',
         });

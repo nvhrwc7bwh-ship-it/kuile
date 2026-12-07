@@ -1327,3 +1327,13 @@
   color: #857A6F;
 }
 
+
+/* 筹备期围观者：监督 + 我想当见证 */
+.footer-bar-join .fd-join {
+  flex: 1;
+}
+.footer-bar-join .fd-sup {
+  flex: 0 0 auto;
+  padding-left: 24rpx;
+  padding-right: 24rpx;
+}
