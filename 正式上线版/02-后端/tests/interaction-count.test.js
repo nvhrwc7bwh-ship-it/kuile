@@ -276,6 +276,17 @@ async function main() {
     assert.strictEqual(rows.length, 1, '赞记录应该还在，且只有一条');
   });
 
+  /* 详情页靠 isLiked 决定按钮状态；没有它，页面会把「已赞」当成「没赞」 */
+  await test('详情接口带 isLiked：点过赞的人 true，没点过的人 / 游客 false', async function () {
+    const flagService = require(path.join(root, 'src', 'services', 'flagService'));
+    const mine = await flagService.getFlag(FLAG_ID, ACTOR);
+    assert.strictEqual(mine.isLiked, true, '点过赞的人应该是 isLiked=true');
+    const owner = await flagService.getFlag(FLAG_ID, OWNER);
+    assert.strictEqual(owner.isLiked, false, '没点过赞的人应该是 false');
+    const guest = await flagService.getFlag(FLAG_ID, null);
+    assert.strictEqual(guest.isLiked, false, '游客应该是 false');
+  });
+
   /* ============================================================
      二、留言
      ============================================================ */
