@@ -29,7 +29,7 @@
 const db = require('../src/db');
 const logger = require('../src/logger');
 const R = require('../src/domain/rules');
-const { BizError, ERR, addDays } = require('../src/utils');
+const { BizError, ERR, addDays, todayStr } = require('../src/utils');
 const { issueToken } = require('../src/middleware/auth');
 
 /** 懒加载 devtool（它依赖很多东西，没用到的时候不要加载） */
@@ -176,10 +176,24 @@ async function buildFlagView(f) {
     const day = days[i];
     const nodeDate = addDays(f.start_date, day - 1);
     const ck = await db.queryOne(
-      'SELECT id, status, passed_at FROM checkin WHERE flag_id = ? AND day_index = ?',
+      'SELECT id, status, passed_at, photo_url, weight, note FROM checkin WHERE flag_id = ? AND day_index = ?',
       [f.id, day]
     );
+    /* 2026-12-07：还没到的节点不展示（节点日还没到、也没有打卡）*/
+    if (!ck && String(nodeDate) > todayStr()) continue;
     const ckStatus = ck ? ck.status : 'none';
+    /* 见证人要对着照片判 —— 主图 + 多图 */
+    const photos = [];
+    if (ck && ck.photo_url) photos.push(ck.photo_url);
+    if (ck) {
+      const extra = await db.query(
+        'SELECT photo_url FROM checkin_photo WHERE checkin_id = ? ORDER BY slot ASC',
+        [ck.id]
+      );
+      (extra || []).forEach(function (p) {
+        if (p.photo_url && photos.indexOf(p.photo_url) < 0) photos.push(p.photo_url);
+      });
+    }
     const deadlineAt = R.judgeDeadlineByCheckin(ck ? ck.passed_at : null, nodeDate);
     const closed = new Date(deadlineAt).getTime() <= Date.now();
 
@@ -233,6 +247,9 @@ async function buildFlagView(f) {
       day: day,
       date: nodeDate,
       checkinStatus: ckStatus,
+      photos: photos,
+      weight: ck && ck.weight !== undefined && ck.weight !== null ? Number(ck.weight) : null,
+      note: ck ? ck.note || '' : '',
       deadlineAt: deadlineAt,
       closed: closed,
       stateText: stateText,

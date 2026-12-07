@@ -1589,85 +1589,52 @@
     return '<span class="pill ' + cls + '">' + esc(text) + '</span>';
   }
 
-  /** 一个局的整块视图。owner=true 时显示招募/邀请/申请管理 */
-  function wpFlagHtml(f, owner) {
+  /** 照片缩略图（点开放大） */
+  function wpPhotosHtml(list) {
+    if (!list || !list.length) return '<div class="kv">没有打卡照片</div>';
+    return '<div class="photos" style="margin:6px 0">' + list.map(function (u) {
+      return '<img src="' + esc(u) + '" onclick="zoom(this.src)" style="width:96px;height:96px">';
+    }).join('') + '</div>';
+  }
+
+  /** 「见证节点」页：一个局的已接受见证席 + 已到的节点（照片 + 判定） */
+  function wpNodesHtml(f) {
     var h = '<div class="card" style="margin-bottom:12px">';
     h += '<div class="row" style="justify-content:space-between">'
-      + '<div><b>' + esc(f.title || '') + '</b> '
-      + '<span class="pill">' + esc(f.status) + '</span> '
-      + '<span class="kv">' + esc(f.periodDays) + ' 天 · 发起人 ' + esc(f.owner.nickname) + ' ' + wpTag(f.owner.isTest) + '</span></div>'
+      + '<div><b>' + esc(f.title || '') + '</b> <span class="pill">' + esc(f.status) + '</span> '
+      + '<span class="kv">发起人 ' + esc(f.owner.nickname) + ' ' + wpTag(f.owner.isTest) + '</span></div>'
       + '<div class="kv">见证席 ' + f.acceptedCount + ' / ' + f.witnessMax + '</div></div>';
 
-    /* ---- 名册 ---- */
-    h += '<div style="margin-top:10px"><label>见证席名册</label>';
-    if (!f.roster.length) {
-      h += '<div class="kv">还没有人</div>';
-    } else {
-      h += '<div class="row" style="gap:6px">' + f.roster.map(function (w) {
-        var cls = w.status === 'accepted' ? 'ok' : (w.status === 'invited' ? 'warn' : '');
-        return '<span class="pill ' + cls + '" title="' + esc(w.statusText) + '">'
-          + esc(w.nickname || '(无昵称)') + (w.isTest ? ' · 测试' + esc(w.accountNo) : ' · 正式')
-          + ' · ' + esc(w.statusText) + '</span>';
-      }).join('') + '</div>';
+    /* 名册只展示【已接受】的 */
+    var acc = f.roster.filter(function (w) { return w.status === 'accepted'; });
+    h += '<div class="row" style="gap:6px;margin-top:8px">'
+      + (acc.length ? acc.map(function (w) {
+        return '<span class="pill ok">' + esc(w.nickname || '(无昵称)') + (w.isTest ? ' · 测试' + esc(w.accountNo) : ' · 正式') + '</span>';
+      }).join('') : '<span class="kv">还没有已接受的见证人</span>') + '</div>';
+
+    if (!f.nodes.length) {
+      h += '<div class="kv" style="margin-top:10px">还没有到达见证节点</div>';
     }
-    h += '</div>';
-
-    /* ---- 发起人专属：招募 / 邀请 / 申请 ---- */
-    if (owner) {
-      h += '<div style="margin-top:12px" class="row">';
-      if (f.recruit.open) {
-        h += '<span class="pill warn">招募中 · 截止 ' + esc(fmtTime(f.recruit.deadlineAt)) + '</span>';
-      } else if (f.canRecruit) {
-        h += '<button class="ghost" data-wp="recruit" data-f="' + esc(f.flagId) + '">发起招募</button>';
-      }
-      if (f.canInvite) {
-        h += '<button class="ghost" data-wp="pick" data-f="' + esc(f.flagId) + '">邀请见证人</button>';
-      }
-      if (!f.isPrep) {
-        h += '<span class="kv">筹备期已结束，见证席名单已冻结（不能再招募 / 邀请 / 接受申请）</span>';
-      }
-      h += '</div>';
-
-      if (WP.pick && WP.pick.flagId === f.flagId) h += wpPickerHtml(f);
-
-      h += '<div style="margin-top:12px"><label>见证申请</label>';
-      if (!f.applicants.length) {
-        h += '<div class="kv">暂无申请</div>';
-      } else {
-        h += '<table><tbody>' + f.applicants.map(function (a) {
-          var ops = '';
-          if (a.status === 'applied') {
-            ops = '<button class="ok" data-wp="app" data-act="accept" data-f="' + esc(f.flagId)
-              + '" data-u="' + esc(a.userId) + '"' + (f.canAccept ? '' : ' disabled title="名单已冻结"') + '>接受</button> '
-              + '<button class="ghost" data-wp="app" data-act="decline" data-f="' + esc(f.flagId)
-              + '" data-u="' + esc(a.userId) + '">拒绝</button>';
-          }
-          return '<tr><td>' + wpPersonName(a) + '</td><td class="kv">' + esc(fmtTime(a.appliedAt)) + '</td>'
-            + '<td>' + esc(a.statusText) + '</td><td>' + ops + '</td></tr>';
-        }).join('') + '</tbody></table>';
-      }
-      h += '</div>';
-    }
-
-    /* ---- 节点 ---- */
-    h += '<div style="margin-top:12px"><label>见证节点</label>';
     f.nodes.forEach(function (n) {
-      h += '<div style="border:1px solid var(--line);border-radius:8px;padding:10px;margin-bottom:8px;background:var(--card2)">';
+      h += '<div style="border:1px solid var(--line);border-radius:8px;padding:10px;margin-top:10px;background:var(--card2)">';
       h += '<div class="row" style="justify-content:space-between">'
         + '<div><b>节点 ' + n.index + '</b> <span class="kv">第 ' + n.day + ' 天 · ' + esc(fmtDate(n.date)) + '</span> '
         + '<span class="pill ' + (n.stateText === '见证中' ? 'warn' : '') + '">' + esc(n.stateText) + '</span> '
         + (n.auditText ? '<span class="pill warn">' + esc(n.auditText) + '</span>' : '') + '</div>'
-        /* ---- 人数统计：本节点应证总人数 / 已完成见证人数 ---- */
         + '<div><span class="pill">应证 ' + n.shouldTotal + ' 人</span> '
         + '<span class="pill ' + (n.shouldTotal && n.doneCount >= n.shouldTotal ? 'ok' : '') + '">已完成 ' + n.doneCount + ' 人</span></div>'
         + '</div>';
       if (n.checkinStatus === 'ok') {
-        h += '<div class="kv" style="margin-top:4px">判定截止：' + esc(fmtTime(n.deadlineAt)) + (n.closed ? '（已结束）' : '') + '</div>';
+        h += '<div class="kv" style="margin-top:4px">'
+          + (n.weight !== null ? '体重 ' + esc(n.weight) + 'kg　' : '')
+          + (n.note ? '备注：' + esc(n.note) + '　' : '')
+          + '判定截止：' + esc(fmtTime(n.deadlineAt)) + (n.closed ? '（已结束）' : '') + '</div>';
       }
+      if (n.checkinStatus !== 'none') h += wpPhotosHtml(n.photos);
       if (!n.votes.length) {
-        h += '<div class="kv" style="margin-top:6px">还没有已接受的见证人</div>';
+        h += '<div class="kv">还没有已接受的见证人</div>';
       } else {
-        h += '<table style="margin-top:6px"><tbody>' + n.votes.map(function (v) {
+        h += '<table><tbody>' + n.votes.map(function (v) {
           var cell;
           if (v.decision) {
             cell = wpDecisionPill(v.decision, v.decisionText) + (v.reason ? ' <span class="kv">' + esc(v.reason) + '</span>' : '');
@@ -1679,17 +1646,52 @@
           } else if (!v.isTest) {
             cell = '<span class="kv">待其本人判定（后台不替正式用户操作）</span>';
           } else {
-            cell = '<span class="kv">' + esc(n.stateText === '见证中' ? '—' : '暂不能判定') + '</span>';
+            cell = '<span class="kv">暂不能判定</span>';
           }
           return '<tr><td>' + wpPersonName(v) + '</td><td>' + cell + '</td></tr>';
         }).join('') + '</tbody></table>';
       }
       h += '</div>';
     });
-    h += '</div>';
+    return h + '</div>';
+  }
 
+  /** 「招募与邀请」页 */
+  function wpRecruitHtml(f) {
+    var h = '<div class="row" style="justify-content:space-between"><div><b>' + esc(f.title || '') + '</b> '
+      + '<span class="pill">' + esc(f.status) + '</span></div>'
+      + '<div class="kv">见证席 ' + f.acceptedCount + ' / ' + f.witnessMax + '</div></div>';
+    h += '<div style="margin-top:12px" class="row">';
+    if (f.recruit.open) {
+      h += '<span class="pill warn">招募中 · 截止 ' + esc(fmtTime(f.recruit.deadlineAt)) + '</span>';
+    } else if (f.canRecruit) {
+      h += '<button class="ghost" data-wp="recruit" data-f="' + esc(f.flagId) + '">发起招募</button>';
+    }
+    if (f.canInvite) {
+      h += '<button class="ghost" data-wp="pick" data-f="' + esc(f.flagId) + '">邀请见证人</button>';
+    }
+    if (!f.isPrep) {
+      h += '<span class="kv">筹备期已结束，名单已冻结，不能再招募 / 邀请 / 接受申请</span>';
+    }
     h += '</div>';
+    if (WP.pick && WP.pick.flagId === f.flagId) h += wpPickerHtml(f);
     return h;
+  }
+
+  /** 「见证申请」页 */
+  function wpApplicantsHtml(f) {
+    if (!f.applicants.length) return '<div class="empty">暂无见证申请</div>';
+    return '<table><thead><tr><th>申请人</th><th>时间</th><th>状态</th><th></th></tr></thead><tbody>' + f.applicants.map(function (a) {
+      var ops = '';
+      if (a.status === 'applied') {
+        ops = '<button class="ok" data-wp="app" data-act="accept" data-f="' + esc(f.flagId)
+          + '" data-u="' + esc(a.userId) + '"' + (f.canAccept ? '' : ' disabled title="名单已冻结"') + '>接受</button> '
+          + '<button class="ghost" data-wp="app" data-act="decline" data-f="' + esc(f.flagId)
+          + '" data-u="' + esc(a.userId) + '">拒绝</button>';
+      }
+      return '<tr><td>' + wpPersonName(a) + '</td><td class="kv">' + esc(fmtTime(a.appliedAt)) + '</td>'
+        + '<td>' + esc(a.statusText) + '</td><td>' + ops + '</td></tr>';
+    }).join('') + '</tbody></table>';
   }
 
   /** 邀请选人（全部用户：测试 + 正式） */
@@ -1733,37 +1735,61 @@
     var d = WP.data;
     var box = $('modalBox');
     var top = box.scrollTop;
+    var my = d.myFlag;
+    var pendingApps = my ? my.applicants.filter(function (a) { return a.status === 'applied'; }).length : 0;
+    var respondable = d.invites.filter(function (i) { return i.canRespond; }).length;
+    var todo = 0;
+    (my ? [my] : []).concat(d.asWitness).forEach(function (f) {
+      f.nodes.forEach(function (n) {
+        n.votes.forEach(function (v) { if (v.canVerdict) todo++; });
+      });
+    });
+
+    var TABS = [
+      { key: 'nodes', text: '见证节点', badge: todo },
+      { key: 'recruit', text: '招募与邀请', badge: 0 },
+      { key: 'apps', text: '见证申请', badge: pendingApps },
+      { key: 'invites', text: '收到的邀请', badge: respondable },
+    ];
+    if (!WP.tab) WP.tab = 'nodes';
+
     var h = '<div class="row" style="justify-content:space-between">'
       + '<h2 style="font-size:15px;margin:0">账号 ' + esc(d.account.accountNo) + ' · 见证 ' + esc(d.account.nickname || '') + '</h2>'
       + '<div class="row"><button class="ghost" data-wp="refresh">刷新</button><button class="ghost" data-wp="close">关闭</button></div></div>'
-      + '<div class="warnbox" style="margin-top:10px">本弹窗只用于测试账号：后台不能对正式用户执行招募、接受、判定等操作；正式用户在这里只展示。</div>';
+      + '<div class="kv" style="margin-top:6px">仅限测试账号操作；正式用户只展示，后台不替他们操作。</div>'
+      + '<div class="tabs">' + TABS.map(function (t) {
+        return '<button class="' + (WP.tab === t.key ? 'on' : '') + '" data-wp="tab" data-t="' + t.key + '">'
+          + t.text + (t.badge ? ' <span class="pill warn" style="padding:0 6px;margin-left:2px">' + t.badge + '</span>' : '') + '</button>';
+      }).join('') + '</div>';
 
-    h += '<div class="row" style="margin-bottom:10px"><label style="margin:0">判定理由（可选，作弊 / 存疑建议填写）</label>'
-      + '<input id="wpReason" style="max-width:360px" placeholder="比如：秤面读数与照片对不上"></div>';
-
-    h += '<h3 style="font-size:13px;margin:14px 0 8px">我发起的局</h3>';
-    h += d.myFlag ? wpFlagHtml(d.myFlag, true)
-      : '<div class="kv">这个账号当前没有进行中的局。先点「立FLAG」建局，再回来发起招募 / 邀请。</div>';
-
-    h += '<h3 style="font-size:13px;margin:14px 0 8px">我收到的见证邀请</h3>';
-    if (!d.invites.length) {
-      h += '<div class="kv">没有待回应的邀请</div>';
+    if (WP.tab === 'nodes') {
+      h += '<div class="row" style="margin-bottom:10px"><label style="margin:0">判定理由（可选）</label>'
+        + '<input id="wpReason" style="max-width:360px" placeholder="作弊 / 存疑建议填写，如：秤面读数与照片对不上"></div>';
+      var flags = (my ? [{ f: my, tag: '我的局' }] : []).concat(d.asWitness.map(function (f) { return { f: f, tag: '我见证的局' }; }));
+      if (!flags.length) {
+        h += '<div class="empty">这个账号当前没有进行中的局，也没有在见证的局</div>';
+      } else {
+        flags.forEach(function (x) {
+          h += '<div class="kv" style="margin:4px 0">' + x.tag + '</div>' + wpNodesHtml(x.f);
+        });
+      }
+    } else if (WP.tab === 'recruit') {
+      h += my ? wpRecruitHtml(my) : '<div class="empty">这个账号当前没有进行中的局。先点「立FLAG」建局，再回来发起招募 / 邀请。</div>';
+    } else if (WP.tab === 'apps') {
+      h += my ? wpApplicantsHtml(my) : '<div class="empty">这个账号当前没有进行中的局</div>';
     } else {
-      h += '<table><tbody>' + d.invites.map(function (i) {
-        var ops = i.canRespond
-          ? '<button class="ok" data-wp="respond" data-acc="1" data-f="' + esc(i.flagId) + '">接受</button> '
-          + '<button class="ghost" data-wp="respond" data-f="' + esc(i.flagId) + '">拒绝</button>'
-          : '<span class="kv">' + (i.expired ? '已过期' : '名单已冻结，不能再回应') + '</span>';
-        return '<tr><td><b>' + esc(i.title) + '</b> <span class="kv">发起人 ' + esc(i.ownerName) + '</span> ' + wpTag(i.ownerIsTest) + '</td>'
-          + '<td class="kv">' + esc(fmtTime(i.invitedAt)) + '</td><td>' + ops + '</td></tr>';
-      }).join('') + '</tbody></table>';
-    }
-
-    h += '<h3 style="font-size:13px;margin:14px 0 8px">我见证的局</h3>';
-    if (!d.asWitness.length) {
-      h += '<div class="kv">没有在见证的局</div>';
-    } else {
-      h += d.asWitness.map(function (f) { return wpFlagHtml(f, false); }).join('');
+      if (!d.invites.length) {
+        h += '<div class="empty">没有待回应的邀请</div>';
+      } else {
+        h += '<table><tbody>' + d.invites.map(function (i) {
+          var ops = i.canRespond
+            ? '<button class="ok" data-wp="respond" data-acc="1" data-f="' + esc(i.flagId) + '">接受</button> '
+            + '<button class="ghost" data-wp="respond" data-f="' + esc(i.flagId) + '">拒绝</button>'
+            : '<span class="kv">' + (i.expired ? '已过期' : '名单已冻结，不能再回应') + '</span>';
+          return '<tr><td><b>' + esc(i.title) + '</b> <span class="kv">发起人 ' + esc(i.ownerName) + '</span> ' + wpTag(i.ownerIsTest) + '</td>'
+            + '<td class="kv">' + esc(fmtTime(i.invitedAt)) + '</td><td>' + ops + '</td></tr>';
+        }).join('') + '</tbody></table>';
+      }
     }
 
     box.innerHTML = h;
@@ -1787,7 +1813,7 @@
       toast(okMsg || '已完成', 'ok');
       loadAccounts();
       return reloadWitnessPanel().then(function () {
-        if (WP && WP.pick) return wpLoadCandidates();
+        if (WP && WP.pick && WP.tab === 'recruit') return wpLoadCandidates();
       });
     }).catch(fail);
   }
@@ -1801,6 +1827,7 @@
 
     if (act === 'close') { closeModal(); loadAccounts(); return; }
     if (act === 'refresh') { reloadWitnessPanel(); return; }
+    if (act === 'tab') { WP.tab = t.getAttribute('data-t'); renderWitnessPanel(); return; }
     if (act === 'recruit') { wpPost('/witness/recruit', { flagId: f }, '招募已发布'); return; }
     if (act === 'pick') {
       WP.pick = { flagId: f, list: [], sel: {}, q: '', show: 'all' };

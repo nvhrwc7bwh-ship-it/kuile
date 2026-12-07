@@ -81,11 +81,10 @@ const REAL3 = 'usr_real_3';   /* 来报名、会被拒绝的正式用户 */
 const TESTERS = [OWNER, T2, T3, T4];
 const REALS = [REAL1, REAL2, REAL3];
 
+/* 跟业务一致：日期按 UTC 字符串算（utils.todayStr / addDays）*/
 function dayDate(day) {
-  const d = new Date();
-  d.setHours(0, 0, 0, 0);
-  d.setDate(d.getDate() - (PERIOD - day));
-  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  const u = require(path.join(root, 'src', 'utils'));
+  return u.addDays(u.todayStr(), -(PERIOD - day));
 }
 
 async function seedUsers() {
@@ -295,6 +294,25 @@ async function main() {
      VALUES (?, ?, ?, 30, ?, 70, 'http://x/p.jpg', '词', '', 'ok', 1, ?)`,
     [CK, FL, OWNER, dayDate(30), new Date()]
   );
+
+  await test('还没到的节点不展示；打卡照片随节点带出（主图 + 多图）', async function () {
+    const flagRow = await memDb.queryOne('SELECT * FROM flag WHERE id = ?', [FL]);
+    /* 假装这个局明天才开始 → 没有任何节点到了 */
+    const future = Object.assign({}, flagRow, {
+      start_date: require(path.join(root, 'src', 'utils')).addDays(require(path.join(root, 'src', 'utils')).todayStr(), 1),
+    });
+    const v = await panel.buildFlagView(future);
+    /* 只剩已经有打卡的第 4 个节点；没到、也没打卡的 3 个不展示 */
+    assert.deepStrictEqual(v.nodes.map(function (n) { return n.index; }), [4], '没到的节点不展示');
+
+    await memDb.execute(
+      `INSERT INTO checkin_photo (id, checkin_id, slot, photo_url) VALUES ('cp1', ?, 2, 'http://x/p2.jpg')`,
+      [CK]
+    );
+    const node = (await panel.getPanel('01')).myFlag.nodes.find(function (n) { return n.index === 4; });
+    assert.deepStrictEqual(node.photos, ['http://x/p.jpg', 'http://x/p2.jpg']);
+    assert.strictEqual(node.weight, 70);
+  });
 
   await test('统计：本节点应证 4 人（02/03/04 + 正式 REAL2），已完成 0 人；只有测试账号有判定按钮', async function () {
     const d = await panel.getPanel('01');
