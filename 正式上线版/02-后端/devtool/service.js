@@ -1514,7 +1514,7 @@ async function doCheckinByUrl(p) {
    *   · 没传 day → 按开始日算出今天是第几天（跟小程序「今天打卡」一致）
    *   · 没传 weight → 不写体重，交给 submitCheckin 里的 AI 识别（读不到时兜底）
    *   （批量打卡等老入口仍可显式传 day / weight，行为不变）*/
-  let day = day;
+  let day = Number(p.day);
   if (!Number.isInteger(day) || day < 1) {
     day = R.dayIndexOf(Number(f.period_days), String(f.start_date));
     if (day < 1 || day > Number(f.period_days)) {
