@@ -1,4 +1,5 @@
-<view class="page">
+<page-meta page-style="background-color:{{pageBg}};"></page-meta>
+<view class="page {{themeClass}}">
 
   <!-- ============ 模式一：见证席面板（我的判定任务）============
        demo: PAGES.verdict —— 一个 Flag 一张卡（witnessFlagCard）
@@ -12,9 +13,8 @@
            panel 渲染的是空占位，点不回去，用户被堵在页里出不来。 -->
       <view class="navbar-back" bindtap="onBack">‹</view>
       <text class="navbar-title">见证席面板</text>
-      <view class="navbar-action" style="margin-right:{{capsuleGap}}px">
-        <view class="nav-btn" bindtap="showApply">?</view>
-      </view>
+      <!-- 已在见证席面板：不再放 ? /「怎么成为见证席」；未入池时空态仍有「申请」入口 -->
+      <view class="navbar-side" style="margin-right:{{capsuleGap}}px"></view>
     </view>
 
     <!-- 空态：还没有待判的节点
@@ -71,8 +71,8 @@
           <text class="wf-prog-w">起始 {{item.startWeight}}kg → 目标 {{item.targetWeight}}kg</text>
         </view>
 
-        <!-- 节点条：我判到第几步了 -->
-        <scroll-view class="wf-steps" scroll-x="true">
+        <!-- 节点条：2/3/4 步一律整排拉满、居中均分（最多 4 步，不必横滑） -->
+        <view class="wf-steps wf-steps-n{{item.nodes.length}}">
           <view class="wf-step {{node.uiState}} {{node.uiState === 'wf-step-now' ? 'wf-step-tap' : ''}}"
                 wx:for="{{item.nodes}}" wx:for-item="node" wx:key="index"
                 bindtap="openPick" data-flag="{{item.flagId}}" data-node="{{node.index}}">
@@ -81,7 +81,7 @@
             <text class="wf-step-day">第 {{node.day}} 天</text>
             <view class="wf-step-flag wf-step-flag-done" wx:if="{{node.mine && node.uiState !== 'wf-step-now'}}">已判</view>
           </view>
-        </scroll-view>
+        </view>
 
         <!-- 聚焦点：轮到你判的那一步 -->
         <view class="wf-act" wx:if="{{item.pending}}">
@@ -188,7 +188,7 @@
   <view class="mask" wx:if="{{showPick}}" bindtap="closePick">
     <view class="sheet" catchtap="noop">
       <text class="sheet-title">你的判定</text>
-      <text class="sheet-sub">判定不可反悔，会公开并影响信用分</text>
+      <text class="sheet-sub">提交后不可撤销 · 会影响双方信用分</text>
 
       <view class="verdict-list">
         <view class="verdict-opt pass {{pickDecision === 'pass' ? 'on' : ''}}" bindtap="selectDecision" data-key="pass">
@@ -196,7 +196,7 @@
             <k-icon name="checkCircle" color="#3F7A58" size="30" />
           </view>
           <view class="verdict-main">
-            <text class="verdict-t">通过</text>
+            <text class="verdict-t">通过 <text class="verdict-delta">+2</text></text>
             <text class="verdict-d">打卡照和体重读数看着没问题</text>
           </view>
         </view>
@@ -205,7 +205,7 @@
             <k-icon name="alert" color="#A97108" size="30" />
           </view>
           <view class="verdict-main">
-            <text class="verdict-t">存疑</text>
+            <text class="verdict-t">存疑 <text class="verdict-delta muted">0</text></text>
             <text class="verdict-d">看不清、拿不准</text>
           </view>
         </view>
@@ -214,11 +214,12 @@
             <k-icon name="alert" color="#B03B40" size="30" />
           </view>
           <view class="verdict-main">
-            <text class="verdict-t">判作弊</text>
-            <text class="verdict-d">明显造假</text>
+            <text class="verdict-t">判作弊 <text class="verdict-delta">+3</text></text>
+            <text class="verdict-d">明显造假 · 坐实则对方判负 -30</text>
           </view>
         </view>
       </view>
+      <text class="verdict-tip">误判 -8 · 漏判 -5 · 判定不可反悔</text>
 
       <textarea class="textarea" placeholder="补充说明（可选）"
                 value="{{pickReason}}" bindinput="onReasonInput" maxlength="300"></textarea>

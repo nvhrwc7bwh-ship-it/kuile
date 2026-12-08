@@ -48,6 +48,121 @@
  *      套两层会出现双层阴影和双层圆角。
  * ------------------------------------------------------------------------- */
 
+/* 「得分明细 ›」+ 问号 */
+.credit-head-right {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+}
+
+.section-sub-link {
+  color: #FF6B00;
+}
+
+.credit-q {
+  width: 36rpx;
+  height: 36rpx;
+  border-radius: 50%;
+  border: 2rpx solid #D9CFC4;
+  color: #857A6F;
+  font-size: 22rpx;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+
+/* 信用分规则表 */
+.credit-rule-sheet .sheet-body {
+  padding-bottom: 0;
+}
+
+.cr-block {
+  margin: 0 36rpx 28rpx;
+}
+
+.cr-h {
+  display: block;
+  font-size: 24rpx;
+  font-weight: 650;
+  color: #4A423B;
+  margin-bottom: 12rpx;
+  text-align: center;
+}
+
+.cr-table {
+  border: 2rpx solid #F0E8E0;
+  border-radius: 16rpx;
+  overflow: hidden;
+  background: #FFFFFF;
+}
+
+.cr-tr {
+  display: flex;
+  align-items: center;
+  padding: 14rpx 12rpx;
+  border-bottom: 2rpx solid #F0E8E0;
+}
+
+.cr-tr:last-child {
+  border-bottom: none;
+}
+
+.cr-th {
+  background: #FDFAF7;
+}
+
+.cr-th .cr-c {
+  color: #857A6F;
+  font-weight: 600;
+  font-size: 20rpx;
+}
+
+.cr-c {
+  flex: 1;
+  font-size: 22rpx;
+  color: #1C1613;
+  text-align: center;
+  line-height: 1.3;
+}
+
+.cr-c.c-tier {
+  flex: 0.85;
+  font-weight: 650;
+}
+
+.cr-c.c-score {
+  flex: 1.15;
+}
+
+.cr-c.c-days {
+  flex: 0.9;
+}
+
+.cr-c.c-dep {
+  flex: 1.35;
+}
+
+.cr-c.c-ch {
+  flex: 2.2;
+  text-align: left;
+  padding-left: 16rpx;
+}
+
+.cr-c.c-delta {
+  flex: 0.8;
+  font-weight: 650;
+}
+
+.cr-tip {
+  display: block;
+  margin-top: 12rpx;
+  font-size: 20rpx;
+  color: #B3A79A;
+  line-height: 1.45;
+}
+
 .credit-panel {
   /* 让「信用分」四个区块之间有呼吸 */
   margin-bottom: 0;
@@ -162,6 +277,28 @@
   padding-right: 36rpx;
 }
 
+/* 「更多功能 / 法律与安全 / 我的记录」折叠：通栏，并和上方列表左缘对齐
+ *   · fold-list 全局有 -32rpx 负边距（为「卡内折叠」准备），在本页会顶出 section 留白、显得太靠边
+ *   · fold-btn 补与 .row 相同的左右内边距，和「我关注的人」等行的图标左缘对齐 */
+.page > .section .fold,
+.page > .section .fold-body,
+.page > .section .fold-inner,
+.page > .section .fold-list {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.page > .section .fold-list {
+  margin-left: 0;
+  margin-right: 0;
+}
+
+.page > .section .fold-btn {
+  padding-left: 32rpx;
+  padding-right: 32rpx;
+  box-sizing: border-box;
+}
+
 /* 资料卡：demo 里 .page 左右 18px + .me-card 自身 padding 18px，两层都在
    —— 这里只补【卡片外边距】36rpx，卡片内的 padding 保持 tokens 原样
       （.me-stats 用了 -36rpx 负边距做通栏，清掉 padding 会让它溢出卡片）。 */
@@ -171,3 +308,11 @@
 }
 
 /* ⚠️ 2026-12-07：右上角双按钮已删，编辑入口在头像上，不再需要 .navbar-action-multi */
+
+/* 法律与安全 · 版本号（右侧灰字，不可点） */
+.me-version-num {
+  font-size: 26rpx;
+  color: #857A6F;
+  flex-shrink: 0;
+  margin-left: 16rpx;
+}

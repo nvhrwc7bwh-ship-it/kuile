@@ -1,0 +1,36 @@
+<!--
+  亏了 · 正式上线版 · 得分明细
+  一行：原因 · 局名（可选） · 加减分 · 日期
+-->
+<page-meta page-style="background-color:{{pageBg}};"></page-meta>
+<view class="page {{themeClass}}">
+  <view class="status-bar" style="height:{{statusBarHeight}}px"></view>
+
+  <view class="navbar" style="top:{{statusBarHeight}}px">
+    <view class="navbar-back" bindtap="onBack">‹</view>
+    <text class="navbar-title">得分明细</text>
+    <view class="navbar-side" style="margin-right:{{capsuleGap}}px"></view>
+  </view>
+
+  <view class="section" wx:if="{{!loading && list.length > 0}}">
+    <view class="list">
+      <view class="row cl-row" wx:for="{{list}}" wx:key="id">
+        <view class="row-main">
+          <text class="row-title">{{item.title}}</text>
+          <text class="row-sub" wx:if="{{item.sub}}">{{item.sub}}</text>
+          <text class="cl-date">{{item.dateText}}</text>
+        </view>
+        <text class="cl-delta {{item.deltaCls}}">{{item.deltaText}}</text>
+      </view>
+    </view>
+  </view>
+
+  <view class="pad" wx:if="{{!loading && list.length === 0}}">
+    <view class="empty-hero">
+      <text class="empty-t">还没有得分记录</text>
+      <text class="empty-s">结算或见证入账后会出现在这里。</text>
+    </view>
+  </view>
+
+  <view class="loading-text" wx:if="{{loading}}">加载中…</view>
+</view>

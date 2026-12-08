@@ -1,4 +1,5 @@
-<view class="page">
+<page-meta page-style="background-color:{{pageBg}};"></page-meta>
+<view class="page {{themeClass}}">
   <view class="status-bar" style="height:{{statusBarHeight}}px"></view>
 
   <!-- 导航 -->
@@ -38,10 +39,10 @@
     <view class="pad">
       <!-- 引导条（demo: wiz-lead） -->
       <view class="wiz-lead">
-        <k-icon name="target" color="#9C4308" size="30" />
+        <view class="wiz-lead-ico"><k-icon name="target" color="#9C4308" size="30" /></view>
         <view class="wiz-lead-body">
-          <text class="wl-t">你在立一个<text class="em-b">可被公开验证的承诺</text></text>
-          <text>目标、周期、押金一经提交，<text class="em-b">不再允许调整</text>。</text>
+          <text class="wl-t">你在立一个<text class="em-b">可被公开验收的减重承诺</text></text>
+          <text class="wl-s">目标、周期、押金一经提交，<text class="em-b">不再允许调整</text>。</text>
         </view>
       </view>
 
@@ -52,10 +53,11 @@
         <view class="card">
           <view class="field">
             <view class="field-label">一句话目标 <text class="req">*</text></view>
-            <input class="input create-input" placeholder-class="create-ph"
-                   placeholder="例如：婚礼前瘦到能穿回西装"
-                   value="{{title}}" bindinput="onTitle" maxlength="60" />
-            <view class="field-hint">目标将展示在广场。</view>
+            <textarea class="textarea create-title" placeholder-class="create-ph"
+                      placeholder="例如：婚礼前瘦到能穿回西装"
+                      value="{{title}}" bindinput="onTitle" maxlength="30"
+                      auto-height show-confirm-bar="{{false}}" />
+            <text class="field-hint">目标将展示在广场</text>
           </view>
         </view>
       </view>
@@ -93,11 +95,11 @@
   <!-- ============ ② 立多久 ============ -->
   <block wx:elif="{{step === 2}}">
     <view class="pad">
-      <view class="wiz-lead wiz-lead-1line">
-        <k-icon name="calendar" color="#9C4308" size="30" />
+      <view class="wiz-lead">
+        <view class="wiz-lead-ico"><k-icon name="calendar" color="#9C4308" size="30" /></view>
         <view class="wiz-lead-body">
           <text class="wl-t">周期决定这局有多重</text>
-          <text class="wl-1line">周期越长，<text class="em-b">押金要求越高</text>，完成后<text class="em-b">增加的信用分越多</text>。</text>
+          <text class="wl-s">周期越长，<text class="em-b">押金要求越高</text>，完成后<text class="em-b">增加的信用分越多</text>。</text>
         </view>
       </view>
 
@@ -110,22 +112,23 @@
                 wx:for="{{periods}}" wx:key="days"
                 data-days="{{item.days}}" bindtap="selectPeriod">
             <text class="o-t">{{item.days}} 天</text>
-            <text class="o-s">{{item.allowed ? item.depositMin + '–' + item.depositMax + ' 元' : '信用分不够'}}</text>
+            <block wx:if="{{item.allowed}}">
+              <text class="o-s o-range">{{item.depositMin}}-{{item.depositMax}}</text>
+              <text class="o-s o-unit">元</text>
+            </block>
+            <text wx:else class="o-s">信用分不够</text>
           </view>
         </view>
 
-        <!-- 断卡次数说明（demo: note brand） -->
-        <view class="note note-brand note-inline">
-          <k-icon name="shield" color="#9C4308" size="28" />
-          <view class="note-body">
-            <text class="em-b">{{periodDays}} 天周期可断卡 {{currentPeriod.breakLimit}} 次</text>
-            <text> = 当天没打卡，12小时内没补卡。</text>
-          </view>
+        <!-- 断卡次数说明 -->
+        <view class="note note-brand note-inline note-break">
+          <text class="em-b">{{periodDays}} 天周期可断卡 {{currentPeriod.breakLimit}} 次</text>
+          <text> = 当天没打卡，12小时内没补卡。超过上限局提前结束。</text>
         </view>
-
         <view class="field-hint field-hint-block">
           以你现在的信用分（{{credit.score}} 分），能立的最长周期是
           <text class="em-b">{{maxPeriodDays}} 天</text>。
+          见证人越多，结算信用加减越高。
         </view>
       </view>
     </view>
@@ -141,12 +144,10 @@
   <block wx:else>
     <view class="pad">
       <view class="wiz-lead">
-        <k-icon name="wallet" color="#9C4308" size="30" />
+        <view class="wiz-lead-ico"><k-icon name="wallet" color="#9C4308" size="30" /></view>
         <view class="wiz-lead-body">
-          <text class="wl-t">押的不是钱，是对那个更好的自己的承诺</text>
-          <!-- ⚠️ 2026-12-06：isFree = 当前选中的是不是 0 元档
-               isNewbie = 这一局是不是新人保护（第一个 Flag） -->
-          <text wx:>完成目标，押金 <text class="em-b">100% 退还</text>。失败按信用比例扣收。</text>
+          <text class="wl-t">押金用来约束自己；达标全退</text>
+          <text class="wl-s">完成目标，押金 <text class="em-b">100% 退还</text>。失败按信用比例扣收。</text>
         </view>
       </view>
 
@@ -199,7 +200,7 @@
         <view class="list">
           <view class="row">
             <view class="row-icon">
-              <k-icon name="wechat" color="#FF6B00" size="32" />
+              <k-icon name="wechat" color="#07C160" size="32" />
             </view>
             <view class="row-main">
               <text class="row-title">微信支付</text>
@@ -210,7 +211,7 @@
       </view>
 
       <!-- 打钩确认：不可逆后果必须「读到才有效」 -->
-      <view class="check {{agreed ? 'check-on' : ''}}" bindtap="toggleAgree">
+      <view class="check create-agree {{agreed ? 'check-on' : ''}}" bindtap="toggleAgree">
         <view class="box">
           <k-icon wx:if="{{agreed}}" name="check" color="#FFFFFF" size="22" />
         </view>

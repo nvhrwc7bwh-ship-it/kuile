@@ -409,12 +409,12 @@ function wrapText(ctx, text, maxW, font) {
 function inviteCopy(p) {
   const days = p.days;
   const amt = Number(p.depositAmount) || 0;
-  const dep = amt > 0 ? ('押金 ' + amt + ' 元作为赌注') : '押金 0 元作为赌注';
-  const head = '我在「亏了」立下 ' + days + ' 天目标，' + dep +
-    '。诚邀你来当见证官，到点监督我是否达标。';
+  const dep = amt > 0 ? ('押金 ' + amt + ' 元') : '押金 0 元';
+  const head = '我立了 ' + days + ' 天减重目标，' + dep +
+    '。请你当见证席，到称重点帮我验收是否属实。认真判定会增加你的信用分。';
   return p.withQr
-    ? head + '扫码就位，一起看看我能不能守住这笔押金。'
-    : head + '来当我的见证官，一起看看我能不能守住这笔押金。';
+    ? head + '扫码就位。'
+    : head;
 }
 
 /* ---------------------------------------------------------------------------

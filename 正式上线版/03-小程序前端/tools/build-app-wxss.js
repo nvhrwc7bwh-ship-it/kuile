@@ -24,6 +24,7 @@ const MP_DIR = path.resolve(__dirname, '..');
 const SOURCES = [
   { file: 'styles/tokens.wxss', label: '设计令牌与共享组件（来自 demo/css/app.css）' },
   { file: 'styles/adapter.wxss', label: '小程序适配层（安全区 / 固定底栏 / 遮罩 / 旧类名兼容）' },
+  { file: 'styles/theme-yellow.wxss', label: '暖黄主题覆盖（.theme-yellow）' },
 ];
 const OUT = path.join(MP_DIR, 'app.wxss');
 
@@ -48,6 +49,7 @@ const HEAD = [
   ' * 【来源与顺序】',
   ' *   ① tokens  —— demo 视觉，放前面',
   ' *   ② adapter —— 小程序适配，放后面（同名类以适配层为准）',
+  ' *   ③ theme-yellow —— 配色切换：暖黄覆盖层',
   ' * ============================================================================ */',
 ];
 
@@ -71,6 +73,9 @@ function main() {
       process.exit(1);
     }
     let body = fs.readFileSync(p, 'utf8');
+    // 去掉 UTF-8 BOM（PowerShell/部分编辑器会写入），否则头部注释剥离失败，
+    // 中间残留 \uFEFF 会导致微信开发者工具报 WXSS 编译错误。
+    if (body.charCodeAt(0) === 0xFEFF) body = body.slice(1);
     // 去掉源文件自己的文件头注释（避免双层头）
     body = body.replace(/^\/\*[\s\S]*?\*\/\s*/, '');
 

@@ -867,34 +867,13 @@ function buildCreditPlan(approved, objs, witSet, verdicts) {
 
 /**
  * 给一个人入账信用分（带幂等：同一个人、同一局、同一事件、同一条打卡只入一次）
+ * 走 src/services/witnessCredit —— 同时写入进 App 到账卡队列。
  * @returns {Promise<number|null>} 实际入账分值；已入过账 / 用户不存在 → null
  */
 async function grantEventCredit(userId, flagId, event, checkinId, note) {
-  const ev = R.CREDIT_EVENTS[event];
-  if (!ev) return null;
-
-  const tag = '[' + checkinId + '] ';
-  const done = await db.query(
-    'SELECT id, note FROM credit_log WHERE user_id = ? AND flag_id = ? AND event = ?',
-    [userId, flagId, event]
-  );
-  if ((done || []).some(function (r) { return String(r.note || '').indexOf(tag) === 0; })) {
-    return null;
-  }
-
-  const u = await db.queryOne('SELECT credit_score FROM `user` WHERE id = ?', [userId]);
-  if (!u) return null;
-  const cur = Number(u.credit_score) || 0;
-  const next = R.applyCredit(cur, ev.raw);
-  const actual = next - cur;
-
-  await db.execute('UPDATE `user` SET credit_score = ? WHERE id = ?', [next, userId]);
-  await db.execute(
-    `INSERT INTO credit_log (id, user_id, flag_id, event, delta, raw_delta, tier_at, note)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    [newId('cl'), userId, flagId, event, actual, ev.raw, '', (tag + note).slice(0, 200)]
-  );
-  return actual;
+  const witnessCredit = require('../src/services/witnessCredit');
+  const r = await witnessCredit.grantEventCredit(userId, flagId, event, checkinId, note);
+  return r ? r.delta : null;
 }
 
 async function pushNotification(userId, type, title, content, flagId) {

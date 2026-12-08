@@ -17,7 +17,8 @@
     demo 的口径（需求规格 R2.5）：打卡照是【物证】，
     平台内公开、不打码 —— 打了码就失去了「物证」的意义。
 -->
-<view class="page">
+<page-meta page-style="background-color:{{pageBg}};"></page-meta>
+<view class="page {{themeClass}}">
   <view class="status-bar" style="height:{{statusBarHeight}}px"></view>
 
   <!-- 导航（demo: navRow「第 N 天 · MM-DD」） -->

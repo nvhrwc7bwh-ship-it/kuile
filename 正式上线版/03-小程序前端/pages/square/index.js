@@ -62,8 +62,8 @@ const STATUS_TEXT = {
   prep: '筹备中',
   running: '进行中',
   settling: '即将结算',
-  success: '挣了',
-  failed: '亏了',
+  success: '达标',
+  failed: '未达标',
   cancelled: '已取消',
 };
 

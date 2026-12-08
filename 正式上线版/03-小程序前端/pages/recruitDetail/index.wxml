@@ -16,7 +16,8 @@
     「已有见证席人数上限固定为 10 人，不区分目标或个人。」
     —— 所以这里不再按周期算坑位，一律 10。
 -->
-<view class="page">
+<page-meta page-style="background-color:{{pageBg}};"></page-meta>
+<view class="page {{themeClass}}">
   <view class="status-bar" style="height:{{statusBarHeight}}px"></view>
 
   <!-- 导航（demo: navRow('招募详情')） -->

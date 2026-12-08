@@ -7,16 +7,20 @@
  * 【结构对齐 demo: PAGES.checkinDone】
  *   ① 一个大圆勾 + 「打卡成功」+ 连续天数
  *   ② 三格数据（今日体重 / 累计变化 / 打卡天数）
- *   ③ 「刚刚也发了的人」
+ *   ③ 「刚刚也发了的人」（普通日；末日完成页不显示，避免抢戏）
  *   ④ 「回到首页」
  *
+ * 【⚠️ 2026-12-08 · 最后一天】
+ *   checkedDays === totalDays → 当成「这一局打卡走完了」：
+ *     · 文案改成励志恭喜（说到做到）
+ *     · 播一两波全屏轻量烟花
+ *     · 不挂「刚刚也发了的人」
+ *
  * 【⚠️ 数据来源】
- *   打卡提交后，后端返回的是刚写入的那条打卡记录。
- *   但这一页要展示的是【整局的当前状态】（累计体重、连续天数、进度），
- *   所以这里重新拉一次 GET /api/flags/:id —— 拿最新的那一版，
- *   而不是用提交接口的返回值拼一个半旧的快照。
+ *   打卡提交后重新拉 GET /api/flags/:id —— 拿整局最新状态。
  */
 const api = require('../../utils/api');
+const { buildFinaleBursts, finaleDurationMs } = require('../../utils/finaleFireworks');
 
 Page({
   data: {
@@ -26,11 +30,22 @@ Page({
     changedText: '0.0',
     milestoneText: '',
     others: [],
+    /* 最后一天完成态 */
+    isFinale: false,
+    navTitle: '打卡成功',
+    heroTitle: '打卡成功',
+    heroSub: '',
+    showFireworks: false,
+    finaleBursts: [],
   },
 
   onLoad(options) {
     this.setData({ flagId: options.id || '' });
     this.load();
+  },
+
+  onUnload() {
+    if (this._fwTimer) clearTimeout(this._fwTimer);
   },
 
   load() {
@@ -51,33 +66,54 @@ Page({
       const cur = Number(f.curWeight) || 0;
       const changed = (start - cur).toFixed(1);
 
+      const checked = Number(f.checkedDays) || 0;
+      const total = Number(f.totalDays) || 0;
+      const isFinale = total > 0 && checked >= total;
+      const streak = Number(f.streak) || checked;
+
       that.setData({
         loading: false,
         flag: f,
         changedText: changed,
+        isFinale: isFinale,
+        navTitle: isFinale ? '说到做到' : '打卡成功',
+        heroTitle: isFinale ? '说到做到' : '打卡成功',
+        heroSub: isFinale
+          ? (total + ' 天打卡全部完成。从第一天到最后一天，你没有缺席。')
+          : ('连续打卡 ' + streak + ' 天'),
       });
 
-      that.loadOthers();
+      if (isFinale) {
+        that.playFinaleFireworks();
+      } else {
+        that.loadOthers();
+      }
     }).catch(function () {
       that.setData({ loading: false });
     });
   },
 
+  /** 末日烟花：两波绽放，约 5 秒后收掉 */
+  playFinaleFireworks() {
+    const that = this;
+    if (this._fwTimer) clearTimeout(this._fwTimer);
+    this.setData({
+      showFireworks: true,
+      finaleBursts: buildFinaleBursts(),
+    });
+    this._fwTimer = setTimeout(function () {
+      that.setData({ showFireworks: false, finaleBursts: [] });
+    }, finaleDurationMs());
+  },
+
   /**
-   * 「刚刚也发了的人」
-   * ---------------------------------------------------------------------------
-   *   demo 里这块原来写死了三个假数据（阿May 56.1kg / 小美 67.4kg…），
-   *   后来改成扫【所有别人的局】挑最近打卡的那几个。
-   *   —— 正式版：拉广场列表，按最近打卡时间倒序，取前几个。
-   *   —— 没有真实数据就整块不显示（others 为空数组）——
-   *      空列表比假数据诚实。
+   * 「刚刚也发了的人」—— 仅普通打卡日
    */
   loadOthers() {
     const that = this;
     return api.get('/api/flags?view=latest&limit=10').then(function (res) {
       if (!res || res.code !== 0) return;
       const list = (res.data.list || []).filter(function (f) {
-        /* 排除自己立的那一局 */
         return f.id !== that.data.flagId;
       });
 
@@ -94,8 +130,6 @@ Page({
       /* 这一块失败不影响主流程 —— 静默跳过 */
     });
   },
-
-  /* ---------------- 跳转 ---------------- */
 
   goFlag(e) {
     const id = e.currentTarget.dataset.id;

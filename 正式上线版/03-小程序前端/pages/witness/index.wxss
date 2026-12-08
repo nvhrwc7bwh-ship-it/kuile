@@ -81,25 +81,36 @@
 /* ---------------------------------------------------------------------------
  * 三、节点条
  * ------------------------------------------------------------------------- */
-/* demo 的 .wf-steps 是横向滚动容器 —— 小程序要用 scroll-view 才能滚 */
+/* 2 / 3 / 4 步一律整排拉满、均分居中（覆盖 tokens 的横滑写法） */
 .wf-steps {
-  white-space: nowrap;
-  padding: 28rpx 20rpx 24rpx;
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  justify-content: space-evenly;
+  padding: 28rpx 24rpx 24rpx;
   border-top: 2rpx solid #F0E8E0;
   background: #F7F2ED;
+  width: 100%;
+  box-sizing: border-box;
+  overflow: hidden;
+  white-space: normal;
 }
 
-/* ⚠️ 节点条里每一步是【固定宽度横向排列】，不是【平分宽度】
- *   —— 30 天 / 90 天的局节点更多，平分会把节点名挤成两行。
- *   所以这里覆盖 tokens 里的 flex:1 1 0，改成固定宽度 + 不伸缩。 */
 .wf-step {
-  display: inline-block;
-  flex: 0 0 150rpx;
-  width: 150rpx;
-  vertical-align: top;
+  display: block;
+  flex: 1 1 0;
+  width: 0;
+  min-width: 0;
   text-align: center;
   position: relative;
-  padding: 0 6rpx;
+  padding: 0 12rpx;
+  box-sizing: border-box;
+}
+
+/* 2 步时略收两侧，避免两端贴边；点仍居中均分 */
+.wf-steps-n2 {
+  padding-left: 48rpx;
+  padding-right: 48rpx;
 }
 
 /* 节点条上的「已判」小徽章（demo 里是 .wf-step-flag.done，
@@ -200,6 +211,26 @@
 .verdict-main {
   flex: 1;
   min-width: 0;
+}
+
+.verdict-delta {
+  font-size: 24rpx;
+  font-weight: 700;
+  color: #FF6B00;
+  margin-left: 6rpx;
+}
+
+.verdict-delta.muted {
+  color: #B3A79A;
+  font-weight: 600;
+}
+
+.verdict-tip {
+  display: block;
+  margin: 8rpx 0 20rpx;
+  font-size: 22rpx;
+  color: #B3A79A;
+  line-height: 1.45;
 }
 
 /* ---------------------------------------------------------------------------

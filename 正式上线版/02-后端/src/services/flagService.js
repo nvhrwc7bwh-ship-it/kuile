@@ -588,6 +588,8 @@ async function getFlag(flagId, viewerId) {
     deposit: Number(f.deposit_amount),
     /* ⚠️ 押金在结算后会被清零 —— 详情页要显示「这局当时押了多少钱」 */
     depositPaid: Number(f.deposit_paid) || Number(f.deposit_amount),
+    /* 立局锁定的失败扣收比例（0~1）—— 取消弹窗算「将扣约 ¥X」用 */
+    failRate: Number(f.deposit_rate) || 0,
     depositStatus: f.deposit_status,
     checkedDays: f.checked_days,
     streak: f.streak,

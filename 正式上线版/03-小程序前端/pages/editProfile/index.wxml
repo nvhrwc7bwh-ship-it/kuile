@@ -18,7 +18,8 @@
     —— k-picker 就是它的封装（长得跟 demo 的 .select 一样），
        选完通过 change 事件把值回传给页面。
 -->
-<view class="page">
+<page-meta page-style="background-color:{{pageBg}};"></page-meta>
+<view class="page {{themeClass}}">
   <view class="status-bar" style="height:{{statusBarHeight}}px"></view>
 
   <!-- 导航（demo: navRow('编辑资料')） -->
@@ -141,6 +142,6 @@
   </view>
 
   <view class="sticky-cta">
-    <button class="btn block" bindtap="save" hover-class="btn-hover">保存</button>
+    <button class="btn btn-primary btn-block btn-cta-sm" bindtap="save" hover-class="btn-hover">保存</button>
   </view>
 </view>

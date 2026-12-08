@@ -1,0 +1,39 @@
+/* ============================================================================
+ * 得分明细 · 本页专属（字少、不杂）
+ * ========================================================================== */
+
+.page > .section {
+  padding-left: 36rpx;
+  padding-right: 36rpx;
+}
+
+.cl-row {
+  align-items: center;
+}
+
+.cl-date {
+  display: block;
+  margin-top: 6rpx;
+  font-size: 20rpx;
+  color: #B3A79A;
+}
+
+.cl-delta {
+  flex: 0 0 auto;
+  font-size: 30rpx;
+  font-weight: 700;
+  letter-spacing: -0.5rpx;
+  margin-left: 16rpx;
+}
+
+.cl-delta.up {
+  color: #FF6B00;
+}
+
+.cl-delta.down {
+  color: #9A3236;
+}
+
+.cl-delta.zero {
+  color: #B3A79A;
+}

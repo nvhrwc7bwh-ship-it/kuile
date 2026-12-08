@@ -24,7 +24,8 @@
     —— 所以整行是 <button class="row fm-share">，
        靠 index.wxss 的 .fm-share 把按钮的默认外观洗掉。
 -->
-<view class="page">
+<page-meta page-style="background-color:{{pageBg}};"></page-meta>
+<view class="page {{themeClass}}">
   <view class="status-bar" style="height:{{statusBarHeight}}px"></view>
 
   <!-- 导航（demo: navRow('我的 Flag')） -->

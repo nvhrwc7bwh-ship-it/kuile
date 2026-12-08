@@ -13,18 +13,18 @@
     如果这里另起一套（.user-card / .u-avatar），
     用户会以为这是两个不同的产品 —— 用户口径明确反对。
 -->
-<view class="page">
+<page-meta page-style="background-color:{{pageBg}};"></page-meta>
+<view class="page {{themeClass}}">
 
   <view class="status-bar" style="height:{{statusBarHeight}}px"></view>
 
   <!-- ============ 导航栏 ============
-       ⚠️ 2026-12-07：标题固定「Ta 的主页」，不再写昵称 ——
-          资料卡里已有名字，顶栏再写一遍会重复。 -->
+       顶栏不写标题：资料卡里已有名字，再写会重复。 -->
   <view class="navbar" style="top:{{statusBarHeight}}px">
     <view class="navbar-back" bindtap="onBack">
       <k-icon name="chevL" color="#1C1613" size="32" />
     </view>
-    <text class="navbar-title">Ta 的主页</text>
+    <text class="navbar-title"></text>
     <view class="navbar-action" style="margin-right:{{capsuleGap}}px"></view>
   </view>
 
@@ -43,7 +43,9 @@
         </view>
         <view class="me-info">
           <text class="me-name">{{user.name}}</text>
-          <text class="me-id">ID：{{user.userCode || '—'}}</text>
+          <view class="me-id" catchtap="copyUserCode">
+            <text>ID：</text><text class="me-id-code">{{user.userCode || '—'}}</text>
+          </view>
           <view class="me-sub">
             <text wx:if="{{user.gender}}">{{user.gender}}</text>
             <text wx:if="{{user.age}}">{{user.age}}岁</text>
@@ -93,7 +95,7 @@
           <text class="credit-v-tier {{credit.tierCls}}">{{credit.tierName}}</text>
         </view>
         <text class="credit-lv" wx:if="{{credit.atTop}}">已到顶</text>
-        <text class="credit-lv" wx:else>距下一等级还差 {{credit.gap}} 分</text>
+        <text class="credit-next-hint" wx:else>{{credit.nextHint || ('距下一等级还差 ' + credit.gap + ' 分')}}</text>
         <view class="bar">
           <view style="width: {{credit.percent}}%"></view>
         </view>
@@ -111,7 +113,7 @@
       <view class="list">
         <view class="row">
           <view class="row-icon">
-            <k-icon name="gavel" color="#FF6B00" size="28" />
+            <k-icon name="gavel" color="#1C1613" size="28" />
           </view>
           <view class="row-main">
             <text class="row-title">当过见证席</text>
@@ -121,7 +123,7 @@
         </view>
         <view class="row">
           <view class="row-icon">
-            <k-icon name="scale2" color="#FF6B00" size="28" />
+            <k-icon name="scale2" color="#1C1613" size="28" />
           </view>
           <view class="row-main">
             <text class="row-title">完整监督</text>
@@ -131,7 +133,7 @@
         </view>
         <view class="row">
           <view class="row-icon">
-            <k-icon name="checkCircle" color="#FF6B00" size="28" />
+            <k-icon name="checkCircle" color="#1C1613" size="28" />
           </view>
           <view class="row-main">
             <text class="row-title">判定成立率</text>

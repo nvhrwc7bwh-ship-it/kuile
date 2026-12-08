@@ -21,7 +21,8 @@
     —— 按钮本身是真能用的（wx.saveImageToPhotosAlbum），
        不是占位。
 -->
-<view class="page">
+<page-meta page-style="background-color:{{pageBg}};"></page-meta>
+<view class="page {{themeClass}}">
   <view class="status-bar" style="height:{{statusBarHeight}}px"></view>
 
   <!-- 导航（demo: navRow('立据凭证')） -->
@@ -80,7 +81,7 @@
 
       <view class="note">
         <text class="em-b">这张凭证会更新结局。</text>
-        发起后「立据」页持续更新，最终显示：挣了 / 亏了。
+        发起后「立据」页持续更新，最终显示：达标 / 未达标。
       </view>
     </view>
 

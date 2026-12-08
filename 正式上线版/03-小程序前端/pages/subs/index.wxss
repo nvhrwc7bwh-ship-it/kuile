@@ -44,6 +44,53 @@
   align-items: flex-end;
   gap: 12rpx;
   flex: 0 0 auto;
+  max-width: 180rpx;
+}
+
+/* 小程序 button 默认拉满宽，会把左边标题挤没 —— 收成贴字小号 */
+.sub-right .btn {
+  width: auto !important;
+  min-width: 0 !important;
+  max-width: 180rpx;
+  height: 52rpx !important;
+  min-height: 52rpx !important;
+  padding: 0 18rpx !important;
+  font-size: 22rpx !important;
+  line-height: 52rpx !important;
+  border-radius: 14rpx !important;
+  box-sizing: border-box;
+  white-space: nowrap;
+}
+
+/* --------------------------------------------------------------------------
+ * 「已结束」分区：和上面进行中拉开层次
+ *   · 顶部细分割线 + 略淡的行
+ *   · 不抢「进行中」的注意力
+ * --------------------------------------------------------------------- */
+.section-done {
+  margin-top: 12rpx;
+  padding-top: 8rpx;
+  border-top: 2rpx solid #EDE4DA;
+}
+
+.section-done .section-title {
+  color: #8A7D70;
+}
+
+.section-done .section-sub {
+  color: #B3A79A;
+}
+
+.sub-row-done {
+  opacity: 0.72;
+}
+
+.sub-row-done .row-title {
+  color: #5C534A;
+}
+
+.list-done .bar-fill {
+  opacity: 0.55;
 }
 
 /* --------------------------------------------------------------------------

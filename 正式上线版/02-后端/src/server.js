@@ -188,6 +188,14 @@ async function tick() {
   } catch (e) {
     logger.error('社交增强任务失败', { err: e.message, stack: e.stack });
   }
+
+  /* 见证信用：无争议判定窗关 → pass +2 / 漏判 −5，并写入到账卡队列 */
+  try {
+    const witnessCredit = require('./services/witnessCredit');
+    await witnessCredit.settleClosedWindows();
+  } catch (e) {
+    logger.error('见证信用扫窗失败', { err: e.message, stack: e.stack });
+  }
 }
 
 let timer = null;

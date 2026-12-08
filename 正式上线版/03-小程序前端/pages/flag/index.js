@@ -13,9 +13,24 @@
  *   派生出来的展示层数据。放在 JS 里算，WXML 就只负责「显示什么」。
  */
 const api = require('../../utils/api');
+const store = require('../../utils/store');
+const { EMOJIS } = require('../../utils/emojis');
+const { buildFinaleBursts, finaleDurationMs } = require('../../utils/finaleFireworks');
 
 /** 日历表头 */
 const CAL_WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六'];
+
+/** 留言最长 300 字（与后端一致）；表情按 JS 字符串长度计 */
+const MSG_MAX = 300;
+
+/** 在光标处插入表情 */
+function insertAtCursor(text, cursor, emoji) {
+  const src = text || '';
+  const pos = cursor == null ? src.length : Math.max(0, Math.min(cursor, src.length));
+  const next = src.slice(0, pos) + emoji + src.slice(pos);
+  if (next.length > MSG_MAX) return null;
+  return { text: next, cursor: pos + emoji.length };
+}
 
 /**
  * COS 缩略图 URL
@@ -65,6 +80,14 @@ function settledText(ts) {
   return (d.getMonth() + 1) + '月' + d.getDate() + '日';
 }
 
+/** 「今日 MM-DD 未打卡」—— 空态占位统一口径 */
+function todayMissLabel(d) {
+  const x = d || new Date();
+  const mm = ('0' + (x.getMonth() + 1)).slice(-2);
+  const dd = ('0' + x.getDate()).slice(-2);
+  return '今日' + mm + '-' + dd + '未打卡';
+}
+
 Page({
   data: {
     flagId: '',
@@ -75,6 +98,7 @@ Page({
     progress: 0,
     todayPhotos: [],
     todayNote: '',
+    todayMissText: todayMissLabel(),
     /* ⚠️【按天分组的打卡照 + 生活照】—— 折叠区展开后显示这个
      *   每项 = 一天：3+1 格式（生活照优先、打卡照排最后）+ 体重 + 断卡标记
      *   dayRows = 全量（倒排，最近在上）
@@ -96,10 +120,22 @@ Page({
      *   点「加载更多」每次 +PAGE_DAYS 天 */
     showDays: FIRST_SHOW_DAYS,
     messageInput: '',
+    messageCursor: 0,
+    showMsgEmoji: false,
+    emojis: EMOJIS,
     replyTo: null,
     replyText: '',
+    replyCursor: 0,
+    showReplyEmoji: false,
     showReplyBox: false,
     showWitnessList: false,
+
+    /* 本人成功结算 · 胜利感（2026-12-08）
+     *   押金文案不改（通知里说）；按钮不改；只改结果区 + 烟花 + 橙卡 */
+    settleVictory: false,
+    settleVictorySub: '',
+    showVictoryFw: false,
+    victoryBursts: [],
     showVerdict: false,
     showMsg: false,
     /* 点赞烟花 */
@@ -126,11 +162,15 @@ Page({
     msgScrollTop: 0,
     tickerIndex: 0,
 
-    /* ⚠️ 2026-12-07：围观者申请当见证席
-     *   joinStatus: '' | applied | invited | accepted
-     *   canJoinWitness: 筹备期 + 非本人 + 还没参与 */
+    /* ⚠️ 2026-12-08：分享/扫码进筹备期 → 邀请落地页（直通加入）
+     *   inviteLanding: 筹备期 + 非本人 → 不进普通详情
+     *   inviteJoined: 已是见证席 → 成功态
+     *   slotsFull: 坑位满且自己还没进 → 按钮灰掉 */
+    inviteLanding: false,
+    inviteJoined: false,
+    slotsFull: false,
     joinStatus: '',
-    joinBtnText: '我想当见证',
+    joinBtnText: '接受，当见证',
     canJoinWitness: false,
     joining: false,
   },
@@ -156,6 +196,7 @@ Page({
 
   onUnload() {
     if (this.tickerTimer) clearInterval(this.tickerTimer);
+    if (this._victoryFwTimer) clearTimeout(this._victoryFwTimer);
   },
 
   load() {
@@ -175,54 +216,96 @@ Page({
        *   那时 index 还没定义，拿不到 → 截断失效（全量都渲染）。
        *   —— visibleDayRows 是「当前该渲染的那几行」。 */
       d.visibleDayRows = (d.dayRows || []).slice(0, that.data.showDays);
+
+      /* 本人 + 成功：结果区改励志胜利态（押金句 / 分享按钮不动） */
+      const f = d.flag || {};
+      const settleVictory = !!(f.isMine && f.status === 'success');
+      const total = Number(f.totalDays) || Number(f.days) || 0;
+      d.settleVictory = settleVictory;
+      d.settleVictorySub = settleVictory
+        ? (total + ' 天打卡全部完成。从第一天到最后一天，你没有缺席。')
+        : '';
+
+      /* 筹备期外人：先挂上邀请落地，避免闪一下普通详情 */
+      const raw = res.data || {};
+      d.inviteLanding = !!(raw && !raw.isMine && raw.status === 'prep');
       that.setData(Object.assign({ loading: false }, d));
-      return that.loadJoinState(res.data);
+      if (settleVictory) that.playVictoryFireworksOnce();
+      return that.loadJoinState(raw);
     }).catch(function () {
       that.setData({ loading: false });
     });
   },
 
   /**
+   * 本人成功结算进页播烟花 —— 同一页面实例只播一次
+   * （onShow 会反复 load，不能每次都炸）
+   */
+  playVictoryFireworksOnce() {
+    if (this._victoryFwPlayed) return;
+    this._victoryFwPlayed = true;
+    const that = this;
+    if (this._victoryFwTimer) clearTimeout(this._victoryFwTimer);
+    const opt = { short: true };
+    this.setData({
+      showVictoryFw: true,
+      victoryBursts: buildFinaleBursts(opt),
+    });
+    this._victoryFwTimer = setTimeout(function () {
+      that.setData({ showVictoryFw: false, victoryBursts: [] });
+    }, finaleDurationMs(opt));
+  },
+
+  /**
    * 拉「我能不能当这一局的见证席」
    * ---------------------------------------------------------------------------
-   *   只对【别人的筹备中局】有意义。
-   *   复用 GET /api/witness/recruit/:flagId 的 myStatus：
-   *     '' / applied / invited / accepted
+   *   只对【别人的筹备中局】有意义 → 进入邀请落地页。
+   *   复用 GET /api/witness/recruit/:flagId 的 myStatus / slotsFull。
    */
   loadJoinState(flag) {
     const that = this;
     if (!flag || flag.isMine || flag.status !== 'prep') {
       this.setData({
+        inviteLanding: false,
+        inviteJoined: false,
+        slotsFull: false,
         canJoinWitness: false,
         joinStatus: '',
-        joinBtnText: '我想当见证',
+        joinBtnText: '接受，当见证',
       });
       return Promise.resolve();
     }
     return api.get('/api/witness/recruit/' + this.data.flagId).then(function (res) {
       const d = (res && res.code === 0 && res.data) ? res.data : {};
       const status = d.myStatus || '';
-      const textMap = {
-        applied: '待通过',
-        invited: '待回应',
-        accepted: '你已是见证席',
-      };
+      const joined = status === 'accepted';
+      /* applied / invited 在分享链路也会被 join-flag 直通改成 accepted；
+         落地页仍允许点「接受，当见证」完成直通 */
+      const slotsFull = !!(d.slotsFull) && !joined;
+      let btn = '接受，当见证';
+      if (joined) btn = '你已是见证席';
+      else if (slotsFull) btn = '见证席已满';
       that.setData({
+        inviteLanding: true,
+        inviteJoined: joined,
+        slotsFull: slotsFull,
         joinStatus: status,
-        joinBtnText: textMap[status] || '我想当见证',
-        /* 没参与过才能点；招募没开也没关系 —— join-flag 会自动开 */
-        canJoinWitness: !status,
+        joinBtnText: btn,
+        canJoinWitness: !joined && !slotsFull,
       });
     }).catch(function () {
       that.setData({
+        inviteLanding: true,
+        inviteJoined: false,
+        slotsFull: false,
         canJoinWitness: true,
         joinStatus: '',
-        joinBtnText: '我想当见证',
+        joinBtnText: '接受，当见证',
       });
     });
   },
 
-  /** 申请当见证席（扫码进详情后的主操作） */
+  /** 接受当见证席（分享落地 → 立刻加入，不必等发起人） */
   joinAsWitness() {
     const that = this;
     if (!this.data.canJoinWitness || this.data.joining) return;
@@ -230,12 +313,23 @@ Page({
     api.post('/api/witness/join-flag', { flagId: this.data.flagId }).then(function (res) {
       that.setData({ joining: false });
       if (res && res.code === 0) {
-        wx.showToast({ title: '报名成功，等待发起人接受', icon: 'none' });
-        that.loadJoinState(that.data.flag);
+        that.setData({
+          inviteJoined: true,
+          canJoinWitness: false,
+          joinStatus: 'accepted',
+          joinBtnText: '你已是见证席',
+        });
       }
     }).catch(function () {
       that.setData({ joining: false });
+      /* 满员 / 冲突：刷新一次状态 */
+      that.loadJoinState(that.data.flag);
     });
+  },
+
+  /** 邀请落地 / 成功态：回首页（不要 navigateBack，分享进来会退到微信） */
+  goHomeFromInvite() {
+    wx.switchTab({ url: '/pages/index/index' });
   },
 
   /* =======================================================================
@@ -345,7 +439,8 @@ Page({
          *   —— 原来显示「第 N 天」，现在显示「12-03」这种月日。
          *   dateText 是在这里算好（JS 侧），WXML 只管显示。 */
         dateText: fmtMdShort(c.date),
-        weightText: c.weight ? (Number(c.weight).toFixed(1) + 'kg') : '',
+        /* 日历行不展示体重，改展示当日打卡留言；没有就空着 */
+        noteText: (c.note && String(c.note).trim()) || '',
         missed: missed,
         makeup: !!c.isMakeup,
         photos: ckPhotos,
@@ -405,11 +500,15 @@ Page({
      *   而「有没有人判过」这个事实本身不泄露任何人的选择。
      *   所以这里只说「判过了」，不说「判成什么」。
      */
+    /* ⚠️ 2026-12-08：T0 独自打卡 —— 不挂「待见证 / 未开始 / 已见证」
+     *   没有见证席，这些徽标会误导；区块副标题写一次「不需要见证」即可。 */
+    const isSoloTier = f.tier === 'T0';
     f.nodes = (f.nodes || []).map(function (n) {
       return Object.assign({}, n, {
-        witnessBadge: buildWitnessBadge(n),
+        witnessBadge: isSoloTier ? null : buildWitnessBadge(n),
       });
     });
+    f.isSoloTier = isSoloTier;
 
     /* ⚠️ 2026-12-05：留言列表的展示层加工
      *   · atText   —— 时间格式化（今天/昨天/今年/往年）
@@ -446,6 +545,7 @@ Page({
       progress,
       todayPhotos,
       todayNote: (todayCk && todayCk.note) || '',
+      todayMissText: todayMissLabel(),
       dayRows,
       breakText,
       breakDanger,
@@ -608,6 +708,30 @@ Page({
 
   toggleWatch() {
     const that = this;
+    const f = this.data.flag || {};
+    /* 首次点「监督」：先说明监督 ≠ 见证 */
+    if (!f.isSupervising) {
+      let seen = false;
+      try { seen = !!wx.getStorageSync('superviseIntroSeen'); } catch (e) { seen = false; }
+      if (!seen) {
+        wx.showModal({
+          title: '监督这一局',
+          content: '监督席只能查看进展、接收提醒，没有判定权，也不参与押金分成。\n判定权只在见证席。',
+          confirmText: '开始监督',
+          success: function (r) {
+            if (!r.confirm) return;
+            try { wx.setStorageSync('superviseIntroSeen', 1); } catch (e) {}
+            that._doWatch();
+          },
+        });
+        return;
+      }
+    }
+    this._doWatch();
+  },
+
+  _doWatch() {
+    const that = this;
     api.post('/api/social/flags/' + this.data.flagId + '/watch', {}).then(function (res) {
       if (res && res.code === 0) that.load();
     });
@@ -622,6 +746,8 @@ Page({
   },
 
   openVerdictSummary(e) {
+    /* T0 没有见证席，点开半屏没有可看的汇总 */
+    if (this.data.flag && this.data.flag.isSoloTier) return;
     const idx = Number(e.currentTarget.dataset.index);
     const node = (this.data.flag.nodes || [])[idx];
     if (!node) return;
@@ -644,31 +770,73 @@ Page({
   },
 
   openMsgSheet() {
-    this.setData({ showMsg: true });
+    this.setData({ showMsg: true, showMsgEmoji: false });
   },
 
   closeMsg() {
-    this.setData({ showMsg: false });
+    this.setData({ showMsg: false, showMsgEmoji: false });
   },
 
   /**
-   * 点击图片 → 放大预览
+   * 点击图片 → 放大预览（同日多图可左右滑）
    * ---------------------------------------------------------------------------
    * ⚠️ 2026-12-04：用【原图 URL】放大，不用缩略图。
-   *   缩略图是 320px 的（thumb() 拼的），放大会糊。
-   *   所以 <image> 的 src 用缩略图，data-raw 带原图。
-   *   —— data-src 是旧字段（保留兼容），优先取 data-raw。
+   * ⚠️ 2026-12-08：一天最多 4 张（生活照 + 打卡照）——
+   *   点任意一张，urls 传入【当天全部原图】，微信预览里左右滑看下一张。
+   *   空位虚线框不绑点击，不会进预览列表。
    */
   previewPhoto(e) {
     const raw = e.currentTarget.dataset.raw || e.currentTarget.dataset.src;
     if (!raw) return;
-    wx.previewImage({ urls: [raw], current: raw });
+
+    const group = e.currentTarget.dataset.group;
+    let urls = [];
+
+    if (group === 'today') {
+      urls = (this.data.todayPhotos || []).map(function (p) { return p.raw; }).filter(Boolean);
+    } else if (group === 'day') {
+      const day = e.currentTarget.dataset.day;
+      const rows = this.data.dayRows || [];
+      const row = rows.filter(function (r) { return String(r.day) === String(day); })[0];
+      urls = ((row && row.photos) || []).map(function (p) { return p.raw; }).filter(Boolean);
+    }
+
+    if (!urls.length) urls = [raw];
+    /* current 必须在 urls 里，否则部分机型左右滑异常 */
+    if (urls.indexOf(raw) < 0) urls = [raw].concat(urls);
+
+    wx.previewImage({ urls: urls, current: raw });
   },
 
   /* ---------------- 留言 ---------------- */
 
   onMessageInput(e) {
-    this.setData({ messageInput: e.detail.value });
+    this.setData({
+      messageInput: e.detail.value,
+      messageCursor: e.detail.cursor != null ? e.detail.cursor : (e.detail.value || '').length,
+    });
+  },
+
+  onMessageFocus() {
+    /* 切回键盘时收起表情面板（对齐微信） */
+    if (this.data.showMsgEmoji) this.setData({ showMsgEmoji: false });
+  },
+
+  toggleMsgEmoji() {
+    const open = !this.data.showMsgEmoji;
+    this.setData({ showMsgEmoji: open });
+    if (open) wx.hideKeyboard();
+  },
+
+  insertMsgEmoji(e) {
+    const emoji = e.currentTarget.dataset.emoji;
+    if (!emoji) return;
+    const r = insertAtCursor(this.data.messageInput, this.data.messageCursor, emoji);
+    if (!r) {
+      wx.showToast({ title: '最多 300 字', icon: 'none' });
+      return;
+    }
+    this.setData({ messageInput: r.text, messageCursor: r.cursor });
   },
 
   sendMessage() {
@@ -683,7 +851,7 @@ Page({
       anonymous: false,
     }).then(function (res) {
       if (res && res.code === 0) {
-        that.setData({ messageInput: '' });
+        that.setData({ messageInput: '', messageCursor: 0, showMsgEmoji: false });
         that.load().then(function () {
           /* ⚠️ 2026-12-05：滚到最上面（第一条）
            *   留言是倒序的 —— 最新的在列表【顶部】。
@@ -724,16 +892,48 @@ Page({
     this.setData({
       replyTo: e.currentTarget.dataset.id,
       replyText: '',
+      replyCursor: 0,
+      showReplyEmoji: false,
       showReplyBox: true,
     });
   },
 
   closeReply() {
-    this.setData({ showReplyBox: false, replyTo: null, replyText: '' });
+    this.setData({
+      showReplyBox: false,
+      replyTo: null,
+      replyText: '',
+      replyCursor: 0,
+      showReplyEmoji: false,
+    });
   },
 
   onReplyInput(e) {
-    this.setData({ replyText: e.detail.value });
+    this.setData({
+      replyText: e.detail.value,
+      replyCursor: e.detail.cursor != null ? e.detail.cursor : (e.detail.value || '').length,
+    });
+  },
+
+  onReplyFocus() {
+    if (this.data.showReplyEmoji) this.setData({ showReplyEmoji: false });
+  },
+
+  toggleReplyEmoji() {
+    const open = !this.data.showReplyEmoji;
+    this.setData({ showReplyEmoji: open });
+    if (open) wx.hideKeyboard();
+  },
+
+  insertReplyEmoji(e) {
+    const emoji = e.currentTarget.dataset.emoji;
+    if (!emoji) return;
+    const r = insertAtCursor(this.data.replyText, this.data.replyCursor, emoji);
+    if (!r) {
+      wx.showToast({ title: '最多 300 字', icon: 'none' });
+      return;
+    }
+    this.setData({ replyText: r.text, replyCursor: r.cursor });
   },
 
   sendReply() {
@@ -786,9 +986,13 @@ Page({
 
   cancelFlag() {
     const that = this;
+    const f = this.data.flag || {};
+    const content = cancelLossText(f);
     wx.showModal({
       title: '取消这个 Flag',
-      content: '取消即视为失败，押金将按约定比例扣除。确定吗？',
+      content: content,
+      confirmText: '确定取消',
+      confirmColor: '#C9302D',
       success: function (res) {
         if (!res.confirm) return;
         api.post('/api/flags/' + that.data.flagId + '/cancel', {}).then(function (r) {
@@ -798,6 +1002,22 @@ Page({
           }
         });
       },
+    });
+  },
+
+  /** 断卡上限说明（日历折叠条右侧） */
+  showBreakRule() {
+    const f = this.data.flag || {};
+    const limit = Number(f.breakLimit) || 0;
+    const used = Number(f.breaks) || 0;
+    const body = limit <= 0
+      ? '这一局不能断卡：当天没打卡且 12 小时内没补卡，即判失败。'
+      : ('这一局最多断卡 ' + limit + ' 次（已用 ' + used + ' 次）。\n断卡 = 当天没打卡，且 12 小时内没补卡。\n超过上限，Flag 提前结束。');
+    wx.showModal({
+      title: '断卡规则',
+      content: body,
+      showCancel: false,
+      confirmText: '知道了',
     });
   },
 
@@ -846,15 +1066,18 @@ Page({
   },
 
   onShareAppMessage() {
-    const f = this.data.flag;
     return {
-      title: f ? f.title : '亏了 · 公开立减肥目标',
+      title: '请你当见证：帮我看秤是否属实，认真判加你的信用',
       path: '/pages/flag/index?id=' + this.data.flagId,
     };
   },
 
-  /** 返回上一页 */
+  /** 返回：邀请落地走首页；其它走上一页 */
   onBack() {
+    if (this.data.inviteLanding) {
+      this.goHomeFromInvite();
+      return;
+    }
     wx.navigateBack();
   },
 
@@ -937,6 +1160,76 @@ function fmtSmart(raw) {
  *   rejected 打卡被判不合格
  *   skip     这一局没走到这里（已结算的局）
  */
+/**
+ * 取消弹窗：写出大约会扣多少押金 + 信用
+ * ---------------------------------------------------------------------------
+ * 押金比例优先用局上锁定的 failRate / deposit_rate；
+ * 信用按失败结算（flag_fail_N × 档位系数），与后端 cancelFlag 一致。
+ */
+const FAIL_CREDIT_RAW = { 7: -5, 14: -5, 30: -10, 90: -20 };
+const TIER_FACTOR_UI = { T0: 0.6, T1: 0.8, T2: 1, T3: 1 };
+
+function resolveFailRate(f) {
+  let rate = Number(f && (f.failRate != null ? f.failRate : f.deposit_rate));
+  if (!rate || rate <= 0) {
+    const u = store.get('user') || {};
+    rate = Number(u.failRate);
+    if ((!rate || rate <= 0) && u.creditPanel) {
+      rate = Number(u.creditPanel.failRate);
+    }
+  }
+  if (!rate || rate <= 0) rate = 0.35;
+  /* 有的接口给 35，有的给 0.35 */
+  if (rate > 1) rate = rate / 100;
+  return rate;
+}
+
+function resolveFailCreditDelta(f) {
+  const days = Number(f.days != null ? f.days : f.periodDays) || 0;
+  const raw = FAIL_CREDIT_RAW[days];
+  if (!raw) return 0;
+  const tier = f.tier || f.tierName || 'T0';
+  const factor = TIER_FACTOR_UI[tier] != null ? TIER_FACTOR_UI[tier] : 1;
+  return Math.round(raw * factor);
+}
+
+function resolveCreditScore() {
+  const u = store.get('user') || {};
+  let score = Number(u.creditScore != null ? u.creditScore : u.credit);
+  if ((!score && score !== 0) && u.creditPanel) {
+    score = Number(u.creditPanel.score);
+  }
+  if (!score && score !== 0) score = 60;
+  return score;
+}
+
+function cancelLossText(f) {
+  /* 实收优先；没有 depositPaid 字段时退回名义押金 */
+  const dep = (f.depositPaid != null && f.depositPaid !== '')
+    ? (Number(f.depositPaid) || 0)
+    : (Number(f.deposit) || 0);
+
+  const creditDelta = resolveFailCreditDelta(f);
+  const cur = resolveCreditScore();
+  const next = Math.max(45, Math.min(100, cur + creditDelta));
+  const creditLine = creditDelta
+    ? ('信用：约 ' + creditDelta + ' 分（' + cur + ' → ' + next + '）。')
+    : '';
+
+  if (dep <= 0) {
+    return '取消即按失败结算。这一局无实收押金。' +
+      (creditLine ? ('\n' + creditLine) : '') +
+      '\n此操作不可撤销。';
+  }
+  const rate = resolveFailRate(f);
+  const loss = Math.round(dep * rate);
+  const pct = Math.round(rate * 100);
+  return '取消即按失败结算。\n' +
+    '押金：将扣约 ¥' + loss + '（¥' + dep + ' × ' + pct + '%），余额原路退回。\n' +
+    (creditLine ? (creditLine + '\n') : '') +
+    '此操作不可撤销。';
+}
+
 function buildWitnessBadge(node) {
   if (!node) return null;
 

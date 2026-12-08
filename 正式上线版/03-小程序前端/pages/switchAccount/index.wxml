@@ -10,7 +10,8 @@
        它只是把「测试账号编号」换成另一个，然后调【已经存在的】
        POST /api/test/login 换一个登录态 —— 跟登录页那个面板同一条路径。
      ============================================================================ -->
-<view class="page sa-page">
+<page-meta page-style="background-color:{{pageBg}};"></page-meta>
+<view class="page {{themeClass}} sa-page">
 
   <view class="status-bar" style="height:{{statusBarHeight}}px"></view>
 

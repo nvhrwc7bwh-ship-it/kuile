@@ -6,33 +6,70 @@
  *   GET /api/me/appeals           我的申诉（押金被扣后的申诉进度）
  *   GET /api/me/witness-earnings  我的见证席收益（判定记录 + 成立率）
  *   GET /api/me/supervisor-card    我的监督席记录卡（围观数据）
+ *   GET /api/me/credit-pop        待展示的见证信用到账卡（进 App 弹一次）
+ *   POST /api/me/credit-pop/ack   点「知道了」标记已展示
  *
  * 【挂载】app.use('/api/me', require('./routes/me'))
  */
 const express = require('express');
 const db = require('../db');
 const { requireAuth } = require('../middleware/auth');
-const { ok } = require('../utils');
+const { ok, BizError, ERR } = require('../utils');
+const witnessCredit = require('../services/witnessCredit');
 
 const router = express.Router();
+
+/** 信用分事件 → 短标题（得分明细页用；与规则表「其他加减」口径一致） */
+const CREDIT_EVENT_LABEL = {
+  flag_success_7: '完成 7 天 Flag',
+  flag_success_14: '完成 14 天 Flag',
+  flag_success_30: '完成 30 天 Flag',
+  flag_success_90: '完成 90 天 Flag',
+  flag_fail_7: '7 天 Flag 没成',
+  flag_fail_14: '14 天 Flag 没成',
+  flag_fail_30: '30 天 Flag 没成',
+  flag_fail_90: '90 天 Flag 没成',
+  flag_cheat: '局内作弊',
+  flag_post_review: '事后补扣',
+  milestone_7day: '满 7 天奖励',
+  witness_pass: '见证通过',
+  witness_cheat: '见证抓到作弊',
+  witness_false: '见证误判',
+  witness_missed: '见证漏判',
+  witness_doubt: '见证存疑',
+  witness_norespond: '见证未响应',
+  supervisor_upheld: '监督成立',
+  supervisor_reject: '监督不成立',
+};
 
 router.get('/credit-logs', requireAuth, async (req, res, next) => {
   try {
     const rows = await db.query(
-      `SELECT * FROM credit_log WHERE user_id = ? ORDER BY created_at DESC LIMIT 100`,
+      `SELECT cl.*, f.title AS flag_title
+         FROM credit_log cl
+         LEFT JOIN flag f ON f.id = cl.flag_id
+        WHERE cl.user_id = ?
+        ORDER BY cl.created_at DESC
+        LIMIT 100`,
       [req.userId]
     );
     res.json(ok({
-      list: rows.map(l => ({
-        id: l.id,
-        event: l.event,
-        delta: l.delta,
-        rawDelta: l.raw_delta,
-        tier: l.tier_at,
-        note: l.note,
-        flagId: l.flag_id,
-        createdAt: l.created_at,
-      })),
+      list: rows.map(function (l) {
+        const label = CREDIT_EVENT_LABEL[l.event] || '信用变动';
+        return {
+          id: l.id,
+          event: l.event,
+          title: label,
+          /* 有局名就带上；没有就不写，避免空话 */
+          sub: l.flag_title || '',
+          delta: Number(l.delta) || 0,
+          rawDelta: l.raw_delta,
+          tier: l.tier_at,
+          note: l.note || '',
+          flagId: l.flag_id,
+          createdAt: l.created_at,
+        };
+      }),
     }));
   } catch (e) {
     next(e);
@@ -239,6 +276,29 @@ router.get('/supervisor-card', requireAuth, async (req, res, next) => {
         };
       }),
     }));
+  } catch (e) {
+    next(e);
+  }
+});
+
+/* ---------------------------------------------------------------------------
+ * 见证信用到账卡（进 App 弹一次）
+ * ------------------------------------------------------------------------ */
+router.get('/credit-pop', requireAuth, async (req, res, next) => {
+  try {
+    const pop = await witnessCredit.getPendingPop(req.userId);
+    res.json(ok({ pop: pop }));
+  } catch (e) {
+    next(e);
+  }
+});
+
+router.post('/credit-pop/ack', requireAuth, async (req, res, next) => {
+  try {
+    const id = (req.body && req.body.id) || '';
+    if (!id) throw new BizError(ERR.PARAM, '缺少到账卡 id');
+    await witnessCredit.ackPop(req.userId, id);
+    res.json(ok(null, '已确认'));
   } catch (e) {
     next(e);
   }

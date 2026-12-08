@@ -9,11 +9,10 @@
  *     · 断卡与结算结果
  *
  * 【结构对齐 demo: PAGES.notifs】
- *   两栏：全部 / 判定·邀请。
- *   ⚠️ 「判定·邀请」这一栏【不是从库里筛出来的】，
- *      它是后端【现算】出来的（见 services/notificationService.js）：
- *      待我判定的节点 + 邀请我当见证席 + 我提的异议的进展。
- *      所以这一页【不要】自己按 type 过滤 —— 会和后端对不上。
+ *   两栏互斥（2026-12-08）：
+ *     · 进展 —— 普通进展（含已判定灰态）；不叫「全部」，避免误以为含判定·邀请
+ *     · 判定·邀请 —— 待判定 / 邀请 / 异议进展（后端现算，见 notificationService）
+ *   这一页【不要】自己按 type 过滤 —— 会和后端对不上。
  *
  * 【⚠️ 已读的口径（第一阶段的老问题，这里改掉了）】
  *   老代码是「拉完就 POST /api/notifications/read（全部标记已读）」——
@@ -30,7 +29,7 @@ Page({
   data: {
     tab: 'all',
     tabs: [
-      { key: 'all', label: '全部', n: 0 },
+      { key: 'all', label: '进展', n: 0 },
       { key: 'action', label: '判定·邀请', n: 0 },
     ],
     list: [],
@@ -59,28 +58,27 @@ Page({
       const all = d.list || [];
       const action = d.actionList || [];
 
-      /* 分栏的未读数 —— 跟后端给的口径一致 */
+      /* 分栏未读互斥；tabBar 用两栏之和 */
+      const unreadAll = d.unreadCount || 0;
+      const unreadAction = d.actionUnreadCount || 0;
+      const unreadTotal = d.unreadTotal != null
+        ? Number(d.unreadTotal) || 0
+        : (unreadAll + unreadAction);
+
       that.setData({
         tabs: [
-          { key: 'all', label: '全部', n: d.unreadCount || 0 },
-          { key: 'action', label: '判定·邀请', n: d.actionUnreadCount || 0 },
+          { key: 'all', label: '进展', n: unreadAll },
+          { key: 'action', label: '判定·邀请', n: unreadAction },
         ],
-        unreadCount: d.unreadCount || 0,
-        /* 当前栏的列表 —— 后端已经按「待办排前面、时间倒序」排好了 */
+        unreadCount: unreadTotal,
+        /* 当前栏的列表 —— 后端已按时间倒序排好 */
         list: that.decorate(that.data.tab === 'action' ? action : all),
         objections: that.decorateObjections(d.objections || []),
         loading: false,
       });
 
-      /* ⚠️【tabBar 角标同步】—— 通知页是唯一能拿到权威未读数的地方
-       *   这里拿到的 d.unreadCount 就是后端算的「未点开的通知数」，
-       *   直接写进 tabBar 角标。
-       *   ⚠️ 原来这条链路是【断的】：
-       *     · tabBadge.refresh() 全项目【从没被调用过】
-       *     · 本地缓存 notifUnreadCount 因此永远不更新
-       *     · 首页的 syncFromCache() 画的是一个【死值】
-       *   —— 结果就是角标一直停在某个数字不动。 */
-      tabBadge.setCount(d.unreadCount || 0);
+      /* tabBar 角标 = 两栏未读之和 */
+      tabBadge.setCount(unreadTotal);
     }).catch(function () {
       that.setData({ loading: false });
     });

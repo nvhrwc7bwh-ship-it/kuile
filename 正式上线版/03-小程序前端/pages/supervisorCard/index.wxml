@@ -17,7 +17,8 @@
      现在是点击以后，进入一个专门的页面，那个效果不好。」
     —— 所以监督席卡也一样：分享时直接分享这一屏。
 -->
-<view class="page">
+<page-meta page-style="background-color:{{pageBg}};"></page-meta>
+<view class="page {{themeClass}}">
   <view class="status-bar" style="height:{{statusBarHeight}}px"></view>
 
   <!-- 导航（demo: navRow('我的记录卡', ?按钮)） -->

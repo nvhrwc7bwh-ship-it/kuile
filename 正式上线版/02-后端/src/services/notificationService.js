@@ -2,21 +2,18 @@
  * 亏了 · 正式上线版 · 通知服务（Phase 2）
  * ===========================================================================
  * 【这个文件解决什么】
- *   demo 的通知页有【两栏】：
- *     · 全部      —— 所有通知
- *     · 判定·邀请 —— 「需要我现在动手」的那部分
+ *   demo 的通知页有【两栏】（2026-12-08 改成互斥）：
+ *     · 全部      —— 只放普通进展（筹备结束、取消、结算、已判定灰态等）
+ *     · 判定·邀请 —— 只放要我动手的（待判定 / 邀请 / 异议进展）
  *
- *   而且「判定·邀请」这一栏【不是从 notification 表里筛出来的】，
- *   它是【现算】出来的：
+ *   「判定·邀请」【不是从 notification 表里筛出来的】，主要靠现算：
  *     ① 待我判定的见证席节点  → flag_witness + verdict 里我没投的那一步
  *     ② 邀请我当见证席        → flag_witness 里 status = 'invited' 且没过期
  *     ③ 我提的异议的进展      → objection 里 status 还是 pending
  *     ④ 库里存的、标了 cat='action' 的静态通知
  *
  *   —— 这四条来源统一在【本文件】里算，路由只负责组装返回值。
- *      为什么不放路由里？因为「全部」栏也要包含这四条来源里的第 ①②③ 条
- *      （demo 的 allNotifs() = plain.concat(action)）——
- *      写在路由里就会出现两处逻辑、迟早对不上。
+ *   ⚠️「已判定」灰态（verdict_done / done=true）留在「全部」，不占判定·邀请。
  *
  * 【与 demo 的三个口径差异（都是 demo 的浏览器限制，小程序不需要）】
  *   ① demo 的「已读」记在 STATE.notifReadKeys（本地），
@@ -152,6 +149,11 @@ async function readKeysOf(userId) {
 async function markRead(userId, ids) {
   const list = Array.isArray(ids) ? ids.filter(Boolean) : [];
 
+  /* 两栏互斥后，现算待办在 action 里；查已读键要两栏一起看 */
+  function allVisible(cur) {
+    return (cur.action || []).concat(cur.all || []);
+  }
+
   /* ---- 全部已读 ---- */
   if (!list.length) {
     /* ① 库里存的 */
@@ -161,7 +163,7 @@ async function markRead(userId, ids) {
     );
     /* ② 现算的 —— 把当前所有现算通知的 key 都记成已读 */
     const cur = await buildNotifs(userId);
-    const keys = cur.all
+    const keys = allVisible(cur)
       .filter(n => n.derived && !n.done)
       .map(n => n.key);
     if (keys.length) {
@@ -187,9 +189,9 @@ async function markRead(userId, ids) {
     );
   }
 
-  /* 现算的：id 是拼出来的，要反查它的 key */
+  /* 现算的：id 是拼出来的，要反查它的 key（在 action / all 两栏找） */
   const cur = await buildNotifs(userId);
-  const keys = cur.all
+  const keys = allVisible(cur)
     .filter(n => n.derived && list.indexOf(n.id) >= 0)
     .map(n => n.key);
   if (keys.length) {
@@ -657,25 +659,27 @@ async function buildNotifs(userId) {
     deduped.push(n);
   });
 
-  /* 「判定·邀请」栏 = 要我行动的（已判定的那条 done=true 不算）
-   * ⚠️ 口径与 demo 一致：判完的不占这个栏的位置，
-   *    它留在「全部」栏里（灰态），让人看得见「这件事我做完了」。 */
+  /* 「判定·邀请」= 要我行动的（已判定 done=true 不算，放「全部」）
+   * 「全部」= 其余普通消息 —— 两栏互斥，邀请/待判定不再出现在全部里。 */
   const action = deduped.filter(n => n.cat === 'action' && !n.done);
-
-  /* 排序：待办排前面，其余按时间倒序 */
   const actionKeys = new Set(action.map(n => n.key));
-  deduped.sort((a, b) => {
-    const pa = actionKeys.has(a.key) ? 0 : 1;
-    const pb = actionKeys.has(b.key) ? 0 : 1;
-    if (pa !== pb) return pa - pb;
-    return new Date(b.ts).getTime() - new Date(a.ts).getTime();
-  });
+  const all = deduped.filter(n => !actionKeys.has(n.key));
 
-  /* 未读数 —— 与列表同口径：列表里看得见的，才可能未读 */
-  const unreadAll = deduped.filter(n => n.unread).length;
+  const byTimeDesc = (a, b) => new Date(b.ts).getTime() - new Date(a.ts).getTime();
+  action.sort(byTimeDesc);
+  all.sort(byTimeDesc);
+
+  /* 未读数与各栏列表同口径；total 给 tabBar 角标用 */
+  const unreadAll = all.filter(n => n.unread).length;
   const unreadAction = action.filter(n => n.unread).length;
 
-  return { all: deduped, action, unreadAll, unreadAction };
+  return {
+    all,
+    action,
+    unreadAll,
+    unreadAction,
+    unreadTotal: unreadAll + unreadAction,
+  };
 }
 
 /**

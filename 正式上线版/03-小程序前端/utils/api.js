@@ -125,15 +125,29 @@ const ONLINE_BASE = 'https://kuile.banshengcomp.com';
 let fellBackToOnline = false;
 
 /**
+ * 归一化第 4 参：兼容老写法 request(..., true) = 不带 token
+ *   新写法 request(..., { noAuth, quiet })
+ *   quiet: 业务失败不弹 toast（线上未部署的新接口可静默降级）
+ */
+function normalizeReqOpt(opt) {
+  if (opt === true) return { noAuth: true, quiet: false };
+  if (opt && typeof opt === 'object') {
+    return { noAuth: !!opt.noAuth, quiet: !!opt.quiet };
+  }
+  return { noAuth: false, quiet: false };
+}
+
+/**
  * @param {string} url    接口路径，如 '/api/flags'
  * @param {string} method GET / POST / PUT / DELETE
  * @param {object} data   请求参数
- * @param {boolean} noAuth 是否不带 token（默认带）
+ * @param {boolean|object} opt  true=noAuth；或 { noAuth, quiet }
  */
-function request(url, method, data, noAuth) {
+function request(url, method, data, opt) {
+  const o = normalizeReqOpt(opt);
   return new Promise(function (resolve, reject) {
     const header = { 'Content-Type': 'application/json' };
-    if (!noAuth) {
+    if (!o.noAuth) {
       const token = store.get('token');
       if (token) header.Authorization = 'Bearer ' + token;
     }
@@ -152,7 +166,7 @@ function request(url, method, data, noAuth) {
         const body = res.data;
         /* 服务器返回非 0 → 业务错误 */
         if (body && typeof body.code === 'number' && body.code !== 0) {
-          handleBizError(body.code, body.msg);
+          if (!o.quiet) handleBizError(body.code, body.msg);
           reject(body);
           return;
         }
@@ -163,15 +177,17 @@ function request(url, method, data, noAuth) {
         if (isLocal && !fellBackToOnline) {
           fellBackToOnline = true;
           console.warn('[api] 本地后端连不上，自动退到线上：', err && err.errMsg);
-          retryOnline(url, method, data, noAuth, header).then(resolve, reject);
+          retryOnline(url, method, data, o, header).then(resolve, reject);
           return;
         }
 
-        wx.showToast({
-          title: '网络连接失败，请检查网络',
-          icon: 'none',
-          duration: 2000,
-        });
+        if (!o.quiet) {
+          wx.showToast({
+            title: '网络连接失败，请检查网络',
+            icon: 'none',
+            duration: 2000,
+          });
+        }
         reject(err);
       },
     });
@@ -184,11 +200,11 @@ function request(url, method, data, noAuth) {
  * @param {string} url
  * @param {string} method
  * @param {object} data
- * @param {boolean} noAuth
+ * @param {{noAuth:boolean, quiet:boolean}} o
  * @param {object} header
  * @returns {Promise}
  */
-function retryOnline(url, method, data, noAuth, header) {
+function retryOnline(url, method, data, o, header) {
   return new Promise(function (resolve, reject) {
     wx.request({
       url: ONLINE_BASE + withTestParam(url),
@@ -199,18 +215,20 @@ function retryOnline(url, method, data, noAuth, header) {
       success: function (res) {
         const body = res.data;
         if (body && typeof body.code === 'number' && body.code !== 0) {
-          handleBizError(body.code, body.msg);
+          if (!o.quiet) handleBizError(body.code, body.msg);
           reject(body);
           return;
         }
         resolve(body);
       },
       fail: function (err) {
-        wx.showToast({
-          title: '网络连接失败，请检查网络',
-          icon: 'none',
-          duration: 2000,
-        });
+        if (!o.quiet) {
+          wx.showToast({
+            title: '网络连接失败，请检查网络',
+            icon: 'none',
+            duration: 2000,
+          });
+        }
         reject(err);
       },
     });
@@ -238,20 +256,20 @@ function handleBizError(code, msg) {
  * 对外方法
  * ------------------------------------------------------------------------ */
 
-function get(url, data) {
-  return request(url, 'GET', data);
+function get(url, data, opt) {
+  return request(url, 'GET', data, opt);
 }
 
-function post(url, data) {
-  return request(url, 'POST', data);
+function post(url, data, opt) {
+  return request(url, 'POST', data, opt);
 }
 
-function put(url, data) {
-  return request(url, 'PUT', data);
+function put(url, data, opt) {
+  return request(url, 'PUT', data, opt);
 }
 
-function del(url, data) {
-  return request(url, 'DELETE', data);
+function del(url, data, opt) {
+  return request(url, 'DELETE', data, opt);
 }
 
 /* ---------------------------------------------------------------------------

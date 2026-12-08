@@ -16,7 +16,8 @@
     物证、体重、打卡词都要对应「我正要判的那一步」，不能是写死的一套数。
     —— 这里所有数字都从后端 GET /api/witness/panel/:flagId 的 nodes 里取。
 -->
-<view class="page">
+<page-meta page-style="background-color:{{pageBg}};"></page-meta>
+<view class="page {{themeClass}}">
   <view class="status-bar" style="height:{{statusBarHeight}}px"></view>
 
   <!-- 导航（demo: navRow('判定详情')） -->
@@ -124,7 +125,7 @@
   <view class="mask" wx:if="{{showPick}}" bindtap="closePick">
     <view class="sheet" catchtap="noop">
       <text class="sheet-title">你的判定</text>
-      <text class="sheet-sub">判定不可反悔，会公开并影响信用分</text>
+      <text class="sheet-sub">提交后不可撤销 · 会影响双方信用分</text>
 
       <view class="verdict-list">
         <view class="verdict-opt pass {{decision === 'pass' ? 'on' : ''}}" bindtap="selectDecision" data-key="pass">
@@ -132,7 +133,7 @@
             <k-icon name="checkCircle" color="#3F7A58" size="30" />
           </view>
           <view class="verdict-main">
-            <text class="verdict-t">通过</text>
+            <text class="verdict-t">通过 <text class="verdict-delta">+2</text></text>
             <text class="verdict-d">打卡照和体重读数看着没问题</text>
           </view>
         </view>
@@ -141,7 +142,7 @@
             <k-icon name="alert" color="#A97108" size="30" />
           </view>
           <view class="verdict-main">
-            <text class="verdict-t">存疑</text>
+            <text class="verdict-t">存疑 <text class="verdict-delta muted">0</text></text>
             <text class="verdict-d">看不清、拿不准</text>
           </view>
         </view>
@@ -150,11 +151,12 @@
             <k-icon name="alert" color="#B03B40" size="30" />
           </view>
           <view class="verdict-main">
-            <text class="verdict-t">判作弊</text>
-            <text class="verdict-d">明显造假</text>
+            <text class="verdict-t">判作弊 <text class="verdict-delta">+3</text></text>
+            <text class="verdict-d">明显造假 · 坐实则对方判负 -30</text>
           </view>
         </view>
       </view>
+      <text class="verdict-tip">误判 -8 · 漏判 -5 · 判定不可反悔</text>
 
       <textarea class="textarea" placeholder="补充说明（可选）"
                 value="{{reason}}" bindinput="onReasonInput" maxlength="300"></textarea>

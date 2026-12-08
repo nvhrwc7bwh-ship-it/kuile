@@ -1,4 +1,5 @@
-<view class="page">
+<page-meta page-style="background-color:{{pageBg}};"></page-meta>
+<view class="page {{themeClass}}">
   <view class="status-bar" style="height:{{statusBarHeight}}px"></view>
 
   <!-- 导航（demo: navRow「今日打卡 / 补昨天的卡」） -->
@@ -15,7 +16,7 @@
         <view class="alert-row">
           <k-icon name="clock" color="#A97108" size="28" />
           <view class="alert-body">
-            <text>正在补 <text class="em-b">{{targetDateText}}</text> 的卡 —— 内容和今天打卡完全一样。</text>
+            <text>正在补 <text class="em-b">{{targetDateText}}</text> 的卡 —— 内容和今天打卡完全一样。须在断卡后 <text class="em-b">12 小时内</text>补完。</text>
           </view>
         </view>
       </view>
@@ -163,7 +164,7 @@
 
   <!-- ============ 底部提交 ============ -->
   <view class="footer-bar">
-    <button class="btn btn-primary btn-block {{shotReady ? '' : 'btn-disabled'}}"
+    <button class="btn btn-primary btn-block btn-cta-sm {{shotReady ? '' : 'btn-disabled'}}"
             bindtap="submit"
             loading="{{submitting}}"
             disabled="{{submitting || !shotReady}}">

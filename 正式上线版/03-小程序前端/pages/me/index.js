@@ -21,9 +21,12 @@ const api = require('../../utils/api');
 const store = require('../../utils/store');
 const beta = require('../../utils/beta');
 const appMeta = require('../../utils/appMeta');
+const theme = require('../../utils/theme');
+const creditPopUtil = require('../../utils/creditPop');
 
 Page({
   data: {
+    creditPop: creditPopUtil.emptyPop(),
     user: null,
     /* 「法律与安全」里的版本号 */
     appVersionText: appMeta.getVersionInfo().versionText,
@@ -34,6 +37,7 @@ Page({
       tierCls: 'lv-normal',
       atTop: false,
       gap: 0,
+      nextHint: '',
       percent: 0,
       scale: [{ text: '60 普通' }, { text: '80 优秀' }, { text: '90 卓越' }],
     },
@@ -50,14 +54,35 @@ Page({
     witnessGroups: [],
     /* 半屏是否打开 */
     showWitnessList: false,
-    /* 「更多功能」折叠区默认收起（demo: fold() 的默认状态） */
-    moreOpen: false,
     /* 「法律与安全」折叠区默认收起 */
     legalOpen: false,
-    /* 「我的记录」超过 2 条时，多出来的默认折叠 */
-    recordsOpen: false,
+    /* 信用分规则半屏（表格，对齐后端 rules） */
+    showCreditRule: false,
+    creditTierRows: [
+      { tier: '受限', score: '45–59', depositMax: '¥200', failRate: '40%', periods: '7天' },
+      { tier: '普通', score: '60–69', depositMax: '¥500', failRate: '35%', periods: '7/14' },
+      { tier: '良好', score: '70–79', depositMax: '¥1000', failRate: '30%', periods: '7–30' },
+      { tier: '优秀', score: '80–89', depositMax: '¥2000', failRate: '25%', periods: '7–90' },
+      { tier: '卓越', score: '90–100', depositMax: '¥5000', failRate: '20%', periods: '7–90' },
+    ],
+    creditPeriodRows: [
+      { days: '7天', win: '+5', lose: '-5', deposit: '100–500' },
+      { days: '14天', win: '+10', lose: '-5', deposit: '200–1000' },
+      { days: '30天', win: '+15', lose: '-10', deposit: '500–2000' },
+      { days: '90天', win: '+35', lose: '-20', deposit: '1000–5000' },
+    ],
+    /* 其他固定加减（对齐 rules.js CREDIT_EVENTS，不计见证档位浮动） */
+    creditOtherRows: [
+      { channel: '局内作弊', delta: '-30' },
+      { channel: '满 7 天奖励', delta: '+1' },
+      { channel: '见证通过', delta: '+2' },
+      { channel: '见证抓到作弊', delta: '+3' },
+      { channel: '见证误判', delta: '-8' },
+      { channel: '见证漏判', delta: '-5' },
+      { channel: '监督成立', delta: '+1' },
+      { channel: '监督不成立', delta: '-8' },
+    ],
     flagsShow: [],
-    flagsFold: [],
     flagsTotal: 0,
     /* ⚠️ 2026-12-05【切换账号】按钮要不要显示（内部工具）
      *   口径：beta.SHOW_SWITCH_ACCOUNT（和登录页的 SHOW_TEST_PANEL 分开）。
@@ -76,6 +101,14 @@ Page({
 
   onShow() {
     this.load();
+    const that = this;
+    setTimeout(function () {
+      creditPopUtil.maybeShowCreditPop(that);
+    }, 400);
+  },
+
+  onCreditPopAck() {
+    creditPopUtil.ackCreditPop(this);
   },
 
   load() {
@@ -102,11 +135,9 @@ Page({
       that.setData({
         user: u,
         flags: flags,
-        /* 我的记录：最多露 2 条，其余进折叠 */
+        /* 我的记录：最多露 2 条，更多走「全部 ›」 */
         flagsShow: flags.slice(0, 2),
-        flagsFold: flags.slice(2),
         flagsTotal: flags.length,
-        recordsOpen: false,
         credit: (u && u.creditPanel) || that.data.credit,
         /* 见证席：局数 + 待判定的节点数 */
         witnessCount: w && w.summary ? w.summary.flags : 0,
@@ -125,8 +156,8 @@ Page({
    * 给「我的记录」的每一行补上状态文案
    * ---------------------------------------------------------------------------
    * ⚠️ 口径与 demo 一致（myRecordRows）：
-   *   success → 挣了（mint）
-   *   failed / broken → 亏了（中性）
+   *   success → 达标（mint）
+   *   failed → 未达标；broken → 断卡
    *   其他 → 进行中（brand）
    *   —— 断卡（broken）也算「没做成」，不是「进行中」。
    */
@@ -135,9 +166,9 @@ Page({
       prep: { text: '筹备中', cls: 'tag-outline' },
       running: { text: '进行中', cls: 'tag-brand' },
       settling: { text: '结算中', cls: 'tag-amber' },
-      success: { text: '挣了', cls: 'tag-mint' },
-      failed: { text: '亏了', cls: 'tag-gray' },
-      broken: { text: '亏了', cls: 'tag-gray' },
+      success: { text: '达标', cls: 'tag-mint' },
+      failed: { text: '未达标', cls: 'tag-gray' },
+      broken: { text: '断卡', cls: 'tag-gray' },
       cancelled: { text: '已取消', cls: 'tag-gray' },
     };
     return (list || []).map(function (f) {
@@ -183,19 +214,9 @@ Page({
     if (id) wx.navigateTo({ url: '/pages/flag/index?id=' + id });
   },
 
-  /** 展开 / 收起「更多功能」折叠区 */
-  toggleMore() {
-    this.setData({ moreOpen: !this.data.moreOpen });
-  },
-
   /** 展开 / 收起「法律与安全」折叠区 */
   toggleLegal() {
     this.setData({ legalOpen: !this.data.legalOpen });
-  },
-
-  /** 展开 / 收起「我的记录」超出的部分 */
-  toggleRecords() {
-    this.setData({ recordsOpen: !this.data.recordsOpen });
   },
 
   goAllFlags() {
@@ -214,9 +235,41 @@ Page({
     wx.navigateTo({ url: '/pages/subs/index' });
   },
 
-  goWitnessEarnings() {
-    wx.navigateTo({ url: '/pages/witnessEarnings/index' });
+  /** 信用分 → 得分明细（加减分原因） */
+  goCreditLogs() {
+    wx.navigateTo({ url: '/pages/creditLogs/index' });
   },
+
+  showCreditRule() {
+    this.setData({ showCreditRule: true });
+  },
+
+  closeCreditRule() {
+    this.setData({ showCreditRule: false });
+  },
+
+  /** 配色：品牌橙 / 暖黄（暖黄对齐青绿模板结构） */
+  openThemePicker() {
+    const that = this;
+    const cur = theme.getId();
+    wx.showActionSheet({
+      itemList: ['品牌橙', '暖黄'],
+      success: function (res) {
+        const next = res.tapIndex === 1 ? 'yellow' : 'orange';
+        if (next === cur) return;
+        const t = theme.setId(next);
+        theme.applyToPage(that);
+        try {
+          getCurrentPages().forEach(function (p) {
+            if (p && p !== that) theme.applyToPage(p);
+          });
+        } catch (e) { /* ignore */ }
+        wx.showToast({ title: '已切换：' + t.label, icon: 'none' });
+      },
+    });
+  },
+
+  noop() {},
 
   goEditProfile() {
     wx.navigateTo({ url: '/pages/editProfile/index' });

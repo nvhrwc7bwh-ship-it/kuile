@@ -9,11 +9,10 @@
  *   底下只有一个「分享这张记录卡」的固定按钮。
  *
  * 【⚠️ 口径要点（别改错）】
- *   ① 押金按【实收】口径 —— 内测阶段实收 0，卡片写「未收押金」，
- *      不能写成「已全退」（虚假告知）。后端 notifications.js 已经算好了。
+ *   ① 押金按【实收】口径 —— 文案由后端 /api/record-cards 生成。
  *   ② T1 档（轻见证）不显示档位标签 —— 后端给 showTier，前端照着渲染。
- *   ③ 4 个互动计数（点赞/留言/监督/见证席）必须留在 .rc-poster 里 ——
- *      用户要「连同这 4 个数字一起截图分享」。
+ *   ③ 4 个互动计数必须留在 .rc-poster 里，方便整卡截图分享。
+ *   ④ 2026-12-08：挣了拽一点；亏了不写「亏了 X 元」，主打「做到了 XX」。
  */
 const api = require('../../utils/api');
 
@@ -94,10 +93,15 @@ Page({
     if (!c) {
       return { title: '亏了 · 公开立目标，熟人见证', path: '/pages/index/index' };
     }
+    const name = (c.user && c.user.name) || '有人';
+    const days = c.days || c.totalDays || '';
+    const checked = c.checkedDays || 0;
+    /* 2026-12-08：分享标题跟卡面口径对齐 —— 挣了拽、亏了励志，不提亏钱 */
+    const title = c.outcome === 'success'
+      ? (name + ' 说到做到了 · ' + days + ' 天 Flag')
+      : (name + ' 坚持了 ' + checked + ' 天 · 下一局再来');
     return {
-      title: c.outcome === 'success'
-        ? c.user.name + ' 减肥成功了：' + c.title
-        : c.user.name + ' 这次没成：' + c.title,
+      title: title,
       path: '/pages/record/index?id=' + this.data.flagId,
       imageUrl: '/images/brand-dog.png',
     };

@@ -120,45 +120,50 @@ async function seed() {
 
   console.log(`  （7 天周期的第 1 个节点日 = 第 ${nodeDay} 天）\n`);
 
-  /* ① 一开始：有 1 条待判定通知 → 未读数 = 1 */
+  /* ① 一开始：有 1 条待判定 → 在「判定·邀请」，不在「全部」 */
   let d = await notificationService.buildNotifs(USER);
   console.log('  ── ① 刚有节点打卡通过 ──');
-  assert('① 列表里有一条「待我判定」',
-    d.all.some(n => n.type === 'verdict_todo'),
-    '实际类型：' + JSON.stringify(d.all.map(n => n.type)));
-  assert('① 未读数 = 1', d.unreadAll === 1,
-    '实际：' + d.unreadAll + '（列表：' + JSON.stringify(d.all.map(n => ({ t: n.type, u: n.unread, id: n.id }))) + '）');
-  assert('① 判定·邀请栏也是 1', d.unreadAction === 1,
+  assert('①「全部」里没有待判定（两栏互斥）',
+    !d.all.some(n => n.type === 'verdict_todo'),
+    '实际全部类型：' + JSON.stringify(d.all.map(n => n.type)));
+  assert('①「判定·邀请」里有一条「待我判定」',
+    d.action.some(n => n.type === 'verdict_todo'),
+    '实际 action 类型：' + JSON.stringify(d.action.map(n => n.type)));
+  assert('① 全部栏未读 = 0', d.unreadAll === 0,
+    '实际：' + d.unreadAll);
+  assert('① 判定·邀请栏未读 = 1', d.unreadAction === 1,
     '实际：' + d.unreadAction);
+  assert('① 总未读 = 1（给 tabBar）', d.unreadTotal === 1,
+    '实际：' + d.unreadTotal);
 
-  const todoId = d.all.find(n => n.type === 'verdict_todo').id;
+  const todoId = d.action.find(n => n.type === 'verdict_todo').id;
   console.log(`     （这条通知的 id = ${todoId}）`);
 
   /* ② 标记已读 → 未读数必须变成 0 */
   console.log('\n  ── ② 点「全部已读」之后 ──');
   await notificationService.markRead(USER, [todoId]);
   d = await notificationService.buildNotifs(USER);
-  assert('② 未读数变成 0', d.unreadAll === 0,
-    '实际：' + d.unreadAll + '（列表：' + JSON.stringify(d.all.map(n => ({ t: n.type, u: n.unread }))) + '）');
+  assert('② 总未读变成 0', d.unreadTotal === 0,
+    '实际：' + d.unreadTotal);
   assert('② 判定·邀请栏也是 0', d.unreadAction === 0,
     '实际：' + d.unreadAction);
-  assert('② 通知【还在列表里】（只是变灰，不是消失）',
-    d.all.some(n => n.type === 'verdict_todo'),
-    '实际：' + JSON.stringify(d.all.map(n => n.type)));
+  assert('② 通知【还在判定·邀请栏】（只是变灰，不是消失）',
+    d.action.some(n => n.type === 'verdict_todo'),
+    '实际：' + JSON.stringify(d.action.map(n => n.type)));
 
   /* ③ 再查一次，状态必须【保持】已读（不能刷新就变回未读） */
   console.log('\n  ── ③ 刷新页面（重新 buildNotifs）──');
   const d2 = await notificationService.buildNotifs(USER);
-  assert('③ 刷新后仍然是已读', d2.unreadAll === 0,
-    '实际：' + d2.unreadAll);
+  assert('③ 刷新后仍然是已读', d2.unreadTotal === 0,
+    '实际：' + d2.unreadTotal);
 
   /* ④ 关键回归：不能出现「同一件事算两遍」 */
   console.log('\n  ── ④ 同一件事不能算两遍 ──');
   const typeCount = {};
-  d2.all.forEach(n => { typeCount[n.type] = (typeCount[n.type] || 0) + 1; });
+  d2.action.forEach(n => { typeCount[n.type] = (typeCount[n.type] || 0) + 1; });
   assert('④ verdict_todo 只出现 1 次',
     (typeCount.verdict_todo || 0) === 1,
-    '实际出现次数：' + (typeCount.verdict_todo || 0) + '（列表：' + JSON.stringify(d2.all.map(n => ({ t: n.type, k: n.key }))) + '）');
+    '实际出现次数：' + (typeCount.verdict_todo || 0) + '（列表：' + JSON.stringify(d2.action.map(n => ({ t: n.type, k: n.key }))) + '）');
 
   /* ⑤ 库里也存了一条同类型的通知时，不能重复算 */
   console.log('\n  ── ⑤ 库里存了同类型通知时 ──');
@@ -168,17 +173,20 @@ async function seed() {
     ['ntf_stored', USER, '库里的那条', '内容', 'flg_1']
   );
   const d3 = await notificationService.buildNotifs(USER);
-  const vCount = d3.all.filter(n => n.type === 'verdict_todo').length;
+  const vCount = d3.action.filter(n => n.type === 'verdict_todo').length;
   assert('⑤ verdict_todo 仍然只出现 1 次（现算的覆盖库里的）',
     vCount === 1,
-    '实际出现次数：' + vCount + '（列表：' + JSON.stringify(d3.all.map(n => ({ t: n.type, k: n.key, id: n.id }))) + '）');
+    '实际出现次数：' + vCount + '（列表：' + JSON.stringify(d3.action.map(n => ({ t: n.type, k: n.key, id: n.id }))) + '）');
+  assert('⑤「全部」里仍没有 verdict_todo',
+    !d3.all.some(n => n.type === 'verdict_todo'),
+    '实际全部：' + JSON.stringify(d3.all.map(n => n.type)));
 
   /* ⑥ 用户标记全部已读后，库里的那条也不能再算未读 */
   console.log('\n  ── ⑥ 全部已读后重新统计 ──');
   await notificationService.markRead(USER, []);
   const d4 = await notificationService.buildNotifs(USER);
-  assert('⑥ 未读数 = 0', d4.unreadAll === 0,
-    '实际：' + d4.unreadAll + '（列表：' + JSON.stringify(d4.all.map(n => ({ t: n.type, u: n.unread }))) + '）');
+  assert('⑥ 总未读 = 0', d4.unreadTotal === 0,
+    '实际：' + d4.unreadTotal + '（action：' + JSON.stringify(d4.action.map(n => ({ t: n.type, u: n.unread }))) + '）');
 
   /* ---------------------------------------------------------------------------
    * ⑦ ⚠️ 2026-12-05 用户口径：「通知是提示有判定就行了，
@@ -186,7 +194,7 @@ async function seed() {
    * ------------------------------------------------------------------------- */
   console.log('\n  ── ⑦ 「待你判定」的通知不再带按钮 ──');
   const d5 = await notificationService.buildNotifs(USER);
-  const todo = d5.all.filter(n => n.type === 'verdict_todo')[0];
+  const todo = d5.action.filter(n => n.type === 'verdict_todo')[0];
   assert('⑦「待你判定」的通知 act 是空的（页面上不会渲染按钮）',
     todo && !todo.act,
     '实际 act=' + JSON.stringify(todo && todo.act) + ' actLabel=' + JSON.stringify(todo && todo.actLabel));
@@ -199,11 +207,6 @@ async function seed() {
   assert('⑦ 它仍然在「判定·邀请」栏里（要我知道这件事）',
     d5.action.some(n => n.type === 'verdict_todo'),
     '实际 action 栏类型：' + JSON.stringify(d5.action.map(n => n.type)));
-  /* ⚠️ unread 这里必然是 false ——
-   *   上面第 ⑥ 步已经把所有通知标记成已读了。
-   *   而「未读」是【状态】，跟「有没有按钮」是两件不同的事。
-   *   所以这里只验证：它【仍然被当成未读状态管理】（能被标已读、已读后变灰），
-   *   不再重复验「现在是不是未读」。 */
   assert('⑦ unread 字段仍然存在（还是一条正常的、可标已读的通知）',
     typeof todo.unread === 'boolean',
     '实际 unread=' + JSON.stringify(todo.unread));

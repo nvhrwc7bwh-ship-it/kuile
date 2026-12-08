@@ -28,7 +28,8 @@
 
     ② .sticky-cta（分享这张记录卡）
 -->
-<view class="page rc-page">
+<page-meta page-style="background-color:{{pageBg}};"></page-meta>
+<view class="page {{themeClass}} rc-page">
 
   <view class="status-bar" style="height:{{statusBarHeight}}px"></view>
 

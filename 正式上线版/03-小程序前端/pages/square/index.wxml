@@ -1,4 +1,5 @@
-<view class="page square-page">
+<page-meta page-style="background-color:{{pageBg}};"></page-meta>
+<view class="page {{themeClass}} square-page">
 
   <view class="status-bar" style="height:{{statusBarHeight}}px"></view>
 

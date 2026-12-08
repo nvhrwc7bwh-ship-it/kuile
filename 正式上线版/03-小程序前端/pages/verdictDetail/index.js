@@ -114,7 +114,22 @@ Page({
   },
 
   selectDecision(e) {
-    this.setData({ decision: e.currentTarget.dataset.key });
+    const key = e.currentTarget.dataset.key;
+    const that = this;
+    if (key === 'cheat') {
+      wx.showModal({
+        title: '确认判作弊？',
+        content: '提交后转人工审核。若坐实：对方局判负、信用 -30；你本人 +3。误判会被扣分。',
+        /* ⚠️ 微信 showModal 的 confirmText / cancelText 最长 4 个字 */
+        confirmText: '确认',
+        confirmColor: '#C9302D',
+        success: function (r) {
+          if (r.confirm) that.setData({ decision: 'cheat' });
+        },
+      });
+      return;
+    }
+    this.setData({ decision: key });
   },
 
   onReasonInput(e) {
@@ -130,23 +145,30 @@ Page({
     if (!node || submitting) return;
 
     const that = this;
-    this.setData({ submitting: true });
-
-    api.post('/api/witness/verdict', {
-      flagId: flagId,
-      nodeIndex: node.index,
-      decision: decision,
-      reason: reason,
-    }).then(function (res) {
-      if (res && res.code === 0) {
-        wx.showToast({ title: '判定已提交', icon: 'success' });
-        that.closePick();
-        that.setData({ nodeIndex: 0 });
-        that.load();
-      }
-      that.setData({ submitting: false });
-    }).catch(function () {
-      that.setData({ submitting: false });
+    wx.showModal({
+      title: '提交判定？',
+      content: '判定提交后不可撤销，会记入信用分。',
+      confirmText: '确认提交',
+      success: function (r) {
+        if (!r.confirm) return;
+        that.setData({ submitting: true });
+        api.post('/api/witness/verdict', {
+          flagId: flagId,
+          nodeIndex: node.index,
+          decision: decision,
+          reason: reason,
+        }).then(function (res) {
+          if (res && res.code === 0) {
+            wx.showToast({ title: '判定已提交', icon: 'success' });
+            that.closePick();
+            that.setData({ nodeIndex: 0 });
+            that.load();
+          }
+          that.setData({ submitting: false });
+        }).catch(function () {
+          that.setData({ submitting: false });
+        });
+      },
     });
   },
 

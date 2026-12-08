@@ -6,15 +6,15 @@
 
   【结构对齐 demo: PAGES.following】
     ① 列表：头像 / 名字 / 信用分 · 档位 · 进行中局数 / 「已关注」按钮
-    ② 一行说明（关注 ≠ 监督）
-    ③ 空态 → 「去广场看看别人的 Flag」
+    ② 空态 → 「去广场看看别人的 Flag」
 
   【⚠️ 「已关注」按钮是真能取消的】
     demo 的按钮写死 data-act="doFollow"，
     在 demo 里点了是取消关注。
     —— 正式版调 DELETE /api/social/follow，点了真的会取消。
 -->
-<view class="page">
+<page-meta page-style="background-color:{{pageBg}};"></page-meta>
+<view class="page {{themeClass}}">
   <view class="status-bar" style="height:{{statusBarHeight}}px"></view>
 
   <!-- 导航（demo: navRow('我关注的人')） -->
@@ -37,12 +37,10 @@
             <text class="row-title">{{item.name}}</text>
             <text class="row-sub">{{item.subText}}</text>
           </view>
-          <button class="btn btn-xs ghost" catchtap="doUnfollow"
+          <button class="btn ghost follow-btn" catchtap="doUnfollow"
                   data-id="{{item.id}}" data-name="{{item.name}}">已关注</button>
         </view>
       </view>
-
-      <view class="field-hint">关注后，他新开的 Flag 会出现在广场里 —— 你能看到，不算监督。</view>
     </view>
   </block>
 

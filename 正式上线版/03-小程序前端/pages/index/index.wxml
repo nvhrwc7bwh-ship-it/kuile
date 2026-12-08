@@ -1,4 +1,5 @@
-<view class="page home">
+<page-meta page-style="background-color:{{pageBg}};"></page-meta>
+<view class="page {{themeClass}} home">
   <view class="status-bar" style="height:{{statusBarHeight}}px"></view>
 
   <!-- 顶部导航（demo: navBig('亏了') + 问号按钮） -->
@@ -26,8 +27,10 @@
       </button>
     </view>
 
-    <!-- 立 Flag 会发生什么 -->
-    <view class="section">
+    <!-- 立 Flag 会发生什么
+         ⚠️ 2026-12-08：只在【第一次立 Flag 之前】展示。
+         立过任何一局（成功 / 失败 / 取消 / 待结算）后不再出现。 -->
+    <view class="section" wx:if="{{showFlagIntro}}">
       <view class="section-head">
         <text class="section-title">立 Flag 会发生什么</text>
       </view>
@@ -38,7 +41,7 @@
           </view>
           <view class="row-main">
             <text class="row-title">有人盯着，才不鸽自己</text>
-            <text class="row-sub">见证席 + 监督席，全程公开可查</text>
+            <text class="row-sub">见证席判定关键节点；进度可公开查看</text>
           </view>
         </view>
         <view class="row">
@@ -47,7 +50,7 @@
           </view>
           <view class="row-main">
             <text class="row-title">押金押上，达标全退</text>
-            <text class="row-sub">没做到按信用比例扣，信用越高扣得越少</text>
+            <text class="row-sub">失败按信用比例扣收，信用越高扣得越少</text>
           </view>
         </view>
         <view class="row">
@@ -55,7 +58,7 @@
             <k-icon name="trend" color="#FF6B00" size="32" />
           </view>
           <view class="row-main">
-            <text class="row-title">守信攒信用，越走越远</text>
+            <text class="row-title">信用是你自己的权益杠杆</text>
             <text class="row-sub">信用分越高，能押越多、能立越久</text>
           </view>
         </view>
@@ -127,7 +130,7 @@
 
     <view class="prep-actions">
       <text class="prep-actions-title">这 24 小时，任务只有一个：找人</text>
-      <text class="prep-actions-sub">0 位见证也能跑—— 但见证人越多，信用分系数越高。</text>
+      <text class="prep-actions-sub">0 位见证也能跑。见证人越多，结算信用加减越高。</text>
       <button class="btn block prep-btn" bindtap="goVoucher">
         <k-icon name="doc" color="#FFFFFF" size="30" />
         <text>查看我的立据</text>
@@ -213,7 +216,7 @@
           <k-icon name="camera" color="#FF6B00" size="44" />
         </view>
         <view class="today-main">
-          <text class="today-t">今天还没打卡</text>
+          <text class="today-t">{{todayMissText}}</text>
           <text class="today-s">第 {{mainFlag.dayNow}}/{{mainFlag.days}} 天</text>
         </view>
         <text class="today-arrow">去打卡 ›</text>
@@ -280,7 +283,7 @@
         </view>
         <view class="row-main">
           <text class="row-title">{{item.title}}</text>
-          <text class="row-sub">{{item.days}} 天已打完 · {{item.estimateText ? '等待见证结果，' + item.estimateText : '等待见证结果，出结果后自动结算'}}</text>
+          <text class="row-sub">{{item.days}} 天已打完 · {{item.settleHint}}</text>
         </view>
         <text class="tag tag-amber">待结算</text>
       </view>
@@ -394,22 +397,7 @@
   <view class="loading" wx:if="{{loading}}">加载中…</view>
 
   <!-- ============================================================
-       见证席召集令 · 半屏一：发布前的确认
-       ============================================================
-       【⚠️ 用户口径（2026-11-23）：确认框里【不展示任何文案】——
-          「点击『发布见证席召集令』，弹出『再想想』和确认发布『就行了，
-           不需要文案。』」
-       —— 所以这里只有两个按钮，没有一行说明文字。
-       ============================================================ -->
-  <k-sheet visible="{{showRecruitConfirm}}" bind:close="closeRecruitConfirm">
-    <view class="rc-confirm">
-      <button class="btn btn-ghost block" bindtap="closeRecruitConfirm">再想想</button>
-      <button class="btn btn-primary block" bindtap="confirmRecruit">确认发布</button>
-    </view>
-  </k-sheet>
-
-  <!-- ============================================================
-       见证席召集令 · 半屏二：报名情况
+       见证席召集令 · 报名情况
        ============================================================
        【demo: openRecruitSheet】
          · 顶部一行汇总：报名窗口还剩多久 · 已报名 N 人 · 已接受 M 位
@@ -482,4 +470,12 @@
              confirm-text="知道了"
              show-cancel="{{false}}"
              bind:confirm="closeAbout" />
+
+  <!-- 见证信用到账卡（支付宝式大数字；仅知道了） -->
+  <k-credit-pop visible="{{creditPop.visible}}"
+                title="{{creditPop.title}}"
+                subtitle="{{creditPop.subtitle}}"
+                delta="{{creditPop.delta}}"
+                delta-text="{{creditPop.deltaText}}"
+                bind:ack="onCreditPopAck" />
 </view>

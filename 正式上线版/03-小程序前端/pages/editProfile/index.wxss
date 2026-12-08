@@ -285,3 +285,29 @@
   font-size: 29rpx;
   line-height: 80rpx;
 }
+
+/* 底部「保存」略收矮、水平居中（不全宽拉满） */
+.sticky-cta {
+  display: flex;
+  justify-content: center;
+  padding-left: 36rpx;
+  padding-right: 36rpx;
+}
+
+.sticky-cta .btn.btn-cta-sm {
+  flex: 0 0 auto;
+  width: auto;
+  min-width: 280rpx;
+  max-width: 70%;
+  height: 80rpx;
+  min-height: 80rpx;
+  line-height: 80rpx;
+  font-size: 28rpx;
+  border-radius: 20rpx;
+  padding: 0 56rpx;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+}

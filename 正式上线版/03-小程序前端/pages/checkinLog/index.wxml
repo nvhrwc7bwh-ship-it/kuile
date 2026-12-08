@@ -15,7 +15,8 @@
     —— 正式版不需要反推：后端 checkin 表里记录一直在，
        结算后照样查得到。这一页对已结算的局同样正常工作。
 -->
-<view class="page">
+<page-meta page-style="background-color:{{pageBg}};"></page-meta>
+<view class="page {{themeClass}}">
   <view class="status-bar" style="height:{{statusBarHeight}}px"></view>
 
   <!-- 导航（demo: navRow「打卡历史」） -->

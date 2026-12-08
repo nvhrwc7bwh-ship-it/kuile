@@ -22,9 +22,19 @@
     10| * ------------------------------------------------------------------------- */
 
 .navbar-title-left {
+  /* 围观者身份条：不要绝对居中，仍走左侧弹性布局 */
+  position: static;
+  left: auto;
+  right: auto;
+  top: auto;
+  bottom: auto;
+  flex: 1;
+  pointer-events: auto;
   text-align: left;
   display: flex;
   align-items: center;
+  justify-content: flex-start;
+  z-index: 1;
 }
 
 .navbar .nav-id {
@@ -163,6 +173,13 @@
   text-align: center;
 }
 
+/* 本人成功 · 品牌橙轻高亮 */
+.settle-card-win {
+  background: linear-gradient(180deg, #FFF6EE 0%, #FFFFFF 72%);
+  border: 2rpx solid rgba(255, 107, 0, 0.28);
+  box-shadow: 0 10rpx 28rpx rgba(255, 107, 0, 0.08);
+}
+
 .settle-row {
   display: flex;
   align-items: center;
@@ -177,6 +194,10 @@
   color: #2E6047;
 }
 
+.settle-time-win {
+  color: #FF6B00;
+}
+
 .settle-reason {
   display: block;
   font-size: 26rpx;
@@ -185,10 +206,182 @@
   margin-bottom: 10rpx;
 }
 
+.settle-reason-win {
+  max-width: 560rpx;
+  line-height: 1.55;
+  color: #5A5048;
+  font-weight: 500;
+}
+
+.settle-penalty {
+  display: block;
+  font-size: 24rpx;
+  color: #9A3236;
+  font-weight: 600;
+  margin-bottom: 10rpx;
+}
+
 .settle-stat {
   display: block;
   font-size: 23rpx;
   color: #857A6F;
+}
+
+/* --------------------------------------------------------------------------
+ * 胜利烟花（与 checkinDone 同套 .fw-*；播完由 JS 关掉）
+ * --------------------------------------------------------------------- */
+.fw-layer {
+  position: fixed;
+  left: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 80;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.fw-burst {
+  position: absolute;
+  width: 0;
+  height: 0;
+  opacity: 0;
+  animation: fw-burst-in 0.25s ease-out forwards;
+}
+
+.fw-ring {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 48rpx;
+  height: 48rpx;
+  margin: -24rpx 0 0 -24rpx;
+  border-radius: 50%;
+  border: 4rpx solid rgba(255, 107, 0, 0.6);
+  box-shadow: 0 0 36rpx rgba(255, 107, 0, 0.35);
+  animation: fw-ring 1.35s ease-out forwards;
+}
+
+.fw-ring-2 {
+  border-color: rgba(255, 179, 71, 0.5);
+  animation-delay: 0.1s;
+  animation-duration: 1.55s;
+}
+
+.fw-core {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 28rpx;
+  height: 28rpx;
+  margin: -14rpx 0 0 -14rpx;
+  border-radius: 50%;
+  background: #FF6B00;
+  box-shadow: 0 0 40rpx rgba(255, 107, 0, 0.7), 0 0 80rpx rgba(255, 179, 71, 0.45);
+  animation: fw-core 1s ease-out forwards;
+}
+
+.fw-arm {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+}
+
+.fw-dot {
+  position: absolute;
+  left: -11rpx;
+  top: -11rpx;
+  width: 22rpx;
+  height: 22rpx;
+  border-radius: 50%;
+  box-shadow: 0 0 18rpx rgba(255, 107, 0, 0.5), 0 0 36rpx rgba(255, 179, 71, 0.28);
+  animation: fw-fly 1.65s cubic-bezier(0.1, 0.72, 0.18, 1) forwards;
+}
+
+.fw-dot.big {
+  width: 32rpx;
+  height: 32rpx;
+  left: -16rpx;
+  top: -16rpx;
+  box-shadow: 0 0 28rpx rgba(255, 107, 0, 0.65), 0 0 56rpx rgba(255, 179, 71, 0.4);
+  animation-duration: 1.9s;
+}
+
+.fw-dot.spark {
+  width: 16rpx;
+  height: 16rpx;
+  left: -8rpx;
+  top: -8rpx;
+  border-radius: 3rpx;
+  box-shadow: 0 0 20rpx rgba(255, 212, 168, 0.7);
+  animation-name: fw-fly-spark;
+  animation-duration: 1.75s;
+}
+
+.fw-dot.tiny {
+  width: 12rpx;
+  height: 12rpx;
+  left: -6rpx;
+  top: -6rpx;
+  border-radius: 3rpx;
+  animation-duration: 1.4s;
+}
+
+@keyframes fw-burst-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes fw-fly {
+  0% {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+  }
+  35% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-300rpx) scale(0.15);
+    opacity: 0;
+  }
+}
+
+@keyframes fw-fly-spark {
+  0% {
+    transform: translateY(0) rotate(45deg) scale(1);
+    opacity: 1;
+  }
+  40% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-340rpx) rotate(120deg) scale(0.1);
+    opacity: 0;
+  }
+}
+
+@keyframes fw-ring {
+  0% {
+    transform: scale(0.25);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(11);
+    opacity: 0;
+  }
+}
+
+@keyframes fw-core {
+  0% {
+    transform: scale(0.4);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(3.2);
+    opacity: 0;
+  }
 }
 
 /* --------------------------------------------------------------------------
@@ -230,8 +423,13 @@
 }
 
 .day-info .day-w {
+  flex: 1;
+  min-width: 0;
   font-size: 23rpx;
   color: #857A6F;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .day-info .day-makeup {
@@ -999,6 +1197,12 @@
 
 /* ---- 输入区 ---- */
 
+.msg-composer {
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+}
+
 .msg-input {
   display: flex;
   gap: 14rpx;
@@ -1014,6 +1218,64 @@
   padding: 0 28rpx;
   font-size: 26rpx;
   background: #FFFFFF;
+}
+
+/* 表情切换按钮（😊 / 键盘） */
+.msg-emoji-btn {
+  flex: 0 0 auto;
+  width: 64rpx;
+  height: 64rpx;
+  border-radius: 32rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #F5F0EA;
+}
+
+.msg-emoji-btn.on {
+  background: #FFF1E4;
+}
+
+.msg-emoji-btn:active {
+  opacity: 0.7;
+}
+
+.msg-emoji-ico {
+  font-size: 34rpx;
+  line-height: 1;
+}
+
+/* 微信风格表情面板 */
+.msg-emoji-panel {
+  background: #F5F0EA;
+  border-radius: 20rpx;
+  overflow: hidden;
+}
+
+.msg-emoji-scroll {
+  height: 360rpx;
+}
+
+.msg-emoji-grid {
+  display: flex;
+  flex-wrap: wrap;
+  padding: 12rpx 8rpx 20rpx;
+}
+
+.msg-emoji-cell {
+  width: 12.5%;
+  height: 72rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 40rpx;
+  line-height: 1;
+  box-sizing: border-box;
+}
+
+.msg-emoji-cell:active {
+  background: rgba(0, 0, 0, 0.06);
+  border-radius: 12rpx;
 }
 
 /* --------------------------------------------------------------------------
@@ -1090,6 +1352,17 @@
 
 .reply-box .textarea {
   margin-bottom: 20rpx;
+}
+
+.reply-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+}
+
+.reply-emoji-panel {
+  margin-top: 16rpx;
 }
 
 /* 回复弹层的「发送」按钮 —— 跟留言半屏那个一样收小
@@ -1327,12 +1600,92 @@
 }
 
 
-/* 筹备期围观者：监督 + 我想当见证 */
-.footer-bar-join .fd-join {
-  flex: 1;
+/* --------------------------------------------------------------------------
+ * 邀请落地页（筹备期 + 非本人 · 2026-12-08）
+ * ------------------------------------------------------------------------- */
+.page-invite {
+  min-height: 100vh;
+  box-sizing: border-box;
 }
-.footer-bar-join .fd-sup {
-  flex: 0 0 auto;
-  padding-left: 24rpx;
-  padding-right: 24rpx;
+.inv-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 80rpx 48rpx 48rpx;
+  box-sizing: border-box;
+}
+.inv-who {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-bottom: 40rpx;
+}
+.inv-avatar {
+  margin-bottom: 20rpx;
+}
+.inv-name {
+  font-size: 30rpx;
+  color: var(--ink, #2A241C);
+  font-weight: 600;
+}
+.inv-ok {
+  width: 96rpx;
+  height: 96rpx;
+  border-radius: 50%;
+  background: #E8F6EE;
+  color: #1F7A45;
+  font-size: 48rpx;
+  line-height: 96rpx;
+  text-align: center;
+  margin-bottom: 32rpx;
+}
+.inv-title {
+  font-size: 40rpx;
+  font-weight: 700;
+  color: var(--ink, #2A241C);
+  text-align: center;
+  margin-bottom: 20rpx;
+}
+.inv-desc {
+  font-size: 28rpx;
+  color: var(--muted, #857A6F);
+  text-align: center;
+  line-height: 1.55;
+}
+.inv-card {
+  width: 100%;
+  margin-top: 48rpx;
+  padding: 32rpx;
+  border-radius: 20rpx;
+  background: #FFF;
+  border: 1rpx solid var(--line, #EDE6DD);
+  box-sizing: border-box;
+}
+.inv-card-t {
+  display: block;
+  font-size: 32rpx;
+  font-weight: 600;
+  color: var(--ink, #2A241C);
+  margin-bottom: 12rpx;
+}
+.inv-card-s {
+  display: block;
+  font-size: 26rpx;
+  color: var(--muted, #857A6F);
+}
+.inv-card-tag {
+  display: inline-block;
+  margin-top: 16rpx;
+  font-size: 22rpx;
+  color: #C85A00;
+  background: #FFF1E4;
+  padding: 4rpx 14rpx;
+  border-radius: 8rpx;
+}
+.inv-foot {
+  width: 100%;
+  margin-top: 72rpx;
+}
+.inv-btn {
+  width: 100%;
 }

@@ -4,31 +4,23 @@
   【这个页面回答什么】
     「我立过哪些 Flag、现在什么状态、还剩多少天」
 
-  【结构对齐 demo: PAGES.myFlags】
-    ① 导航栏 + 「我的 Flag」列表入口（右上角 ≡）
-    ② 「立一个新的 Flag」按钮（已有进行中的 Flag 时降级成禁用态）
-    ③ 进行中 / 已结束 / 其它 三组，每组一叠记录卡
-
-  【⚠️ 关键约束】
-    同一时间只能有一个进行中的 Flag（见需求规格 R1.6）——
-    所以「立一个新的 Flag」这一行在有进行中的局时必须降级，
-    并把原因写清楚（demo 里是那句「取消现在这个，才能开新的」）。
+  【结构 · 2026-12-08】
+    ① 普通导航栏：返回 + 标题「我的记录」（不再用大标题）
+    ② 进行中 / 已结束 / 其它 三组记录卡
+    ③ 本页不再放「立 Flag」入口（去首页立）
 
   【数据来源】
-    GET /api/flags/my —— 与「我的」页的「我的记录」是同一份列表，
-    两页共用一份渲染逻辑（demo 的 myRecordList 就是共用的）。
+    GET /api/flags/my —— 与「我的」页的「我的记录」是同一份列表。
 -->
-<view class="page">
+<page-meta page-style="background-color:{{pageBg}};"></page-meta>
+<view class="page {{themeClass}}">
   <view class="status-bar" style="height:{{statusBarHeight}}px"></view>
 
-  <!-- ============ 导航栏（demo: navBig('我的记录') + 列表按钮）============ -->
-  <view class="navbar navbar-big" style="top:{{statusBarHeight}}px">
-    <text class="navbar-brand">我的记录</text>
-    <view class="navbar-action" style="margin-right:{{capsuleGap}}px">
-      <view class="nav-btn" bindtap="goFlagMenu">
-        <k-icon name="list" color="#1C1613" size="30" />
-      </view>
-    </view>
+  <!-- ============ 导航栏：只留返回（2026-12-08：不要「我的记录」标题）============ -->
+  <view class="navbar" style="top:{{statusBarHeight}}px">
+    <view class="navbar-back" bindtap="onBack">‹</view>
+    <view class="navbar-title"></view>
+    <view class="navbar-side" style="margin-right:{{capsuleGap}}px"></view>
   </view>
 
   <!-- ============ 空态（一个 Flag 都没有）============ -->
@@ -38,65 +30,13 @@
         <view class="empty-ico">
           <k-icon name="target" color="#FFFFFF" size="56" />
         </view>
-        <text class="empty-t">你还没有立下任何 Flag</text>
-        <text class="empty-s">立一个目标，有人盯着你，才算数。</text>
-        <button class="btn btn-primary btn-block" bindtap="goCreate">立我的第一个 Flag</button>
-      </view>
-    </view>
-
-    <!-- 新用户能做什么（demo 的四行说明） -->
-    <view class="section">
-      <view class="section-head">
-        <text class="section-title">新用户能做什么</text>
-      </view>
-      <view class="list sparse">
-        <view class="row">
-          <view class="row-icon"><k-icon name="checkCircle" color="#FF6B00" size="30" /></view>
-          <view class="row-main">
-            <text class="row-title">第一个 Flag 免费</text>
-            <text class="row-sub">押金 0 元，这一局照常加信用分</text>
-          </view>
-        </view>
-        <view class="row">
-          <view class="row-icon"><k-icon name="users" color="#FF6B00" size="30" /></view>
-          <view class="row-main">
-            <text class="row-title">0 位见证席也能发起</text>
-            <text class="row-sub">强度 T0 独自打卡，先跑通流程</text>
-          </view>
-        </view>
-        <view class="row">
-          <view class="row-icon"><k-icon name="trend" color="#FF6B00" size="30" /></view>
-          <view class="row-main">
-            <text class="row-title">打卡越长，信用分越高</text>
-            <text class="row-sub">每满 7 天 +1 分，决定你以后能押多少</text>
-          </view>
-        </view>
-        <view class="row">
-          <view class="row-icon"><k-icon name="eyeOpen" color="#FF6B00" size="30" /></view>
-          <view class="row-main">
-            <text class="row-title">监督别人，进度可见</text>
-            <text class="row-sub">结局第一时间推给你</text>
-          </view>
-        </view>
+        <text class="empty-t">还没有记录</text>
+        <text class="empty-s">立 Flag 请回首页。</text>
       </view>
     </view>
   </block>
 
   <block wx:else>
-    <!-- ============ 立 Flag 入口 ============
-         已有进行中的 Flag 时降级成提示态（见需求规格 R1.6）。 -->
-    <view class="pad">
-      <button class="btn btn-primary btn-block {{canCreate ? '' : 'btn-disabled'}}"
-              bindtap="goCreate"
-              disabled="{{!canCreate}}">
-        <k-icon name="plus" color="#FFFFFF" size="30" />
-        <text>立一个新的 Flag</text>
-      </button>
-      <text class="field-hint field-hint-block" wx:if="{{!canCreate}}">
-        {{createHint || '同一时间只能有一个进行中的 Flag，最后一天打卡通过后才能立新的。'}}
-      </text>
-    </view>
-
     <!-- ============ 进行中 ============ -->
     <view class="section" wx:if="{{active.length > 0}}">
       <view class="section-head">

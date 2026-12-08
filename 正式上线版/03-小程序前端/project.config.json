@@ -1,7 +1,12 @@
 {
   "description": "亏了 · 公开立减肥目标，熟人见证陌生人围观",
   "packOptions": {
-    "ignore": [],
+    "ignore": [
+      { "type": "folder", "value": "_backup_teal_global" },
+      { "type": "folder", "value": "_backup_teal_preview" },
+      { "type": "glob", "value": "**/_backup_*/**" },
+      { "type": "glob", "value": "**/*_backup*/**" }
+    ],
     "include": []
   },
   "setting": {

@@ -132,8 +132,9 @@ router.get('/record-cards/:flagId', optionalAuth, async (req, res, next) => {
       [req.params.flagId]
     );
 
-    const total = f.period_days;
-    const checked = f.checked_days;
+    const total = Number(f.period_days) || 0;
+    const checked = Number(f.checked_days) || 0;
+    const breaks = Number(f.breaks) || 0;
     const start = Number(f.start_weight);
     /* ⚠️ 2026-12-02：体重改由 AI 从照片读，AI 没读出来前 cur_weight 可能是 0。
      *   0 不是「真的 0 公斤」，不能拿它算减重、也不能拿它判「达到目标」
@@ -146,45 +147,80 @@ router.get('/record-cards/:flagId', optionalAuth, async (req, res, next) => {
     const depositAmount = Number(f.deposit_amount);
     const depositPaid = Number(f.deposit_paid);
     const lost = Number(f.lost_amount);
-    const reached = end <= Number(f.target_weight);
+    const witN = Number(witCount.c) || 0;
+    const gapKg = Math.max(0, Math.round((end - Number(f.target_weight)) * 10) / 10);
+    /* flag.result = settle 时的 reason：success / not_reached / break / cheat / … */
+    const failReason = String(f.result || '');
+    /* 结果标只二选一：体重没到 → 差 X kg；其余（断卡/打卡不够等）→ 打卡 M/N */
+    const weightMiss = failReason === 'not_reached'
+      || (failReason !== 'break' && failReason !== 'cheat' && failReason !== 'invalid' && gapKg > 0);
 
-    /* ⚠️ demo 的口径（recordCardOutcome）：
-     *   挣了 → 「挣了 N 元（押金全额拿回）」+ 三行「拿到了什么」
-     *   亏了 → 「亏了 N 元」+ 三行「坚持了什么」（不写红色失败大字）
-     *   —— 押金是【实收】口径：内测局实收 0，不能写「挣了 0 元」还暗示退了钱。 */
-    const outcome = success
-      ? {
-          title: '我说到做到',
-          sub: `${f.nickname} 的 ${total} 天 · ${depositPaid > 0 ? `挣了 ${depositPaid} 元（押金全额拿回）` : '目标达成'}`,
-          result: depositPaid > 0 ? '挣回了全部押金' : '说到做到，达成目标',
-          resultCls: 'mint',
-          proud: [
-            { k: '押金', v: depositPaid > 0 ? `${depositPaid} 元` : '未收押金', d: depositPaid > 0 ? '预计 1 个工作日内原路退回' : '内测阶段不收押金' },
-            { k: '目标', v: `${start} → ${end} kg`, d: reached ? '说到做到，达成目标' : '这一局我做到了' },
-            { k: '见证', v: `${Number(witCount.c) || 0} 位见证席`, d: `有人盯着的 ${total} 天` },
-          ],
-          stats: [
-            { v: String(checked), l: '坚持天数' },
-            { v: String(total), l: '打卡天数' },
-            { v: String(drop), l: '减重 kg' },
-          ],
-        }
-      : {
-          title: '我按自己的方式记录了这些天',
-          sub: `${f.nickname} 的 ${total} 天 · ${lost > 0 ? `亏了 ${lost} 元` : '没做成'}`,
-          result: `差 ${Math.max(0, Math.round((end - Number(f.target_weight)) * 10) / 10)} kg 没到目标`,
-          resultCls: 'outline',
-          proud: [
-            { k: '押金', v: lost > 0 ? `亏了 ${lost} 元` : '未收押金', d: lost > 0 ? '认账，下一局再来' : '内测阶段不扣押金' },
-            { k: '体重', v: `${start} → ${end} kg`, d: `减了 ${drop} kg` },
-            { k: '坚持', v: `${checked} / ${total} 天`, d: '没到终点，但没停' },
-          ],
-          stats: [
-            { v: String(checked), l: '坚持天数' },
-            { v: String(checked), l: '打卡天数' },
-            { v: String(drop), l: '减重 kg' },
-          ],
-        };
+    /* ⚠️ 2026-12-08 分享卡文案（简版）：
+     *   挣了 → 拽一点、好传播；不在卡上念退款时效（通知里说）
+     *   亏了 → 不写「亏了 X 元」；结果标二选一（差 X kg / 打卡 M/N）；
+     *          proud 主打「我做到了 XX」
+     *   押金仍按【实收】口径：实收 0 不暗示退了钱。 */
+    let outcome;
+    if (success) {
+      outcome = {
+        title: '我说到做到',
+        sub: depositPaid > 0
+          ? `${f.nickname} · ${total} 天 · 说到做到 · 押金全额拿回`
+          : `${f.nickname} · ${total} 天 · 说到做到`,
+        result: '挣了',
+        resultCls: 'mint',
+        quote: '下一局，继续立。',
+        proud: [
+          { k: '目标', v: `${start} → ${end} kg`, d: '数字说话，我不解释' },
+          {
+            k: '打卡',
+            v: `${checked}/${total} 天`,
+            d: breaks > 0 ? '断过也算数，照样交卷' : '一天都没缺席',
+          },
+          witN > 0
+            ? { k: '见证', v: `${witN} 位见证席`, d: '有人盯着，才算数' }
+            : { k: '见证', v: '独自打卡', d: 'T0 也说到做到' },
+        ],
+        stats: [
+          { v: String(checked), l: '坚持天数' },
+          { v: String(total), l: '打卡天数' },
+          { v: String(drop), l: '减重 kg' },
+        ],
+      };
+    } else {
+      const resultTag = weightMiss
+        ? `差 ${gapKg} kg`
+        : `打卡 ${checked}/${total} 天`;
+
+      let didRow;
+      if (drop > 0) {
+        didRow = { k: '做到了', v: `减了 ${drop} kg`, d: '终点没到，体重动了' };
+      } else if (checked > 0) {
+        didRow = { k: '做到了', v: `打卡 ${checked}/${total} 天`, d: '我出现了' };
+      } else {
+        didRow = { k: '做到了', v: `${total} 天公开记录`, d: '留下了痕迹' };
+      }
+
+      outcome = {
+        title: '我没走到终点，但我没停',
+        sub: `${f.nickname} · ${total} 天 · 过程留下了`,
+        result: resultTag,
+        resultCls: 'outline',
+        quote: weightMiss
+          ? `差 ${gapKg} kg。下一局，我接着来。`
+          : '缺过卡。下一局，少断一次。',
+        proud: [
+          didRow,
+          { k: '留下了', v: `${checked} 天在场`, d: '没做成目标，不等于白过' },
+          { k: '下一局', v: '还敢立', d: '认账，不消失' },
+        ],
+        stats: [
+          { v: String(checked), l: '坚持天数' },
+          { v: String(checked), l: '打卡天数' },
+          { v: String(drop), l: '减重 kg' },
+        ],
+      };
+    }
 
     res.json(ok({
       id: rc.id,
@@ -195,7 +231,7 @@ router.get('/record-cards/:flagId', optionalAuth, async (req, res, next) => {
       /* ⚠️ T1（轻见证）不显示档位标签 —— demo 的口径：信息量太低，不值得占一个标签位 */
       showTier: rc.tier !== 'T1',
       witnesses: JSON.parse(rc.witness_ids || '[]'),
-      quote: rc.quote,
+      quote: outcome.quote || rc.quote || '',
       shareCount: rc.share_count,
       user: { id: f.user_id, name: f.nickname, avatar: f.avatar_url },
       title: f.title,

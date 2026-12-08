@@ -1,5 +1,5 @@
 <!--
-  亏了 · 正式上线版 · 见证席收益
+  亏了 · 正式上线版 · 我的见证信用
   ===========================================================================
   【这个页面回答什么】
     「我当见证席赚到了什么」
@@ -14,13 +14,14 @@
     demo 里写死了「96%」和「12 个」。
     —— 正式版从后端读：见证过的局数、成立率、荣誉个数。
 -->
-<view class="page">
+<page-meta page-style="background-color:{{pageBg}};"></page-meta>
+<view class="page {{themeClass}}">
   <view class="status-bar" style="height:{{statusBarHeight}}px"></view>
 
   <!-- 导航（demo: navRow('见证席收益')） -->
   <view class="navbar" style="top:{{statusBarHeight}}px">
     <view class="navbar-back" bindtap="onBack">‹</view>
-    <text class="navbar-title">见证席收益</text>
+    <text class="navbar-title">我的见证信用</text>
     <view class="navbar-back"></view>
   </view>
 
@@ -46,7 +47,7 @@
     <!-- ② 三项收益 -->
     <view class="section">
       <view class="section-head">
-        <text class="section-title">三项收益</text>
+        <text class="section-title">见证能得到什么</text>
       </view>
       <view class="list">
         <view class="row">
@@ -54,8 +55,8 @@
             <k-icon name="trend" color="#0B7C4B" size="32" />
           </view>
           <view class="row-main">
-            <text class="row-title">B1 信用分</text>
-            <text class="row-sub">每个节点判定 +2（结算后到账）· 本周 {{creditText}}</text>
+            <text class="row-title">信用分</text>
+            <text class="row-sub">每个节点判定 +2（核定后到账）· 本周 {{creditText}}</text>
           </view>
           <text class="row-val brand">{{creditTotal}}</text>
         </view>
@@ -64,7 +65,7 @@
             <k-icon name="ticket" color="#0B7C4B" size="32" />
           </view>
           <view class="row-main">
-            <text class="row-title">B2 特权</text>
+            <text class="row-title">优先匹配</text>
             <text class="row-sub">被分配到高信用用户 Flag 的概率提升</text>
           </view>
         </view>
@@ -73,7 +74,7 @@
             <k-icon name="medal" color="#0B7C4B" size="32" />
           </view>
           <view class="row-main">
-            <text class="row-title">B3 荣誉</text>
+            <text class="row-title">荣誉展示</text>
             <text class="row-sub">记录卡头像墙</text>
           </view>
           <text class="tag">{{honorCount}} 个</text>
@@ -103,7 +104,7 @@
         <text class="empty-s">成为见证席，在称重节点上给一次判定</text>
         <button class="btn btn-primary btn-sm" bindtap="goWitness">去看见证席面板</button>
       </view>
-      <view class="center tiny muted mt" wx:if="{{records.length > 0}}">分值在事实结论确定后到账</view>
+      <view class="center tiny muted mt" wx:if="{{records.length > 0}}">核定后到账；无争议约 48 小时内到账</view>
     </view>
 
     <!-- ④ 见证席资格 -->

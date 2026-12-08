@@ -109,3 +109,23 @@
   font-size: 23rpx;
   color: #857A6F;
 }
+
+.verdict-delta {
+  font-size: 24rpx;
+  font-weight: 700;
+  color: #FF6B00;
+  margin-left: 6rpx;
+}
+
+.verdict-delta.muted {
+  color: #B3A79A;
+  font-weight: 600;
+}
+
+.verdict-tip {
+  display: block;
+  margin: 8rpx 0 20rpx;
+  font-size: 22rpx;
+  color: #B3A79A;
+  line-height: 1.45;
+}

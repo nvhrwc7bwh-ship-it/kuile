@@ -18,7 +18,8 @@
        reviewing → 到「人工复核」
        结案      → 四步全 done
 -->
-<view class="page">
+<page-meta page-style="background-color:{{pageBg}};"></page-meta>
+<view class="page {{themeClass}}">
   <view class="status-bar" style="height:{{statusBarHeight}}px"></view>
 
   <!-- 导航（demo: navRow('客服 / 申诉')） -->

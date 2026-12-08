@@ -17,7 +17,8 @@
     ① 跳过筹备期 —— 让筹备中的 Flag 立刻进入打卡阶段
     ② 查看全部 Flag 状态 —— 运维排查用
 -->
-<view class="page">
+<page-meta page-style="background-color:{{pageBg}};"></page-meta>
+<view class="page {{themeClass}}">
   <view class="status-bar" style="height:{{statusBarHeight}}px"></view>
 
   <!-- 导航栏 -->

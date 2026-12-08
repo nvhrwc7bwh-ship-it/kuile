@@ -11,6 +11,7 @@
  * 【来源与顺序】
  *   ① tokens  —— demo 视觉，放前面
  *   ② adapter —— 小程序适配，放后面（同名类以适配层为准）
+ *   ③ theme-yellow —— 配色切换：暖黄覆盖层
  * ============================================================================ */
 
 /* ============================================================================
@@ -384,6 +385,12 @@ page {
   color:#B3A79A;
   margin-top:6rpx;
   letter-spacing:0.4rpx;
+}
+
+/* 只有编号带下划线，暗示可点复制 */
+.me-id-code {
+  text-decoration:underline;
+  text-underline-offset:4rpx;
 }
 
 .me-sub {
@@ -2503,8 +2510,9 @@ image.avatar {
   align-items:center;
   justify-content:center;
   gap:6rpx;
-  background:linear-gradient(150deg,#FF8A2B 0%,#FF6B00 60%,#E85A00 100%);
-  color:#fff;
+  /* 无打卡照兜底：浅米纸质底，避免品牌橙大面积扎眼 */
+  background:linear-gradient(160deg,#FDFAF7 0%,#F3EBE3 55%,#EDE4DA 100%);
+  color:#1C1613;
   padding:16rpx;
   text-align:center;
 }
@@ -2515,12 +2523,14 @@ image.avatar {
   font-weight:780;
   letter-spacing:-1.6rpx;
   line-height:1.15;
+  color:#1C1613;
 }
 
 .feed-cover-fb .fcf-s {
   font-size:21rpx;
-  opacity:.82;
+  opacity:1;
   font-weight:550;
+  color:#857A6F;
 }
 
 .feed-cover-top {
@@ -2815,17 +2825,6 @@ image.avatar {
 .feed-like.on,.feed-like-on,.feed-sup.on,.feed-sup-on {
   background:#FFF1E4;
   color:#FF6B00;
-}
-
-/* 点赞点亮时弹一下，广场上更容易察觉 */
-.feed-like.on {
-  animation: feed-like-pop .42s cubic-bezier(.2,.8,.2,1);
-}
-
-@keyframes feed-like-pop {
-  0% { transform: scale(1); }
-  35% { transform: scale(1.22); }
-  100% { transform: scale(1); }
 }
 
 .feed-like-on {
@@ -4478,6 +4477,18 @@ image.avatar {
   font-weight:650;
   background:#F0E9E1;
   color:#857A6F;
+}
+
+/* 下一档权益提示（比胶囊长，允许换行；浅灰弱提示） */
+.credit-next-hint {
+  display:block;
+  margin-top:16rpx;
+  margin-bottom:18rpx;
+  padding:0 4rpx;
+  font-size:22rpx;
+  font-weight:400;
+  line-height:1.45;
+  color:#B3A79A;
 }
 
 .credit-scale {
@@ -6612,6 +6623,9 @@ image.avatar {
 
 .fold-body {
   display:flex;
+  flex-direction:column;
+  width:100%;
+  box-sizing:border-box;
   transition:max-height .3s cubic-bezier(.32,.72,0,1);
   opacity:0;
 }
@@ -6626,6 +6640,9 @@ image.avatar {
 
 .fold-inner {
   overflow:hidden;
+  width:100%;
+  min-width:0;
+  box-sizing:border-box;
 }
 
 .mini {
@@ -7848,21 +7865,6 @@ image.avatar {
  * 小程序适配层（安全区 / 固定底栏 / 遮罩 / 旧类名兼容）
  * 来源：styles/adapter.wxss
  * ============================================================================ */
-/* ============================================================================
- * 亏了 · 小程序适配层
- * ---------------------------------------------------------------------------
- * 【定位】
- *   这一层只放【小程序特有】的东西，以及【demo 没有】的东西。
- *   demo 里有的组件样式（.card / .btn / .tag / .row / .avatar / .field ...）
- *   全部由 styles/tokens.wxss（从 demo/css/app.css 转换而来）负责，
- *   这一层【不重复定义】，避免两边打架、导致 demo 的视觉走形。
- *
- * 【包含】
- *   ① 小程序环境适配：page 根节点、安全区、导航栏
- *   ② demo 里没有的容器：底部操作条、遮罩、抽屉、弹窗外壳
- *   ③ 旧类名兼容：demo 叫 xxx、小程序叫 xxx-yyy 的映射
- * ========================================================================== */
-
 /* --------------------------------------------------------------------------
  * 一、小程序环境
  * ------------------------------------------------------------------------- */
@@ -7989,16 +7991,41 @@ swiper-item {
   font-size: 44rpx;
   color: #1C1613;
   flex: 0 0 64rpx;
+  position: relative;
+  z-index: 1;
 }
 
 .navbar-title {
-  flex: 1;
+  /* ⚠️【相对屏幕正中，对齐刘海 / 灵动岛】
+   *   以前用 flex:1 居中：左边返回键窄、右边还要让开胶囊，
+   *   标题会被挤到偏左，肉眼看就跟刘海对不齐。
+   *   改成绝对定位后，标题永远在导航栏几何中心。 */
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   font-size: 33rpx;
   font-weight: 650;
   text-align: center;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* 右侧占位 / 按钮：顶到最右，标题绝对居中不受影响 */
+.navbar-side {
+  width: 64rpx;
+  height: 64rpx;
+  flex: 0 0 64rpx;
+  margin-left: auto;
+  position: relative;
+  z-index: 1;
 }
 
 .navbar-action {
@@ -8007,6 +8034,9 @@ swiper-item {
   display: flex;
   align-items: center;
   justify-content: flex-end;
+  margin-left: auto;
+  position: relative;
+  z-index: 1;
   /* ⚠️【避让微信右上角的胶囊按钮】
    *   胶囊（「··· / ◉」）盖在页面上层，大约在「屏幕右起 7px ~ 94px」。
    *   我们的右侧按钮（问号 / 筛选）如果不躲，会被盖住一半。
@@ -9318,6 +9348,157 @@ image.avatar.avatar-xs {
 /* ⚠️ .btn-sm / .btn-primary / .btn-ghost 本体都在 tokens.wxss 里
  *   （从 demo 的 .btn / .btn.primary / .btn.ghost 转换而来），
  *   这里不重复定义，避免 check-styles.js 判为「打架」。 */
+
+
+/* ============================================================================
+ * 暖黄主题覆盖（.theme-yellow）
+ * 来源：styles/theme-yellow.wxss
+ * ============================================================================ */
+.theme-yellow {
+  background: #FBF7EC;
+  color: #1C1810;
+}
+
+.theme-yellow .navbar {
+  background: #FBF7EC;
+}
+
+.theme-yellow .navbar-brand {
+  color: #1C1810;
+}
+
+.theme-yellow .btn,
+.theme-yellow .btn-primary {
+  background: #D4A012 !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 6rpx 20rpx rgba(212, 160, 18, 0.34) !important;
+}
+
+.theme-yellow .btn:active,
+.theme-yellow .btn-primary:active {
+  background: #B8860B !important;
+}
+
+.theme-yellow .bar > view {
+  background: #D4A012;
+}
+
+.theme-yellow .tag.brand,
+.theme-yellow .tag-brand {
+  background: #FFF6D9;
+  color: #B8860B;
+}
+
+.theme-yellow .section-sub.brand,
+.theme-yellow .section-sub-link,
+.theme-yellow .brand {
+  color: #D4A012;
+}
+
+.theme-yellow .row-icon-brand {
+  background: #FFF6D9;
+}
+
+.theme-yellow .credit-v-score {
+  color: #D4A012;
+}
+
+/* 实底信用卡（对齐青绿模板的主色块节奏） */
+.theme-yellow .credit-panel {
+  background: linear-gradient(160deg, #E8C03A 0%, #D4A012 55%, #B8860B 100%) !important;
+  box-shadow: 0 10rpx 28rpx rgba(212, 160, 18, 0.30), 0 4rpx 12rpx rgba(184, 134, 11, 0.14) !important;
+}
+
+.theme-yellow .credit-panel::before {
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.22), transparent 68%) !important;
+}
+
+.theme-yellow .credit-v-score {
+  color: #FFFFFF !important;
+}
+
+.theme-yellow .credit-v-tier,
+.theme-yellow .credit-v-tier.lv-excellent,
+.theme-yellow .credit-v-tier.lv-good,
+.theme-yellow .credit-v-tier.lv-great,
+.theme-yellow .credit-v-tier.lv-normal,
+.theme-yellow .credit-v-tier.lv-limited {
+  background: rgba(255, 255, 255, 0.22) !important;
+  color: #FFFFFF !important;
+}
+
+.theme-yellow .credit-lv {
+  background: rgba(255, 255, 255, 0.16) !important;
+  color: rgba(255, 255, 255, 0.92) !important;
+}
+
+.theme-yellow .credit-scale {
+  color: rgba(255, 255, 255, 0.72) !important;
+}
+
+.theme-yellow .credit-panel .bar {
+  background: rgba(255, 255, 255, 0.22) !important;
+}
+
+.theme-yellow .credit-panel .bar > view {
+  background: #FFFFFF !important;
+  box-shadow: 0 0 12rpx rgba(255, 255, 255, 0.35);
+}
+
+/* Flag 主卡 */
+.theme-yellow .hero {
+  background: linear-gradient(150deg, #E8C03A 0%, #D4A012 48%, #B8860B 100%) !important;
+}
+
+.theme-yellow .empty-hero .empty-ico,
+.theme-yellow .empty-record .empty-ico {
+  background: #D4A012 !important;
+}
+
+.theme-yellow .me-bio {
+  background: #FFF6D9 !important;
+  color: #B8860B !important;
+}
+
+.theme-yellow .row-title,
+.theme-yellow .me-name,
+.theme-yellow .section-title,
+.theme-yellow .fold-btn,
+.theme-yellow .me-stat-v {
+  color: #1C1810;
+}
+
+.theme-yellow .row-sub,
+.theme-yellow .me-sub,
+.theme-yellow .section-sub,
+.theme-yellow .me-stat-l {
+  color: #85785A;
+}
+
+.theme-yellow .me-id,
+.theme-yellow .me-id-code {
+  color: #B3A88C;
+}
+
+.theme-yellow .me-stats {
+  border-top-color: #EFE6D2;
+}
+
+.theme-yellow .me-stat + .me-stat::before {
+  background: #EFE6D2;
+}
+
+.theme-yellow .row-icon {
+  background: #F3EBD8;
+}
+
+.theme-yellow .card,
+.theme-yellow .list,
+.theme-yellow .empty-record,
+.theme-yellow .me-card {
+  background: #FFFFFF;
+  box-shadow: 0 8rpx 28rpx rgba(90, 70, 20, 0.07), 0 2rpx 8rpx rgba(90, 70, 20, 0.04);
+}
 
 /* ============================================================================
  * 【颜色速查】（来自 demo 设计系统）

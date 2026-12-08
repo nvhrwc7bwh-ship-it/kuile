@@ -504,7 +504,8 @@ router.get('/subscribed', requireAuth, async (req, res, next) => {
   try {
     const rows = await db.query(
       `SELECT f.id, f.title, f.status, f.period_days, f.checked_days,
-              f.start_date, f.end_date, f.result,
+              f.start_date, f.end_date, f.settled_at, f.result,
+              s.created_at AS watched_at,
               u.nickname, u.avatar_url
          FROM supervise s
          JOIN flag f ON f.id = s.flag_id
@@ -518,7 +519,8 @@ router.get('/subscribed', requireAuth, async (req, res, next) => {
     const list = rows.map(function (f) {
       const total = f.period_days || 0;
       const checked = f.checked_days || 0;
-      const done = f.status === 'success' || f.status === 'failed';
+      /* 终态：挣了 / 亏了 / 已取消 —— 前端会沉底展示 */
+      const done = f.status === 'success' || f.status === 'failed' || f.status === 'cancelled';
       /* 还剩几天 —— 结束日当天算 1 天 */
       const end = f.end_date ? new Date(String(f.end_date).slice(0, 10) + 'T00:00:00') : null;
       const left = end
@@ -535,6 +537,9 @@ router.get('/subscribed', requireAuth, async (req, res, next) => {
         progress: total ? Math.round((checked / total) * 100) : 0,
         leftDays: done ? 0 : left,
         settled: done,
+        endDate: f.end_date || null,
+        settledAt: f.settled_at || null,
+        watchedAt: f.watched_at || null,
       };
     });
 

@@ -24,6 +24,40 @@
   min-width: 0;
 }
 
+/* 三步引导条统一：字号、行距、图标对齐一致，不再用 wiz-lead-1line 特例 */
+.wiz-lead {
+  align-items: flex-start;
+  padding: 26rpx 28rpx;
+  gap: 18rpx;
+  font-size: 26rpx;
+  line-height: 1.6;
+  box-sizing: border-box;
+}
+.wiz-lead .wl-t {
+  display: block;
+  font-size: 27rpx;
+  font-weight: 750;
+  line-height: 1.45;
+  margin-bottom: 6rpx;
+  letter-spacing: -0.2rpx;
+}
+.wiz-lead .wl-s {
+  display: block;
+  font-size: 26rpx;
+  line-height: 1.6;
+  font-weight: 400;
+}
+/* 图标贴标题行光学对齐（30 图标 vs 27 字） */
+.wiz-lead-ico {
+  width: 30rpx;
+  height: 30rpx;
+  margin-top: 4rpx;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
 /* --------------------------------------------------------------------------
  * 二、说明块 / 勾选项的内容区（demo 里是裸 <div> / <span>）
  * ------------------------------------------------------------------------- */
@@ -38,13 +72,26 @@
   min-width: 0;
 }
 
+/* 协议勾选离「微信支付」远一点 */
+.create-agree {
+  margin-top: 36rpx;
+}
+
 /* --------------------------------------------------------------------------
  * 三、小程序特有的排版微调
  * ------------------------------------------------------------------------- */
 
-/* 断卡说明：跟在选周期下面（demo 是在 .note 上写 inline style） */
+/* 断卡说明：跟在选周期下面，无图标、文案居中 */
 .note-inline {
   margin-top: 24rpx;
+}
+.note-break {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
 }
 
 /* 提示文字单独占一行（demo 是在 .field-hint 上写 inline style） */
@@ -55,9 +102,40 @@
 
 /* 「元」这个单位（demo 是在 .v-amount 里写 inline style） */
 .v-unit {
-  font-size: 30rpx;
+  font-size: 26rpx;
   font-weight: 600;
   opacity: 0.85;
+}
+
+/* 支付步字号收敛：别从「立多久」跳到特别大
+ *   周期卡标题约 29rpx / 金额约 20rpx
+ *   档位金额、损失金额跟它靠近一档，不再用 72rpx 巨号 */
+.dep-pick .dep-v {
+  font-size: 28rpx;
+  letter-spacing: -0.6rpx;
+}
+.vault .v-amount {
+  font-size: 44rpx;
+  letter-spacing: -1.2rpx;
+  margin-top: 4rpx;
+}
+.vault .v-sub {
+  font-size: 24rpx;
+}
+
+/* 周期卡片金额：第一行 XXX-XXX 强制单行，第二行「元」 */
+.opt-card .o-range {
+  display: block;
+  font-size: 20rpx;
+  line-height: 1.3;
+  margin-top: 6rpx;
+  white-space: nowrap;
+}
+.opt-card .o-unit {
+  display: block;
+  font-size: 20rpx;
+  line-height: 1.3;
+  margin-top: 2rpx;
 }
 
 /* --------------------------------------------------------------------------
@@ -85,6 +163,15 @@
   /* 上下不再靠 padding，垂直留白交给 height */
   padding: 0 24rpx;
   font-size: 28rpx;
+}
+
+/* 一句话目标：多行自动折行，随字数增高 */
+.create-title {
+  min-height: 92rpx;
+  line-height: 1.5;
+  padding: 22rpx 24rpx;
+  font-size: 28rpx;
+  box-sizing: border-box;
 }
 
 /* 体重两栏（.wiz-2col）每栏只有 ~150px 宽，

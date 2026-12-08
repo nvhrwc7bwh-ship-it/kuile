@@ -22,8 +22,9 @@ Page({
       tierCls: 'lv-normal',
       atTop: false,
       gap: 0,
+      nextHint: '',
       percent: 0,
-      scale: [{ text: '60普通' }, { text: '80 优秀' }, { text: '90 卓越' }],
+      scale: [{ text: '60 普通' }, { text: '80 优秀' }, { text: '90 卓越' }],
     },
     loading: true,
   },
@@ -63,7 +64,7 @@ Page({
   /**
    * 给「Ta 的 Flag」的每一行补上状态文案
    * ⚠️ 口径与 demo 一致：
-   *   success → 挣了（mint）
+   *   success → 达标（mint）
    *   failed / broken → 亏了（中性）
    *   其他 → 进行中（brand）
    */
@@ -72,9 +73,9 @@ Page({
       prep: { text: '筹备中', cls: 'tag-outline' },
       running: { text: '进行中', cls: 'tag-brand' },
       settling: { text: '结算中', cls: 'tag-amber' },
-      success: { text: '挣了', cls: 'tag-mint' },
-      failed: { text: '亏了', cls: 'tag-gray' },
-      broken: { text: '亏了', cls: 'tag-gray' },
+      success: { text: '达标', cls: 'tag-mint' },
+      failed: { text: '未达标', cls: 'tag-gray' },
+      broken: { text: '断卡', cls: 'tag-gray' },
       cancelled: { text: '已取消', cls: 'tag-gray' },
     };
     /* 头像首字：优先用这一局的发起人名字，
@@ -118,6 +119,17 @@ Page({
   goFlag(e) {
     const id = e.currentTarget.dataset.id;
     if (id) wx.navigateTo({ url: '/pages/flag/index?id=' + id });
+  },
+
+  /** 点 ID → 复制 userCode（不含「ID：」前缀） */
+  copyUserCode() {
+    const code = this.data.user && this.data.user.userCode;
+    if (!code) {
+      wx.showToast({ title: '暂无 ID', icon: 'none' });
+      return;
+    }
+    /* 成功后微信会自己弹「内容已复制」 */
+    wx.setClipboardData({ data: String(code) });
   },
 
   /** 返回上一页 */

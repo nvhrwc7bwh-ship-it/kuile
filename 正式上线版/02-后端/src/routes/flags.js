@@ -21,6 +21,7 @@ const R = require('../domain/rules');
 const flagService = require('../services/flagService');
 const flagPhase = require('../services/flagPhase');
 const settleSchedule = require('../services/settleSchedule');
+const squareFeed = require('../services/squareFeed');
 
 const router = express.Router();
 
@@ -180,47 +181,24 @@ router.get('/', optionalAuth, async (req, res, next) => {
       }
     }
 
-    /* ---- 已结束的局：结算3 天后不再出现在广场（2026-12-04）----
-     * 【为什么】
-     *   广场是「当下正在发生的事」，不是历史档案馆。
-     *   之前已结束的局永远不会消失 —— 每天都有新局结束，
-     *   广场会越来越拥挤，真正在进行的局被挤到后面。
-     *
-     * 【数据不删】
-     *   这里只是【不展示】，数据全在：
-     *     · 详情页链接照常能打开
-     *     · 能从【个人页 → Ta 的 Flag】里找到（那个接口没加这个过滤）
-     *
-     * 【为什么用 settled_at 而不是 created_at】
-     *   「结束 3 天后」= 结算后 3 天，不是发起后 3 天。
-     *   ⚠️ settled_at 可能为 NULL（极老的数据）——
-     *     那就不过滤（宁多不少）。
-     *
-     * 【为什么 cancelled 也要算】
-     *   它也是终态，cancelFlag 里写了 settled_at = NOW()。
+    /* ---- 广场准入（2026-12-08）----
+     *   · 推荐 rec：无筹备；进行中/结算中；亏了·取消 ≤24h；挣了 ≤7 天且有图
+     *   · 关注 follow：可比推荐松（筹备可出）；终态窗口同上
+     *   · 招募 recruit：只看 prep + 开放招募（下面已过滤），不再套终态窗口
+     *   · 不展示 ≠ 删数据（详情 / Ta 的 Flag / 通知照旧）
      */
-    where.push(`NOT (
-      f.status IN ('success','failed','cancelled')
-      AND f.settled_at IS NOT NULL
-      AND f.settled_at < DATE_SUB(NOW(), INTERVAL 3 DAY)
-    )`);
+    const useWeightFeed = v === 'rec' || v === 'follow';
+    if (useWeightFeed) {
+      const adm = squareFeed.admissionSql(v === 'follow' ? 'follow' : 'rec');
+      where.push(adm.sql);
+      params.push(...adm.params);
+    }
 
     const whereSql = where.length ? 'WHERE ' + where.join(' AND ') : '';
 
-    /* ⚠️ 2026-12-04：三种排序【统一】把进行中的局排在前面。
-     *   为什么要加：
-     *     · 默认「推荐」按创建时间排 —— 刚结束的局会顶到前排，
-     *       但它已经没什么可看的了；
-     *     · 「热门」按围观数排 —— 老局的围观数天然更高，
-     *       不加这层的话热门榜会被一堆死局占满；
-     *     · 「档位」同理。
-     *   —— 进行中的局排在前面，正在发生的事优先。
-     *   （广场已经看不到超过 3 天的老局，但 3 天内的仍会跟进行中的混排。） */
-    const runningFirst = "(f.status IN ('prep','running','settling')) DESC, ";
     /* ⚠️ 2026-12-07：「招募中」页按【最新动态】倒序
      *   动态 = 最近一次发布招募 / 最近一个新报名 / 最近一次打卡 —— 取最新的那个时间。
-     *   COALESCE 兜底成局创建时间，避免某一项为 NULL 时 GREATEST 整个变 NULL。
-     *   只对 view=recruit 生效，推荐 / 关注的人排序不变。 */
+     *   COALESCE 兜底成局创建时间，避免某一项为 NULL 时 GREATEST 整个变 NULL。 */
     const activitySql = `GREATEST(
         COALESCE((SELECT MAX(r.created_at) FROM recruit r WHERE r.flag_id = f.id), f.created_at),
         COALESCE((SELECT MAX(ra.created_at) FROM recruit_applicant ra
@@ -228,16 +206,19 @@ router.get('/', optionalAuth, async (req, res, next) => {
         COALESCE((SELECT MAX(c.updated_at) FROM checkin c WHERE c.flag_id = f.id), f.created_at),
         f.created_at
       )`;
-    const orderSql = v === 'recruit'
-      ? 'ORDER BY ' + activitySql + ' DESC, f.created_at DESC'
-      : sort === 'hot'
-      ? 'ORDER BY ' + runningFirst + 'f.watch_count DESC, f.like_count DESC'
-      : sort === 'tier'
-        ? 'ORDER BY ' + runningFirst + "FIELD(f.tier,'T3','T2','T1','T0'), f.created_at DESC"
-        : 'ORDER BY ' + runningFirst + 'f.created_at DESC';
 
     const limit = Math.min(Number(size) || 20, 50);
-    const offset = (Math.max(Number(page) || 1, 1) - 1) * limit;
+    const pageNum = Math.max(Number(page) || 1, 1);
+    const offset = (pageNum - 1) * limit;
+
+    /* 推荐 / 关注：多取候选再权重混排；招募：SQL 直接分页 */
+    const poolSize = useWeightFeed
+      ? Math.min(300, Math.max(limit * 5, 100))
+      : limit;
+    const sqlOffset = useWeightFeed ? 0 : offset;
+    const orderSql = v === 'recruit'
+      ? 'ORDER BY ' + activitySql + ' DESC, f.created_at DESC'
+      : 'ORDER BY f.created_at DESC';
 
     const rows = await db.query(
       `SELECT f.*, u.nickname, u.avatar_url,
@@ -264,11 +245,16 @@ router.get('/', optionalAuth, async (req, res, next) => {
               (SELECT COUNT(*) FROM recruit_applicant ra
                 JOIN recruit r2 ON r2.id = ra.recruit_id
                 WHERE r2.flag_id = f.id AND r2.status = 'open' AND ra.user_id = ? AND ra.status <> 'declined'
-                LIMIT 1) AS my_applied
+                LIMIT 1) AS my_applied,
+              GREATEST(
+                COALESCE((SELECT MAX(c.updated_at) FROM checkin c WHERE c.flag_id = f.id), f.created_at),
+                COALESCE(f.settled_at, f.created_at),
+                f.created_at
+              ) AS last_activity_at
          FROM flag f JOIN user u ON u.id = f.user_id
          ${whereSql}
          ${orderSql}
-         LIMIT ${limit} OFFSET ${offset}`,
+         LIMIT ${poolSize} OFFSET ${sqlOffset}`,
       [
         req.userId || '', req.userId || '', req.userId || '', req.userId || '',
         req.userId || '',
@@ -281,11 +267,20 @@ router.get('/', optionalAuth, async (req, res, next) => {
       params
     );
 
+    let pageRows = rows;
+    if (useWeightFeed) {
+      const ranked = squareFeed.rankSquareRows(rows, {
+        sort: sort,
+        view: v === 'follow' ? 'follow' : 'rec',
+      });
+      pageRows = ranked.slice(offset, offset + limit);
+    }
+
     res.json(ok({
       total: Number(total.c) || 0,
-      page: Number(page) || 1,
+      page: pageNum,
       view: v,
-      list: rows.map(f => {
+      list: pageRows.map(function (f) {
         /* ---- 封面图 ----
          * demo 的 feed-card 有一张 3:4 的竖版封面（视觉主体）。
          * 优先用补充照片（生活照），没有就退回打卡主图，都沒有就用「体重箭头」占位。 */
@@ -307,14 +302,7 @@ router.get('/', optionalAuth, async (req, res, next) => {
           startDate: f.start_date,
           endDate: f.end_date,
           status: f.status,
-          /* ---- 状态文案（对齐 demo 的 statusPill）----
-           * demo 的映射：
-           *   running 进行中 / broken 已断卡 / ending 即将结算
-           *   failed 亏了 / success 挣了 / prep 筹备中
-           * 数据库的 status 枚举是 prep/running/settling/success/failed/cancelled，
-           * 跟 demo 不是一套 —— 这里做一次翻译。 */
-          /* 2026-12-07：最后一天已打卡通过 → 「待结算」（数据库仍是 running；
-           *   settling 是结算过程中的瞬时态，也统一叫待结算） */
+          /* 2026-12-07：最后一天已打卡通过 → 「待结算」 */
           waitingSettle: f.status === 'settling' || (f.status === 'running' && Number(f.last_ok) > 0),
           statusText: (f.status === 'settling' || (f.status === 'running' && Number(f.last_ok) > 0))
             ? '待结算'
@@ -325,10 +313,7 @@ router.get('/', optionalAuth, async (req, res, next) => {
               failed: '亏了',
               cancelled: '已取消',
             })[f.status] || f.status,
-          /* ⚠️【筹备期按当前已接受人数实时算档位】
-           *   跟 /flags/my、/flags/:id 同一个口径 ——
-           *   名单在变的时候，flag.tier 那列可能是旧的。
-           *   （SQL 里已经查了 witness_count，这里直接用。） */
+          /* ⚠️【筹备期按当前已接受人数实时算档位】 */
           tier: f.status === 'prep'
             ? R.tierByAttendance(Number(f.witness_count) || 0)
             : (f.tier || 'T0'),
@@ -346,12 +331,10 @@ router.get('/', optionalAuth, async (req, res, next) => {
           likeCount: f.like_count,
           witnessCount: Number(f.witness_count) || 0,
           cover: cover,
-          /* ---- 招募信息（「招募中」视图用）---- */
           recruiting: !!f.recruit_id,
           recruitId: f.recruit_id || '',
           recruitSlots: Number(f.recruit_slots) || 0,
           myApplied: Number(f.my_applied) > 0,
-          /* ---- 「我」跟这局的关系 ---- */
           myLike: Number(f.my_like) > 0,
           mySupervise: Number(f.my_supervise) > 0,
           myFollow: Number(f.my_follow) > 0,
@@ -888,6 +871,9 @@ router.get('/my', requireAuth, async (req, res, next) => {
               : (f.tier || 'T0')
           ),
           deposit: Number(f.deposit_amount),
+          depositPaid: Number(f.deposit_paid) || Number(f.deposit_amount),
+          /* 立局锁定的失败扣收比例 —— 取消确认「将扣约 ¥X」用 */
+          failRate: Number(f.deposit_rate) || 0,
           depositStatus: f.deposit_status,
           checkedDays: f.checked_days,
           totalDays: f.period_days,

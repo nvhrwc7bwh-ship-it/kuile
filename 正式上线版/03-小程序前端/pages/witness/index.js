@@ -312,7 +312,23 @@ Page({
   },
 
   selectDecision(e) {
-    this.setData({ pickDecision: e.currentTarget.dataset.key });
+    const key = e.currentTarget.dataset.key;
+    const that = this;
+    /* 选「判作弊」：先说清后果再落选 */
+    if (key === 'cheat') {
+      wx.showModal({
+        title: '确认判作弊？',
+        content: '提交后转人工审核。若坐实：对方局判负、信用 -30；你本人 +3。误判会被扣分。',
+        /* ⚠️ 微信 showModal 的 confirmText / cancelText 最长 4 个字 */
+        confirmText: '确认',
+        confirmColor: '#C9302D',
+        success: function (r) {
+          if (r.confirm) that.setData({ pickDecision: 'cheat' });
+        },
+      });
+      return;
+    }
+    this.setData({ pickDecision: key });
   },
 
   onReasonInput(e) {
@@ -328,22 +344,31 @@ Page({
     if (submitting) return;
 
     const that = this;
-    this.setData({ submitting: true });
-
-    api.post('/api/witness/verdict', {
-      flagId: pickFlagId,
-      nodeIndex: pickNode,
-      decision: pickDecision,
-      reason: pickReason,
-    }).then(function (res) {
-      if (res && res.code === 0) {
-        wx.showToast({ title: '判定已提交', icon: 'success' });
-        that.closePick();
-        that.loadTasks();
-      }
-      that.setData({ submitting: false });
-    }).catch(function () {
-      that.setData({ submitting: false });
+    wx.showModal({
+      title: '提交判定？',
+      content: '判定提交后不可撤销，会记入信用分。',
+      confirmText: '确认提交',
+      success: function (r) {
+        if (!r.confirm) return;
+        that.setData({ submitting: true });
+        api.post('/api/witness/verdict', {
+          flagId: pickFlagId,
+          nodeIndex: pickNode,
+          decision: pickDecision,
+          reason: pickReason,
+        }).then(function (res) {
+          if (res && res.code === 0) {
+            const hint = res.data && res.data.creditHint;
+            const toast = (hint && hint.text) || res.msg || '判定已提交';
+            wx.showToast({ title: toast, icon: 'none', duration: 2500 });
+            that.closePick();
+            that.loadTasks();
+          }
+          that.setData({ submitting: false });
+        }).catch(function () {
+          that.setData({ submitting: false });
+        });
+      },
     });
   },
 

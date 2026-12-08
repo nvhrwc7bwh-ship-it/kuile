@@ -204,8 +204,8 @@ function statusText(s) {
   if (s === 'prep') return '筹备中';
   if (s === 'running') return '进行中';
   if (s === 'settling') return '结算中';
-  if (s === 'success') return '挣了';
-  if (s === 'failed') return '亏了';
+  if (s === 'success') return '达标';
+  if (s === 'failed') return '未达标';
   if (s === 'cancelled') return '已取消';
   return '进行中';
 }

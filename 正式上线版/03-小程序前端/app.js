@@ -10,6 +10,7 @@
 const api = require('./utils/api');
 const store = require('./utils/store');
 const statusBar = require('./utils/statusBar');
+const theme = require('./utils/theme');
 
 /* ---------------------------------------------------------------------------
  * 【全局给每个页面注入布局数据】
@@ -38,7 +39,7 @@ Page = function (pageOptions) {
 
   /* ① 注入初始值 —— 页面还没 onLoad 时，wxml 里也能取到 */
   const layout = statusBar.getLayout();
-  opts.data = Object.assign({}, opts.data, {
+  opts.data = Object.assign({}, theme.pageDataSeed(), opts.data, {
     statusBarHeight: layout.statusBarHeight,
     capsuleGap: layout.capsuleGap,
   });
@@ -47,6 +48,7 @@ Page = function (pageOptions) {
    *    页面自己如果 setData 了 statusBarHeight，这里尊重页面的值。 */
   const rawOnLoad = opts.onLoad;
   opts.onLoad = function (query) {
+    theme.applyToPage(this);
     if (this.data.statusBarHeight === undefined || this.data.statusBarHeight === null) {
       this.setData({ statusBarHeight: layout.statusBarHeight });
     }
@@ -55,6 +57,15 @@ Page = function (pageOptions) {
     }
     if (typeof rawOnLoad === 'function') {
       rawOnLoad.call(this, query);
+    }
+  };
+
+  /* ③ 同步配色（「我的」切换后，其它页回来也能跟上） */
+  const rawOnShow = opts.onShow;
+  opts.onShow = function () {
+    theme.applyToPage(this);
+    if (typeof rawOnShow === 'function') {
+      rawOnShow.call(this);
     }
   };
 
@@ -70,9 +81,16 @@ App({
     config: null,
     /** 2026-12-07：广场需要刷新的标记（首页发布招募后置 true，广场显示时清掉） */
     squareDirty: false,
+    /** 配色：orange | yellow */
+    theme: 'orange',
   },
 
   onLaunch() {
+    /* 0. 配色（默认品牌橙；可在「我的」切暖黄） */
+    const t = theme.get();
+    this.globalData.theme = t.id;
+    theme.applyTabBar(t);
+
     /* 1. 读出上次登录的身份 */
     const token = store.get('token');
     const user = store.get('user');

@@ -1,0 +1,9 @@
+<!-- 见证信用到账卡（支付宝到账感：大数字 + 知道了；不可跳转） -->
+<view class="cp-mask" wx:if="{{visible}}" catchtouchmove="noop">
+  <view class="cp-card" catchtap="noop">
+    <text class="cp-title">{{title}}</text>
+    <text class="cp-delta {{delta > 0 ? 'plus' : 'minus'}}">{{deltaText}}</text>
+    <text class="cp-sub">{{subtitle}}</text>
+    <button class="btn btn-primary cp-btn" bindtap="onAck">知道了</button>
+  </view>
+</view>

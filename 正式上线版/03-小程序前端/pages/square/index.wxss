@@ -73,7 +73,7 @@
   height: 100%;
 }
 
-/* 占位块（还没拍照时）也要撑满 */
+/* 占位块（还没拍照 / 断卡无图）：浅米底 + 深色字，不抢真打卡照 */
 .feed-grid .feed-cover-fb {
   position: absolute;
   left: 0;
@@ -85,6 +85,17 @@
   align-items: center;
   justify-content: center;
   gap: 6rpx;
+  background: linear-gradient(160deg, #FDFAF7 0%, #F3EBE3 55%, #EDE4DA 100%);
+  color: #1C1613;
+}
+
+.feed-grid .feed-cover-fb .fcf-l {
+  color: #1C1613;
+}
+
+.feed-grid .feed-cover-fb .fcf-s {
+  color: #857A6F;
+  opacity: 1;
 }
 
 /* 浮层元素（作者 / 状态 / 押金 / 已关注）要盖在图上 */

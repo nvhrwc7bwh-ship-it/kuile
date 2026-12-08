@@ -1,4 +1,52 @@
-<view class="page {{flag.isMine ? (flag.settled ? 'page-mine-settled' : 'page-mine') : 'page-other'}}" wx:if="{{flag}}">
+<!-- ============ 邀请落地页（筹备期 + 非本人）============
+     2026-12-08 定稿：一眼知道来干嘛 → 一点成为见证席 → 去首页。
+     不展示照片 / 留言 / 监督 / 点赞 /「先看看详情」。 -->
+<view class="page {{themeClass}} page-invite" wx:if="{{inviteLanding && flag}}">
+  <view class="status-bar" style="height:{{statusBarHeight}}px"></view>
+  <view class="navbar" style="top:{{statusBarHeight}}px">
+    <view class="navbar-back" bindtap="onBack">‹</view>
+    <view class="navbar-title"></view>
+  </view>
+
+  <!-- 状态 B：已是见证席 -->
+  <view class="inv-body" wx:if="{{inviteJoined}}">
+    <view class="inv-ok">✓</view>
+    <text class="inv-title">你已是见证席</text>
+    <text class="inv-desc">节点日到了会通知你来判定。</text>
+    <text class="inv-desc">认真判定会增加你的信用分。</text>
+    <view class="inv-card">
+      <text class="inv-card-t">{{flag.title}}</text>
+      <text class="inv-card-s">{{flag.user.name}} · {{flag.days}} 天 · ¥{{flag.depositPaid}}</text>
+    </view>
+    <view class="inv-foot">
+      <button class="btn btn-primary inv-btn" bindtap="goHomeFromInvite">知道了，去首页</button>
+    </view>
+  </view>
+
+  <!-- 状态 A：邀请加入 -->
+  <view class="inv-body" wx:else>
+    <view class="inv-who">
+      <image wx:if="{{flag.user.avatar}}" class="avatar avatar-lg inv-avatar" src="{{flag.user.avatar}}" mode="aspectFill" />
+      <view wx:else class="avatar avatar-lg inv-avatar">{{flag.user.name[0]}}</view>
+      <text class="inv-name">{{flag.user.name}}</text>
+    </view>
+    <text class="inv-title">请你当这一局的见证席</text>
+    <text class="inv-desc">帮他在称重点看秤面是否属实。</text>
+    <text class="inv-desc">认真判定会增加你的信用分。</text>
+    <view class="inv-card">
+      <text class="inv-card-t">{{flag.title}}</text>
+      <text class="inv-card-s">押金 ¥{{flag.depositPaid}} · {{flag.days}} 天</text>
+      <text class="inv-card-tag">筹备中</text>
+    </view>
+    <view class="inv-foot">
+      <button class="btn {{canJoinWitness ? 'btn-primary' : 'btn-ghost'}} inv-btn"
+              bindtap="joinAsWitness"
+              disabled="{{!canJoinWitness || joining}}">{{joining ? '加入中…' : joinBtnText}}</button>
+    </view>
+  </view>
+</view>
+
+<view class="page {{themeClass}} {{flag.isMine ? (flag.settled ? 'page-mine-settled' : 'page-mine') : 'page-other'}}" wx:elif="{{flag}}">
   <view class="status-bar" style="height:{{statusBarHeight}}px"></view>
 
   <!-- ============ 导航栏（demo: navRow「目标详情」）============
@@ -9,7 +57,8 @@
   <view class="navbar" style="top:{{statusBarHeight}}px">
     <view class="navbar-back" bindtap="onBack">‹</view>
     <block wx:if="{{flag.isMine}}">
-      <text class="navbar-title">目标详情</text>
+      <!-- 2026-12-08：本人视角导航不再写「目标详情」，中间留空 -->
+      <view class="navbar-title"></view>
       <view class="navbar-action" style="margin-right:{{capsuleGap}}px" bindtap="shareFlag">⋯</view>
     </block>
     <block wx:else>
@@ -61,20 +110,6 @@
     </view>
   </view>
 
-  <!-- ============ 未达标结局横幅（本人视角，demo: myFlagStatusBanner）============ -->
-  <view class="pad" wx:if="{{flag.isMine && flag.status === 'failed'}}">
-    <view class="st-banner rose">
-      <view class="st-ico">
-        <k-icon name="alert" color="#9A3236" size="28" />
-      </view>
-      <view class="st-main">
-        <text class="st-t">这一局没做成</text>
-        <text class="st-d">押金已扣 ¥{{flag.lostAmount}} · 信用分 {{flag.creditDelta}}</text>
-        <text class="st-r">{{flag.outcomeText}}</text>
-      </view>
-    </view>
-  </view>
-
   <!-- ============ 已结束 → 结束信息（2026-12-04 新增）============
        ⚠️【为什么】
          这一局已经结束了 —— 「Ta 今天的照片」已经没有意义
@@ -82,19 +117,26 @@
          改成显示【结束时间 + 结束原因 + 打卡统计】，
          这才是看这一局的人真正想知道的。
          —— success / failed / cancelled 三种终态都走这里（flag.settled）。
-         ⚠️ 下面的「点赞数量 / 人监督 / 位见证席」指标卡保留不动 ——
-           那是【这一局的数据】，跟结不结束无关。 -->
+       ⚠️ 2026-12-08：本人失败不再单独放粉色横幅，
+         扣押金 / 信用分写进下面白色结果卡。 -->
   <view class="section" wx:if="{{flag.settled}}">
     <view class="section-head">
-      <text class="section-title">这一局的结果</text>
+      <text class="section-title">{{settleVictory ? '说到做到' : '这一局的结果'}}</text>
     </view>
-    <view class="card settle-card">
+    <!-- 本人成功：胜利卡（橙轻高亮）；失败/围观仍用中性结论牌 -->
+    <view class="card settle-card {{settleVictory ? 'settle-card-win' : ''}}">
       <view class="settle-row">
         <k-icon name="{{flag.status === 'success' ? 'checkCircle' : 'alert'}}"
-                color="{{flag.status === 'success' ? '#2E6047' : '#9A3236'}}" size="28" />
-        <text class="settle-time"> {{flag.settledAtText}} 结束</text>
+                color="{{settleVictory ? '#FF6B00' : (flag.status === 'success' ? '#2E6047' : '#9A3236')}}" size="28" />
+        <text class="settle-time settle-time-win" wx:if="{{settleVictory}}">{{flag.settledAtText}} · 说到做到</text>
+        <text class="settle-time" wx:else> {{flag.settledAtText}} 结束</text>
       </view>
-      <text class="settle-reason">原因：{{flag.outcomeText}}</text>
+      <text class="settle-reason settle-reason-win" wx:if="{{settleVictory}}">{{settleVictorySub}}</text>
+      <text class="settle-reason" wx:else>原因：{{flag.outcomeText}}</text>
+      <!-- 本人失败：扣分写在结果卡里（不再用粉色条） -->
+      <text class="settle-penalty" wx:if="{{flag.isMine && flag.status === 'failed'}}">
+        押金已扣 ¥{{flag.lostAmount}} · 信用分 {{flag.creditDelta}}
+      </text>
       <text class="settle-stat">打卡 {{flag.checkedDays}}/{{flag.totalDays}} 天 · 断卡 {{flag.breaks}} 次</text>
     </view>
   </view>
@@ -114,12 +156,13 @@
     <!-- ⚠️ 2026-12-07：有几张照片展示几张，不再补虚线空位框 -->
     <view class="today-row" wx:if="{{todayPhotos.length > 0}}">
       <view class="tr-cell" wx:for="{{todayPhotos}}" wx:key="raw">
-        <image src="{{item.src}}" mode="aspectFill" bindtap="previewPhoto" data-raw="{{item.raw}}"></image>
+        <image src="{{item.src}}" mode="aspectFill" bindtap="previewPhoto"
+               data-raw="{{item.raw}}" data-group="today"></image>
         <text class="tr-badge" wx:if="{{item.kind === 'checkin'}}">打卡照</text>
       </view>
     </view>
     <view class="note center" wx:else>
-      <text>今天还没有打卡</text>
+      <text>{{todayMissText}}</text>
     </view>
     <view class="ev-note" wx:if="{{todayNote}}">
       <text>{{todayNote}}</text>
@@ -153,7 +196,7 @@
         <text class="l-v">{{flag.targetWeight}}</text>
         <text class="l-u">kg</text>
       </view>
-      <text class="lead-sub" wx:if="{{flag.status === 'failed'}}">亏了 {{flag.lostAmount}} 元</text>
+      <!-- 失败扣分已写在上方结果卡；此处不再写「亏了 X 元」 -->
       <text class="lead-sub" wx:if="{{flag.status === 'success'}}">挣回了全部押金</text>
 
       <!-- 顶部三张指标卡：点赞数量 / 人监督 / 位见证席（可点） -->
@@ -222,7 +265,7 @@
         <view class="fold-btn cal-fold-btn" bindtap="toggleCal">
           <text>日历 {{flag.checkedDays}}/{{flag.totalDays}}天</text>
           <view class="cal-fold-right">
-            <text class="cal-brk">{{breakText}}</text>
+            <text class="cal-brk" catchtap="showBreakRule">{{breakText}} ?</text>
             <k-icon name="chevR" color="#B3A79A" size="24" />
           </view>
         </view>
@@ -250,13 +293,14 @@
                 <block wx:else>
                   <view class="day-info">
                     <text class="day-n">{{item.dateText}}</text>
-                    <text class="day-w" wx:if="{{item.weightText}}">{{item.weightText}}</text>
+                    <text class="day-w" wx:if="{{item.noteText}}">{{item.noteText}}</text>
                     <text class="day-makeup" wx:if="{{item.makeup}}">补卡</text>
                   </view>
                   <view class="day-photos">
                     <view class="dp-cell" wx:for="{{item.photos}}" wx:key="raw"
                           wx:for-item="ph">
-                      <image src="{{ph.src}}" mode="aspectFill" bindtap="previewPhoto" data-raw="{{ph.raw}}"></image>
+                      <image src="{{ph.src}}" mode="aspectFill" bindtap="previewPhoto"
+                             data-raw="{{ph.raw}}" data-group="day" data-day="{{item.day}}"></image>
                       <text class="dp-badge" wx:if="{{ph.kind === 'checkin'}}">打卡照</text>
                     </view>
                     <view class="dp-cell dp-empty" wx:for="{{item.slots}}" wx:key="index"
@@ -308,10 +352,13 @@
   <!-- ============ 见证席判定（demo: timeline）============
        只留圆圈（深=已判定 / 浅=未判定）+ 节点名字，点名字弹半屏看判定汇总。
        ⚠️ 2026-12-02：右侧加了【见证状态徽标】——
-          已见证（绿）/ 待见证（橙）/ 未开始（灰），后面跟日期。 -->
+          已见证（绿）/ 待见证（橙）/ 未开始（灰），后面跟日期。
+       ⚠️ 2026-12-08：T0 独自打卡 —— 副标题写一次「不需要见证」，
+          不挂待见证/未开始徽标，也不点开判定半屏。 -->
   <view class="section">
     <view class="section-head">
       <text class="section-title">见证席判定</text>
+      <text class="section-sub" wx:if="{{flag.isSoloTier}}">独自打卡 · 不需要见证</text>
     </view>
     <view class="card">
       <view class="timeline">
@@ -319,10 +366,10 @@
               wx:for="{{flag.nodes}}" wx:key="index">
           <view class="tl-dot"></view>
           <view class="tl-body">
-            <view class="tl-t tl-tap" bindtap="openVerdictSummary" data-index="{{index}}">
+            <view class="tl-t {{flag.isSoloTier ? '' : 'tl-tap'}}" bindtap="openVerdictSummary" data-index="{{index}}">
               <text class="tl-t-name">{{item.name}}</text>
-              <k-icon name="chevR" color="#B3A79A" size="20" />
-              <!-- 见证状态徽标：已见证（绿）/ 待见证（橙）/ 未开始（灰） -->
+              <k-icon wx:if="{{!flag.isSoloTier}}" name="chevR" color="#B3A79A" size="20" />
+              <!-- 见证状态徽标：T1–T3；T0 不显示 -->
               <view class="tl-badge {{item.witnessBadge.cls}}" wx:if="{{item.witnessBadge}}">
                 <text class="tl-badge-t">{{item.witnessBadge.text}}</text>
                 <text class="tl-badge-d" wx:if="{{item.witnessBadge.hasTime}}">{{item.witnessBadge.time}}</text>
@@ -339,7 +386,7 @@
   <view class="pad" wx:if="{{flag.isMine && canCancel}}">
     <view class="fd-cancel">
       <view class="cancel-link" bindtap="cancelFlag">取消这个 Flag</view>
-      <text class="fd-cancel-hint">取消即视为失败，押金将按约定比例扣除</text>
+      <text class="fd-cancel-hint">取消即按失败结算 · 押金与信用都会扣</text>
     </view>
   </view>
 
@@ -362,7 +409,7 @@
         </view>
         <view class="row-main">
           <text class="row-title">提出异议</text>
-          <text class="row-sub">匿名 · 对物证 · 满 3 票转人工</text>
+          <text class="row-sub">须今日打卡通过 · 匿名 · 满 3 票转人工</text>
         </view>
         <view class="row-arrow">
           <k-icon name="chevR" color="#B3A79A" size="26" />
@@ -386,20 +433,7 @@
   <view class="footer-bar" wx:if="{{flag.isMine && flag.settled}}">
     <button class="btn btn-primary" bindtap="goRecord">分享记录卡</button>
   </view>
-  <!-- 围观者底栏
-       ⚠️ 2026-12-07：筹备期多一个「我想当见证」——
-          扫立据小程序码进来的人，主操作就是申请当见证席。
-          已报名 / 已邀请 / 已是见证席 → 按钮置灰换文案。
-          进行中的局仍只保留监督 + 点赞。 -->
-  <view class="footer-bar footer-bar-join" wx:elif="{{!flag.isMine && flag.status === 'prep'}}">
-    <button class="btn btn-ghost fd-sup {{flag.isSupervising ? 'on' : ''}}" bindtap="toggleWatch">
-      <k-icon name="eyeOpen" color="#FF6B00" size="28" />
-      <text class="fd-sup-t">{{flag.isSupervising ? '已监督' : '监督'}}</text>
-    </button>
-    <button class="btn {{canJoinWitness ? 'btn-primary' : 'btn-ghost'}} fd-join"
-            bindtap="joinAsWitness"
-            disabled="{{!canJoinWitness || joining}}">{{joining ? '报名中…' : joinBtnText}}</button>
-  </view>
+  <!-- 围观者底栏（进行中 / 已结束）；筹备期外人走上方邀请落地页 -->
   <view class="footer-bar" wx:elif="{{!flag.isMine}}">
     <button class="btn btn-ghost fd-sup {{flag.isSupervising ? 'on' : ''}}" bindtap="toggleWatch">
       <k-icon name="eyeOpen" color="#FF6B00" size="28" />
@@ -532,11 +566,30 @@
       <text class="t-muted t-small" wx:if="{{flag.messages.length === 0}}">还没有留言</text>
     </view>
 
-    <!-- 输入区 —— 放在 footer 插槽里（固定在底部，不跟着列表滚走） -->
-    <view slot="footer" class="msg-input">
-      <input class="m-input" placeholder="说点什么…"
-             value="{{messageInput}}" bindinput="onMessageInput" />
-      <button class="btn btn-primary btn-xs" size="mini" bindtap="sendMessage">发送</button>
+    <!-- 输入区 —— 放在 footer 插槽里（固定在底部，不跟着列表滚走）
+         表情按钮切换微信风格 Unicode 面板；点表情插入光标处 -->
+    <view slot="footer" class="msg-composer">
+      <view class="msg-input">
+        <input class="m-input" placeholder="说点什么…"
+               value="{{messageInput}}"
+               cursor="{{messageCursor}}"
+               maxlength="300"
+               bindinput="onMessageInput"
+               bindfocus="onMessageFocus"
+               adjust-position="{{!showMsgEmoji}}" />
+        <view class="msg-emoji-btn {{showMsgEmoji ? 'on' : ''}}" catchtap="toggleMsgEmoji">
+          <text class="msg-emoji-ico">{{showMsgEmoji ? '⌨️' : '😊'}}</text>
+        </view>
+        <button class="btn btn-primary btn-xs" size="mini" bindtap="sendMessage">发送</button>
+      </view>
+      <view class="msg-emoji-panel" wx:if="{{showMsgEmoji}}">
+        <scroll-view scroll-y class="msg-emoji-scroll" show-scrollbar="{{false}}">
+          <view class="msg-emoji-grid">
+            <view class="msg-emoji-cell" wx:for="{{emojis}}" wx:key="*this"
+                  data-emoji="{{item}}" catchtap="insertMsgEmoji">{{item}}</view>
+          </view>
+        </scroll-view>
+      </view>
     </view>
   </k-sheet>
 
@@ -544,15 +597,46 @@
   <view class="reply-mask" wx:if="{{showReplyBox}}" bindtap="closeReply">
     <view class="reply-box" catchtap="noop">
       <text class="reply-title">回复这条留言</text>
-      <textarea class="textarea" value="{{replyText}}" bindinput="onReplyInput"
-                placeholder="写点什么…" maxlength="300"></textarea>
-      <button class="btn btn-primary btn-xs" size="mini" bindtap="sendReply">发送</button>
+      <textarea class="textarea" value="{{replyText}}"
+                cursor="{{replyCursor}}"
+                bindinput="onReplyInput"
+                bindfocus="onReplyFocus"
+                placeholder="写点什么…" maxlength="300"
+                adjust-keyboard-to="{{showReplyEmoji ? 'bottom' : 'cursor'}}"></textarea>
+      <view class="reply-actions">
+        <view class="msg-emoji-btn {{showReplyEmoji ? 'on' : ''}}" catchtap="toggleReplyEmoji">
+          <text class="msg-emoji-ico">{{showReplyEmoji ? '⌨️' : '😊'}}</text>
+        </view>
+        <button class="btn btn-primary btn-xs" size="mini" bindtap="sendReply">发送</button>
+      </view>
+      <view class="msg-emoji-panel reply-emoji-panel" wx:if="{{showReplyEmoji}}">
+        <scroll-view scroll-y class="msg-emoji-scroll" show-scrollbar="{{false}}">
+          <view class="msg-emoji-grid">
+            <view class="msg-emoji-cell" wx:for="{{emojis}}" wx:key="*this"
+                  data-emoji="{{item}}" catchtap="insertReplyEmoji">{{item}}</view>
+          </view>
+        </scroll-view>
+      </view>
     </view>
   </view>
 
   <!-- 点赞小烟花 -->
   <k-like-burst show="{{likeBurst.show}}" x="{{likeBurst.x}}" y="{{likeBurst.y}}"
                 bind:done="onLikeBurstDone" />
+
+  <!-- 本人成功结算：进页播一轮胜利烟花（同一会话只播一次） -->
+  <view class="fw-layer" wx:if="{{showVictoryFw}}" aria-hidden="true">
+    <view class="fw-burst" wx:for="{{victoryBursts}}" wx:key="i"
+          style="left:{{item.x}}%; top:{{item.y}}%; animation-delay:{{item.delay}}ms;">
+      <view class="fw-ring"></view>
+      <view class="fw-ring fw-ring-2"></view>
+      <view class="fw-arm" wx:for="{{item.dots}}" wx:for-item="dot" wx:key="i"
+            style="transform: rotate({{dot.a}}deg); animation-delay:{{item.delay}}ms;">
+        <view class="fw-dot {{dot.cls}}" style="background:{{dot.c}};"></view>
+      </view>
+      <view class="fw-core" style="animation-delay:{{item.delay}}ms;"></view>
+    </view>
+  </view>
 </view>
 
 <view class="empty" wx:if="{{loading}}">加载中…</view>

@@ -4,36 +4,33 @@
   【这个页面回答什么】
     「刚才那张卡打卡成功了，我现在的数据是哪些」
 
-  【结构对齐 demo: PAGES.checkinDone】
-    ① 一个大圆勾 + 「打卡成功」+ 连续天数
+  【结构】
+    ① 大圆勾 + 标题 + 副文案
     ② 三格数据（今日体重 / 累计变化 / 打卡天数）
-    ③ 「刚刚也发了的人」—— 社区里最近刚打卡的那几个
+    ③ 「刚刚也发了的人」—— 普通日；末日完成页不显示
     ④ 「回到首页」
 
-  【⚠️ 关于「刚刚也发了的人」】
-    demo 原来是写死三个人名和体重的假数据，
-    后来改成扫【所有别人的局】挑最近打卡的那几个。
-    —— 正式版这里直接用广场列表接口按打卡时间倒序取，
-       没有真实数据就整块不显示 —— 空列表比假数据诚实。
+  【最后一天 · 2026-12-08】
+    isFinale：励志文案「说到做到」+ 全屏轻量烟花，不挂社交列表。
 -->
-<view class="page">
+<page-meta page-style="background-color:{{pageBg}};"></page-meta>
+<view class="page {{themeClass}} {{isFinale ? 'page-finale' : ''}}">
   <view class="status-bar" style="height:{{statusBarHeight}}px"></view>
 
-  <!-- 导航（demo: navRow「打卡成功」） -->
   <view class="navbar" style="top:{{statusBarHeight}}px">
     <view class="navbar-back" bindtap="onBack">‹</view>
-    <text class="navbar-title">打卡成功</text>
+    <text class="navbar-title">{{navTitle}}</text>
     <view class="navbar-back"></view>
   </view>
 
   <block wx:if="{{flag}}">
     <!-- ============ ① 大圆勾 ============ -->
-    <view class="cd-hero">
-      <view class="cd-hero-ico">
-        <k-icon name="check" color="#3F7A58" size="68" />
+    <view class="cd-hero {{isFinale ? 'cd-hero-finale' : ''}}">
+      <view class="cd-hero-ico {{isFinale ? 'cd-hero-ico-finale' : ''}}">
+        <k-icon name="check" color="{{isFinale ? '#FF6B00' : '#3F7A58'}}" size="68" />
       </view>
-      <text class="cd-hero-t">打卡成功</text>
-      <text class="cd-hero-s">连续打卡 {{flag.streak}} 天{{milestoneText}}</text>
+      <text class="cd-hero-t">{{heroTitle}}</text>
+      <text class="cd-hero-s">{{heroSub}}{{milestoneText}}</text>
     </view>
 
     <!-- ============ ② 三格数据 ============ -->
@@ -52,8 +49,8 @@
       </view>
     </view>
 
-    <!-- ============ ③ 刚刚也发了的人 ============ -->
-    <view class="section" wx:if="{{others.length > 0}}">
+    <!-- ============ ③ 刚刚也发了的人（末日不显示） ============ -->
+    <view class="section" wx:if="{{!isFinale && others.length > 0}}">
       <view class="section-head">
         <text class="section-title">刚刚也发了的人</text>
       </view>
@@ -75,6 +72,20 @@
 
   <!-- ============ 底部 CTA ============ -->
   <view class="sticky-cta">
-    <button class="btn btn-primary btn-block" bindtap="goHome">回到首页</button>
+    <button class="btn btn-primary btn-block btn-cta-sm" bindtap="goHome">回到首页</button>
+  </view>
+
+  <!-- ============ 末日烟花（播完关掉） ============ -->
+  <view class="fw-layer" wx:if="{{showFireworks}}" aria-hidden="true">
+    <view class="fw-burst" wx:for="{{finaleBursts}}" wx:key="i"
+          style="left:{{item.x}}%; top:{{item.y}}%; animation-delay:{{item.delay}}ms;">
+      <view class="fw-ring"></view>
+      <view class="fw-ring fw-ring-2"></view>
+      <view class="fw-arm" wx:for="{{item.dots}}" wx:for-item="dot" wx:key="i"
+            style="transform: rotate({{dot.a}}deg); animation-delay:{{item.delay}}ms;">
+        <view class="fw-dot {{dot.cls}}" style="background:{{dot.c}};"></view>
+      </view>
+      <view class="fw-core" style="animation-delay:{{item.delay}}ms;"></view>
+    </view>
   </view>
 </view>

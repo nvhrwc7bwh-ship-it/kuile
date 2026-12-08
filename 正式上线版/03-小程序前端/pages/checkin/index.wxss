@@ -223,14 +223,35 @@
  *   两者【完全重叠】—— 生活照整块都在按钮底下，滚到底也看不见。
  *
  * 【补多少】
- *   底栏实际高度 ≈ 96rpx(按钮) + 20rpx×2(上下 padding) ≈ 136rpx，
- *   加上 env(safe-area-inset-bottom)（底栏自己已经算进去了，
- *   这边也要算一份，否则有安全区的机型还是会差一点）。
- *   160rpx = 136rpx 底栏 + 24rpx 余量，
- *   保证最后一块内容能完整露在底栏上方。
+ *   底栏实际高度 ≈ 80rpx(按钮) + 20rpx×2(上下 padding) ≈ 120rpx，
+ *   加上 env(safe-area-inset-bottom)。
+ *   144rpx = 120rpx 底栏 + 24rpx 余量。
  *
  *   ⚠️ 只改本页，不动 app.wxss —— 全站其他页面的底栏高度不一样。
  * --------------------------------------------------------------------- */
 .page {
-  padding-bottom: calc(160rpx + env(safe-area-inset-bottom));
+  padding-bottom: calc(144rpx + env(safe-area-inset-bottom));
+}
+
+/* 「提交打卡」略收矮、水平居中（覆盖全局 .footer-bar .btn { flex:1 } / .btn-block 全宽） */
+.footer-bar {
+  justify-content: center;
+}
+
+.footer-bar .btn.btn-cta-sm {
+  flex: 0 0 auto;
+  width: auto;
+  min-width: 320rpx;
+  max-width: 70%;
+  height: 80rpx;
+  min-height: 80rpx;
+  line-height: 80rpx;
+  font-size: 28rpx;
+  border-radius: 20rpx;
+  padding: 0 56rpx;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
 }

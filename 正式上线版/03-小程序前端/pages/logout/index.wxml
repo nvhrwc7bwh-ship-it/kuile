@@ -1,5 +1,6 @@
 <!-- 退出当前账号（新增页面）—— 独立成页，避免误触 -->
-<view class="page logout-page">
+<page-meta page-style="background-color:{{pageBg}};"></page-meta>
+<view class="page {{themeClass}} logout-page">
 
   <view class="status-bar" style="height:{{statusBarHeight}}px"></view>
 

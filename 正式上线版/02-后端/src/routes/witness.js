@@ -23,6 +23,7 @@ const flagService = require('../services/flagService');
 const logger = require('../logger');
 /* ⚠️ 2026-12-07：判作弊/存疑 → 转人工复核（入队） */
 const auditQueue = require('../services/auditQueue');
+const witnessCredit = require('../services/witnessCredit');
 
 const router = express.Router();
 
@@ -806,7 +807,9 @@ router.post('/verdict', requireAuth, async (req, res, next) => {
      *   这一票是作弊 / 存疑时，审核单已经入队，结算会等审核结果。 */
     await flagService.trySettleIfReady(flagId);
 
-    res.json(ok(null, '判定已提交'));
+    /* 方案 C：此刻不改信用分，只回待入账文案给前端 Toast */
+    const creditHint = witnessCredit.creditHintFor(decision);
+    res.json(ok({ creditHint: creditHint }, creditHint.text || '判定已提交'));
   } catch (e) {
     next(e);
   }
@@ -1090,12 +1093,33 @@ router.post('/recruit', requireAuth, async (req, res, next) => {
 
 router.get('/recruit/:flagId', requireAuth, async (req, res, next) => {
   try {
+    const flagId = req.params.flagId;
+    const acceptedRow = await db.queryOne(
+      `SELECT COUNT(*) AS c FROM flag_witness WHERE flag_id = ? AND status = 'accepted'`,
+      [flagId]
+    );
+    const acceptedCount = Number(acceptedRow && acceptedRow.c) || 0;
+
+    /* 无招募时仍返回 myStatus / 坑位 —— 分享落地页要靠这个判断「已是见证席 / 已满」 */
     const r = await db.queryOne(
       `SELECT * FROM recruit WHERE flag_id = ? AND status = 'open'`,
-      [req.params.flagId]
+      [flagId]
     );
     if (!r) {
-      res.json(ok({ open: false }));
+      let myStatus = '';
+      const myWitness = await db.queryOne(
+        `SELECT status FROM flag_witness WHERE flag_id = ? AND user_id = ?`,
+        [flagId, req.userId]
+      );
+      if (myWitness && myWitness.status === 'accepted') myStatus = 'accepted';
+      else if (myWitness && myWitness.status === 'invited') myStatus = 'invited';
+      res.json(ok({
+        open: false,
+        slots: R.WITNESS_MAX,
+        acceptedCount,
+        slotsFull: acceptedCount >= R.WITNESS_MAX,
+        myStatus,
+      }));
       return;
     }
     const applicants = await db.query(
@@ -1110,25 +1134,14 @@ router.get('/recruit/:flagId', requireAuth, async (req, res, next) => {
     /* ---- 【只读】我（当前登录的人）在这个局的状态 ----
      * ⚠️ 2026-12-04 新增。纯查询，不写库、不碰押金、不碰状态机。
      *
-     * 【为什么前端需要它】
-     *   报名者视角：「我想参加」这个按钮不能永远可点。
-     *   用户已经报名过了 / 已经收到邀请了，再点是撞后端守卫
-     *   （/recruit/apply 里那两道：'你已经报名过了' / '请先回应'）——
-     *   报错是兜底，不该是常态。
-     *   所以后端把「我现在处于什么状态」告诉前端，
-     *   前端据此把按钮置灰 + 给一句人话文案。
-     *
      * 【取值】
-     *   'applied'  我报名了，等对方接受      → 前端显示「待通过」
-     *   'invited'  我被邀请了，等我回应      → 前端显示「待回应」
-     *   'accepted' 我已经是见证席            → 前端显示「你已是见证席」
-     *   ''         都没参与                    → 前端显示「我想参加」
+     *   'applied'  我报名了，等对方接受
+     *   'invited'  我被邀请了，等我回应
+     *   'accepted' 我已经是见证席
+     *   ''         都没参与
      *
      * ⚠️ 优先级：accepted > invited > applied
-     *   —— 已经是见证席了就不该再显示别的状态。
-     *
-     * ⚠️ 注意：上面的 applicants 查询把发起人排除了
-     *   （ra.user_id <> r.publisher_id），所以这里必须独立查。 */
+     * ⚠️ 注意：上面的 applicants 查询把发起人排除了，所以这里必须独立查。 */
     let myStatus = '';
     const myApplicant = await db.queryOne(
       `SELECT status FROM recruit_applicant
@@ -1143,7 +1156,7 @@ router.get('/recruit/:flagId', requireAuth, async (req, res, next) => {
     const myWitness = await db.queryOne(
       `SELECT status FROM flag_witness
         WHERE flag_id = ? AND user_id = ?`,
-      [req.params.flagId, req.userId]
+      [flagId, req.userId]
     );
     if (myWitness && myWitness.status === 'accepted' && myStatus !== 'accepted') {
       myStatus = 'accepted';
@@ -1154,29 +1167,17 @@ router.get('/recruit/:flagId', requireAuth, async (req, res, next) => {
     res.json(ok({
       open: true,
       id: r.id,
-      /* ⚠️【坑位总数 = 见证席上限】
-       *   不再用 recruit.slots（发布时的快照，可能是历史值 3）。
-       *   前端这一行显示「已有见证席 N / 总数」，
-       *   总数必须跟后端的实际判断口径一致 —— 否则用户看到的和实际不符。 */
       slots: R.WITNESS_MAX,
+      acceptedCount,
+      slotsFull: acceptedCount >= R.WITNESS_MAX,
       /* 2026-12-07：不再返回 deadlineAt —— 没有固定招募窗口了，筹备期结束招募就结束 */
-      /* ⚠️【自己不能报名自己发布的召集令】
-       *   多带一个「这局是不是我发布的」——
-       *   前端据此把「我想参加」按钮藏掉 / 换成「这是我的召集令」，
-       *   不让用户点了才被后端拒绝。
-       *   （后端 /recruit/apply 也有一道硬守卫，不靠前端。） */
       isMine: r.publisher_id === req.userId,
-      /* ⚠️【只读】我在这个局的状态（applied / invited / accepted / ''）
-       *   前端据此把「我想参加」按钮置灰 + 换文案。 */
       myStatus: myStatus,
       applicants: applicants.map(a => ({
         userId: a.user_id,
         name: a.nickname,
         avatar: a.avatar_url,
         creditScore: a.credit_score,
-        /* ⚠️ 加 status 字段：applied / accepted / declined
-         *   —— 不给的话，被拒绝/已接受的人从接口消失，
-         *      半屏里就看不到「已拒绝」「已接受」标签了。 */
         status: a.status,
         at: a.created_at,
       })),
@@ -1401,12 +1402,11 @@ router.post('/recruit/decline', requireAuth, async (req, res, next) => {
 });
 
 /* ---------------------------------------------------------------------------
- * 申请当这一局的见证席（FLAG 详情页「我想当见证」）
+ * 加入这一局的见证席（分享/扫码落地页「接受，当见证」）
  * ---------------------------------------------------------------------------
  *   POST /api/witness/join-flag  { flagId }
- *   · 跟 /recruit/apply 同一套规则，入口改成 flagId
- *   · 筹备期若还没发布召集令，会自动开招募再报名
- *   · 不区分扫码 / 广场，发起人审报名时一视同仁
+ *   · 2026-12-08 方案 A：筹备期外人点同意 → 立刻 accepted，发起人不必再审
+ *   · 筹备期若还没发布召集令，会自动开招募
  * ------------------------------------------------------------------------ */
 router.post('/join-flag', requireAuth, async (req, res, next) => {
   try {
@@ -1414,7 +1414,7 @@ router.post('/join-flag', requireAuth, async (req, res, next) => {
     if (!flagId) throw new BizError(ERR.PARAM, '缺少 flagId');
     const flagWxacode = require('../services/flagWxacode');
     const r = await flagWxacode.joinFlagAsWitness(req.userId, flagId);
-    res.json(ok(r, '报名成功'));
+    res.json(ok(r, '已加入见证席'));
   } catch (e) {
     next(e);
   }

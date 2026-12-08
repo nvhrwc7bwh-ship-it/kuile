@@ -6,9 +6,9 @@
 
   【结构对齐 demo: PAGES.notifs】
     ① 导航栏（大标题「通知」+ 右上角「全部已读」）
-    ② 分栏切换（全部 / 判定·邀请）—— 带未读数徽标
+    ② 分栏切换（进展 / 判定·邀请）—— 带未读数徽标
     ③ 通知列表（一行一条，左侧图标 + 标题 + 正文 + 时间 + 动作按钮 + 未读点）
-    ④ 「我提的异议」区块（只在「全部」栏底部）
+    ④ 「我提的异议」区块（只在「进展」栏底部）
     ⑤ 空态
 
   【⚠️ 通知行的结构（demo: notifRow）】
@@ -18,7 +18,8 @@
     —— 时间提到正文行右边，动作按钮并到整行右侧，
        整体在一条水平中线上（不是 baseline 对齐）。
 -->
-<view class="page">
+<page-meta page-style="background-color:{{pageBg}};"></page-meta>
+<view class="page {{themeClass}}">
 
   <view class="status-bar" style="height:{{statusBarHeight}}px"></view>
 
@@ -30,7 +31,7 @@
     </view>
   </view>
 
-  <!-- ============ 分栏（全部 / 判定·邀请）============ -->
+  <!-- ============ 分栏（进展 / 判定·邀请）============ -->
   <view class="seg notif-seg">
     <button wx:for="{{tabs}}" wx:key="key"
             class="{{tab === item.key ? 'on' : ''}}"
@@ -109,7 +110,7 @@
     <button class="btn block empty-cta" bindtap="goSquare">去广场看看别人的 Flag</button>
   </view>
 
-  <!-- ============ 我提的异议（只在「全部」栏）============ -->
+  <!-- ============ 我提的异议（只在「进展」栏）============ -->
   <view class="section" wx:if="{{tab === 'all' && objections.length > 0}}">
     <view class="section-head">
       <text class="section-title">我提的异议</text>

@@ -23,6 +23,7 @@
  * ===========================================================================
  */
 const db = require('../db');
+const R = require('../domain/rules');
 
 /* ---------------------------------------------------------------------------
  * 一、ID号
@@ -172,20 +173,17 @@ async function buildProfileCard(u, opts = {}) {
 /**
  * 信用分面板的数据（demo: credit-panel）
  * ---------------------------------------------------------------------------
- * demo 的结构：
- *   · 大数字 + 等级徽标（卓越 / 优秀 …）
- *   · 「已到顶」或「距下一等级还差 N 分」
+ *   · 大数字 + 等级徽标
+ *   · 到顶：「已到顶」；未到顶：下一档权益提示（再加 N 分到「X」：上限…）
  *   · 进度条（60 → 100 映射到 0% → 100%）
  *   · 刻度：60 / 80 优秀 / 90 卓越
- *
- * ⚠️ 进度条的口径是【(score - 60) / 40】——
- *    60 分是起始分（进度条空的），100 分是满格。
- *    信用分下限是 45，但 45 分在 demo 的刻度尺上显示不出来，
- *    所以这里【不】按 45 起算 —— 与 demo 保持一致。
  */
 function creditPanel(score) {
   const s = Number(score) || 0;
-  const tiers = [
+  /* 从高到低：找当前档用 find(s >= min)
+   * 从低到高：找下一档用「第一个 min > s」——
+   * ⚠️ 不能在降序列上 find(s < min)，否则 57 会先命中 90，gap 变成 33。 */
+  const tiersDesc = [
     { min: 90, name: '卓越', cls: 'lv-excellent' },
     { min: 80, name: '优秀', cls: 'lv-great' },
     { min: 70, name: '良好', cls: 'lv-good' },
@@ -193,8 +191,22 @@ function creditPanel(score) {
     { min: 45, name: '受限', cls: 'lv-limited' },
   ];
   /* 越界兜底【向下】落到最低档 —— 绝不能给最高权限（资损） */
-  const tier = tiers.find(t => s >= t.min) || tiers[tiers.length - 1];
-  const next = tiers.find(t => s < t.min);
+  const tier = tiersDesc.find(t => s >= t.min) || tiersDesc[tiersDesc.length - 1];
+  const tiersAsc = tiersDesc.slice().reverse();
+  const next = tiersAsc.find(t => t.min > s);
+  const gap = next ? next.min - s : 0;
+
+  let nextHint = '';
+  if (next) {
+    const rule = R.CREDIT_TIER_RULES[next.name] || {};
+    const depositMax = Number(rule.depositMax) || 0;
+    const failPct = Math.round((Number(rule.failRate) || 0) * 100);
+    const periods = rule.periods || [];
+    const maxDays = periods.length ? periods[periods.length - 1] : 0;
+    nextHint = '再加 ' + gap + ' 分到「' + next.name + '」：上限 ¥'
+      + depositMax + ' · 失败扣 ' + failPct + '% · 可立 ' + maxDays + ' 天';
+  }
+
   return {
     score: s,
     tierName: tier.name,
@@ -202,12 +214,14 @@ function creditPanel(score) {
     /* 已到顶 or 还差多少分 */
     atTop: !next,
     nextAt: next ? next.min : 100,
-    gap: next ? next.min - s : 0,
+    gap: gap,
+    nextTierName: next ? next.name : '',
+    nextHint: nextHint,
     /* 进度条百分比（60 → 100 映射 0 → 100） */
     percent: Math.max(0, Math.min(100, ((s - 60) / 40) * 100)),
     /* 刻度尺上的三个标注 */
     scale: [
-      { text: '60普通' },
+      { text: '60 普通' },
       { text: '80 优秀' },
       { text: '90 卓越' },
     ],

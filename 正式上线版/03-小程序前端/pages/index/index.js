@@ -33,6 +33,7 @@
  */
 const api = require('../../utils/api');
 const store = require('../../utils/store');
+const creditPopUtil = require('../../utils/creditPop');
 const tabBadge = require('../../utils/tabBadge');
 const dateUtil = require('../../utils/date');
 
@@ -389,7 +390,13 @@ function splitMyFlags(list) {
   });
   const live = active.filter(function (f) { return !f.waitingSettle; });
   const waiting = active.filter(function (f) { return !!f.waitingSettle; }).map(function (f) {
-    return Object.assign({}, f, { estimateText: settleEstimateText(f.settleEstimateAt) });
+    const estimate = settleEstimateText(f.settleEstimateAt);
+    const solo = !(Number(f.witnessCount) > 0);
+    /* 0 见证：末日通过即可结；有见证：等判定窗 / 审核 */
+    const settleHint = solo
+      ? (estimate ? ('无见证 · ' + estimate) : '无见证 · 可即时结算')
+      : (estimate ? ('等待见证结果 · ' + estimate) : '等待见证结果，出结果后自动结算');
+    return Object.assign({}, f, { estimateText: estimate, settleHint: settleHint });
   });
   return { main: live.length ? live[0] : null, waiting: waiting };
 }
@@ -414,11 +421,16 @@ Page({
     user: null,
     mainFlag: null,
     todayDone: false,
+    todayMissText: '今日' + dateUtil.fmtMdShort(new Date()) + '未打卡',
     canCreate: true,
     /* 待结算的局（最后一天已打卡通过，等见证结果）—— 首页小卡 */
     waitingFlags: [],
+    /* 第一次立 Flag 前的说明卡（立过任意一局后永久不再出现） */
+    showFlagIntro: false,
     /* 「见证席有人提出作弊质疑 → 转人工审核」弹窗 */
     reviewPopup: { visible: false, key: '', content: '' },
+    /* 见证信用到账卡（进 App 弹一次） */
+    creditPop: creditPopUtil.emptyPop(),
     breakWarn: '',
     loading: true,
     notifUnread: 0,
@@ -477,7 +489,6 @@ Page({
     appCount: 0,
     acceptedCount: 0,
     applicants: [],
-    showRecruitConfirm: false,
     showRecruitSheet: false,
   },
 
@@ -505,6 +516,19 @@ Page({
      *   停掉的定时器不会自动复活，得在这儿重新起。
      *   （loadData 拿到新数据后会自己调 syncWitnessPoll） */
     this.syncWitnessPoll();
+    /* 见证信用到账卡：有未展示入账则弹；人工审核弹窗优先 */
+    const that = this;
+    setTimeout(function () {
+      creditPopUtil.maybeShowCreditPop(that, {
+        blocked: function () {
+          return !!(that.data.reviewPopup && that.data.reviewPopup.visible);
+        },
+      });
+    }, 400);
+  },
+
+  onCreditPopAck() {
+    creditPopUtil.ackCreditPop(this);
   },
 
   onUnload() {
@@ -575,7 +599,7 @@ Page({
       if (main) {
         const remain = Number(main.breakLimit) - Number(main.breaks);
         if (Number(main.breaks) > 0 && remain <= 1) {
-          breakWarn = '再断 1 次，这个 Flag 就结束了';
+          breakWarn = '再断 1 次，这个 Flag 就结束了。断卡后 12 小时内可补卡。';
         }
       }
 
@@ -625,6 +649,9 @@ Page({
         user: user || null,
         breakWarn: breakWarn,
         waitingFlags: picked.waiting,
+        /* 从未立过任何 Flag（含已结束）→ 展示「立 Flag 会发生什么」
+         * 立过一次后无论成败都不出现 */
+        showFlagIntro: !list.length,
         /* 能不能立新局由后端说了算（不再前端自己判断） */
         canCreate: !(res[0] && res[0].data) || res[0].data.canCreate !== false,
         /* ⚠️【今日打卡两态】首页那张卡按这个字段切换「今天还没打卡 / 今天已打卡」。
@@ -633,6 +660,7 @@ Page({
          *     · todayDone —— 今天有没有打卡成功（AI 判定通过）
          *   后端零写入：不碰押金、不碰状态机。 */
         todayDone: !!(main && main.todayDone),
+        todayMissText: '今日' + dateUtil.fmtMdShort(new Date()) + '未打卡',
         /* ⚠️【见证条】今天这个节点的见证情况（普通打卡日 = null，不显示）*/
         witnessBar: witnessBar,
         notifUnread: res[1] && res[1].data ? res[1].data.count : 0,
@@ -873,9 +901,8 @@ Page({
   /* =======================================================================
    * 见证席召集令（demo: homePrep 的「发布见证席召集令」）
    * -----------------------------------------------------------------------
-   * 【demo 的原始交互】
-   *   ① 点「发布见证席召集令」→ 弹半屏，只有【再想想】【确认发布】两个按钮
-   *      —— 不展示任何文案（用户口径 2026-11-23：「不需要文案」）
+   * 【交互】
+   *   ① 点「发布见证席召集令」→ 系统弹窗确认（再想想 / 确认发布）
    *   ② 发布后按钮变成「见证席召集令已发布 · N 人报名」
    *   ③ 再点 → 弹【报名情况半屏】：每行「头像 + 名字 + 信用/成立率/见证次数
    *      + 拒绝 + 接受」两个等大按钮；处理完显示「已接受」「已拒绝」标签
@@ -929,14 +956,19 @@ Page({
     });
   },
 
-  /** 点「发布见证席召集令」→ 弹确认半屏 */
+  /** 点「发布见证席召集令」→ 弹窗确认 */
   openRecruitConfirm() {
+    const that = this;
     if (!this.data.mainFlag) return;
-    this.setData({ showRecruitConfirm: true });
-  },
-
-  closeRecruitConfirm() {
-    this.setData({ showRecruitConfirm: false });
+    wx.showModal({
+      title: '发布见证席召集令？',
+      content: '',
+      confirmText: '确认发布',
+      cancelText: '再想想',
+      success: function (res) {
+        if (res.confirm) that.confirmRecruit();
+      },
+    });
   },
 
   /** 确认发布 */
@@ -947,7 +979,7 @@ Page({
     api.post('/api/witness/recruit', { flagId: flagId }).then(function (res) {
       if (res && res.code === 0) {
         wx.showToast({ title: '见证席召集令已发布', icon: 'success' });
-        that.setData({ showRecruitConfirm: false, recruitOn: true });
+        that.setData({ recruitOn: true });
         /* 2026-12-07：给广场打个「要刷新」的标记 —— 广场「招募中」页立刻能看到这一局 */
         const app = getApp();
         if (app && app.globalData) app.globalData.squareDirty = true;
@@ -1089,13 +1121,11 @@ Page({
     this.setData({
       showAbout: true,
       aboutHtml:
-        '<p>公开立减肥目标，<b>熟人见证，陌生人围观，失败留痕</b>。</p>' +
-        '<p>你在一个有硬性周期的期限里，公开承诺一个减重目标，' +
-        '每天提交带物证的打卡照片，由你邀请的「见证席」在几个关键节点各判定一次，' +
-        '陌生人可以在广场围观。</p>' +
-        '<p><b>见证席</b> —— 你主动邀请的微信好友，有判定权也有责任。<br/>' +
-        '<b>监督席</b> —— 扫码进来看热闹的人，只有「看」和「传」两项权力。<br/>' +
-        '<b>押金</b> —— 履约保证金，达标全额退还，失败按信用等级扣收一小部分。</p>',
+        '<p>公开立减肥目标：每天秤面物证打卡，关键节点由见证席判定。<br/>' +
+        '达标押金全退；失败按信用等级扣收（开局写清大约扣多少）。</p>' +
+        '<p><b>见证席</b> —— 判定真假，认真判会加信用分，乱判会扣。<br/>' +
+        '<b>监督席</b> —— 只能看和提醒。<br/>' +
+        '<b>信用分</b> —— 决定你能押多少、能立多长、失败扣多少——不是用来「赚钱」的。</p>',
     });
   },
 

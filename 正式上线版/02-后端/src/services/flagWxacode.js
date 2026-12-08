@@ -1,9 +1,9 @@
 /**
- * 亏了 · Flag 小程序码
+ * 亏了 · Flag 小程序码 + 分享落地加入见证席
  * ===========================================================================
- * 【产品口径 · 2026-12-07】
- *   立据「带码版」上的码，扫开后要进【这一局】的详情页（pages/flag/index），
- *   别人在详情页可以点「我想当见证」报名。
+ * 【产品口径 · 2026-12-08】
+ *   立据「带码版」/ 分享卡片 → 进 pages/flag 邀请落地页。
+ *   外人点「接受，当见证」→ joinFlagAsWitness 立刻 accepted（不必发起人再审）。
  *
  * 【怎么做】
  *   ① 调微信 getwxacodeunlimit，scene = flagId（≤32 字符，flg_ + 24hex = 29）
@@ -12,9 +12,7 @@
  *
  * 【为什么生成时顺手确保招募开着】
  *   发起人保存带码版 = 打算发出去招见证。
- *   若筹备期还没点「发布召集令」，别人扫进来点「参加」会失败。
- *   所以这里在筹备期自动开一条招募（截止 = prep_end_at），
- *   跟手动发布同一张表，发起人审报名流程不变。
+ *   筹备期自动开一条招募（截止 = prep_end_at），跟手动发布同一张表。
  * ===========================================================================
  */
 const db = require('../db');
@@ -104,51 +102,104 @@ async function getOrCreateWxacode(flagId) {
 }
 
 /**
- * 别人申请当这一局的见证席（详情页「我想当见证」）
+ * 别人加入这一局的见证席（分享/扫码进详情「接受，当见证」）
  * ---------------------------------------------------------------------------
- *   跟 /recruit/apply 同一套业务规则，只是入口变成 flagId：
- *     · 筹备期自动开招募（若还没有）
- *     · 不能报自己的局
- *     · 已是见证 / 已报名 / 已有邀请 → 原样冲突提示
+ * 【2026-12-08 口径 · 方案 A】
+ *   分享进来的人点同意 →【立刻 accepted】，发起人不必再点一次。
+ *   坑位满 / 非筹备 / 自己的局 → 拒绝。
  */
 async function joinFlagAsWitness(userId, flagId) {
+  const flagService = require('./flagService');
   const f = await db.queryOne('SELECT * FROM flag WHERE id = ?', [flagId]);
   if (!f) throw new BizError(ERR.NOT_FOUND, 'Flag 不存在');
   if (f.user_id === userId) {
-    throw new BizError(ERR.FORBIDDEN, '不能报名自己发布的召集令');
+    throw new BizError(ERR.FORBIDDEN, '不能当自己局的见证席');
   }
   if (f.status !== 'prep') {
-    throw new BizError(ERR.CONFLICT, '这一局已经开始了，不能再申请当见证席');
+    throw new BizError(ERR.CONFLICT, '这一局已经开始了，不能再加入见证席');
+  }
+
+  const accepted = Number(
+    (await db.queryOne(
+      `SELECT COUNT(*) AS c FROM flag_witness WHERE flag_id = ? AND status = 'accepted'`,
+      [flagId]
+    )).c
+  );
+  if (accepted >= R.WITNESS_MAX) {
+    throw new BizError(ERR.CONFLICT, `见证席最多 ${R.WITNESS_MAX} 位`);
   }
 
   const recruit = await ensureOpenRecruit(f);
-  if (recruit.status !== 'open') {
-    throw new BizError(ERR.CONFLICT, '招募已经结束了');
-  }
-
-  const exist = await db.queryOne(
-    'SELECT id FROM recruit_applicant WHERE recruit_id = ? AND user_id = ?',
-    [recruit.id, userId]
-  );
-  if (exist) throw new BizError(ERR.CONFLICT, '你已经报名过了');
 
   const already = await db.queryOne(
     'SELECT id, status FROM flag_witness WHERE flag_id = ? AND user_id = ?',
     [flagId, userId]
   );
-  if (already) {
-    if (already.status === 'accepted') {
-      throw new BizError(ERR.CONFLICT, '你已经是这个局的见证席了');
-    }
-    throw new BizError(ERR.CONFLICT, '你已经收到这个局的见证席邀请，请先回应');
+  if (already && already.status === 'accepted') {
+    throw new BizError(ERR.CONFLICT, '你已经是这个局的见证席了');
   }
 
-  await db.execute(
-    'INSERT INTO recruit_applicant (id, recruit_id, user_id, status) VALUES (?, ?, ?, \'applied\')',
-    [newId('ra'), recruit.id, userId]
-  );
+  if (already) {
+    await db.execute(
+      `UPDATE flag_witness
+          SET status = 'accepted', respond_at = NOW()
+        WHERE id = ?`,
+      [already.id]
+    );
+  } else {
+    await db.execute(
+      `INSERT INTO flag_witness (id, flag_id, user_id, status, invited_by, respond_at)
+       VALUES (?, ?, ?, 'accepted', ?, NOW())`,
+      [newId('fw'), flagId, userId, f.user_id]
+    );
+  }
 
-  return { recruitId: recruit.id };
+  /* 报名表同步为 accepted（有则改，无则插） */
+  const applicant = await db.queryOne(
+    'SELECT id, status FROM recruit_applicant WHERE recruit_id = ? AND user_id = ?',
+    [recruit.id, userId]
+  );
+  if (applicant) {
+    if (applicant.status !== 'accepted') {
+      await db.execute(
+        `UPDATE recruit_applicant SET status = 'accepted' WHERE id = ?`,
+        [applicant.id]
+      );
+    }
+  } else {
+    await db.execute(
+      `INSERT INTO recruit_applicant (id, recruit_id, user_id, status)
+       VALUES (?, ?, ?, 'accepted')`,
+      [newId('ra'), recruit.id, userId]
+    );
+  }
+
+  const t = await flagService.refreshTierByWitness(flagId);
+
+  /* 通知发起人 */
+  try {
+    const joiner = await db.queryOne('SELECT nickname FROM user WHERE id = ?', [userId]);
+    const name = (joiner && joiner.nickname) || '有人';
+    await db.execute(
+      `INSERT INTO notification (id, user_id, type, title, content, flag_id)
+       VALUES (?, ?, 'witness_joined', ?, ?, ?)`,
+      [
+        newId('ntf'),
+        f.user_id,
+        name + ' 已加入你的见证席',
+        (f.title || '这一局') + ' · 见证席 +1',
+        flagId,
+      ]
+    );
+  } catch (e) {
+    logger.warn('见证席加入通知失败', { flagId, err: e.message });
+  }
+
+  return {
+    recruitId: recruit.id,
+    status: 'accepted',
+    tier: t && t.tier,
+  };
 }
 
 module.exports = {

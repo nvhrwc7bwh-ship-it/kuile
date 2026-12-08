@@ -1,4 +1,4 @@
-﻿/* ============================================================================
+/* ============================================================================
  * 亏了 · 小程序适配层
  * ---------------------------------------------------------------------------
  * 【定位】
@@ -139,16 +139,41 @@ swiper-item {
   font-size: 44rpx;
   color: #1C1613;
   flex: 0 0 64rpx;
+  position: relative;
+  z-index: 1;
 }
 
 .navbar-title {
-  flex: 1;
+  /* ⚠️【相对屏幕正中，对齐刘海 / 灵动岛】
+   *   以前用 flex:1 居中：左边返回键窄、右边还要让开胶囊，
+   *   标题会被挤到偏左，肉眼看就跟刘海对不齐。
+   *   改成绝对定位后，标题永远在导航栏几何中心。 */
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   font-size: 33rpx;
   font-weight: 650;
   text-align: center;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* 右侧占位 / 按钮：顶到最右，标题绝对居中不受影响 */
+.navbar-side {
+  width: 64rpx;
+  height: 64rpx;
+  flex: 0 0 64rpx;
+  margin-left: auto;
+  position: relative;
+  z-index: 1;
 }
 
 .navbar-action {
@@ -157,6 +182,9 @@ swiper-item {
   display: flex;
   align-items: center;
   justify-content: flex-end;
+  margin-left: auto;
+  position: relative;
+  z-index: 1;
   /* ⚠️【避让微信右上角的胶囊按钮】
    *   胶囊（「··· / ◉」）盖在页面上层，大约在「屏幕右起 7px ~ 94px」。
    *   我们的右侧按钮（问号 / 筛选）如果不躲，会被盖住一半。

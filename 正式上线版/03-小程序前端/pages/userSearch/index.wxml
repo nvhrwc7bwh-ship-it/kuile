@@ -16,7 +16,8 @@
   【入口】
     广场页导航栏右上角的 ⌕ 图标（用户想找人的时候，通常正在广场里看内容）。
 -->
-<view class="page">
+<page-meta page-style="background-color:{{pageBg}};"></page-meta>
+<view class="page {{themeClass}}">
   <view class="status-bar" style="height:{{statusBarHeight}}px"></view>
 
   <!-- 导航（demo: navRow('搜索用户')） -->

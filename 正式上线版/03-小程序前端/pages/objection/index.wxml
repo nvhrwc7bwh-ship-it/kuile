@@ -23,7 +23,8 @@
     demo 的用户口径：「至少看过 3 天的打卡照片才能提交异议」删掉 ——
     看完今天的照片就能投。
 -->
-<view class="page">
+<page-meta page-style="background-color:{{pageBg}};"></page-meta>
+<view class="page {{themeClass}}">
   <view class="status-bar" style="height:{{statusBarHeight}}px"></view>
 
   <!-- 导航（demo: navRow('提出异议')） -->

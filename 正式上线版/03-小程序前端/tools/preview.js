@@ -2598,7 +2598,7 @@ const MOCKS = {
         atTop: false,
         gap: 8,
         percent: 55,
-        scale: [{ text: '60普通' }, { text: '80 优秀' }, { text: '90 卓越' }],
+        scale: [{ text: '60 普通' }, { text: '80 优秀' }, { text: '90 卓越' }],
       },
     },
     flags: [
@@ -2614,7 +2614,7 @@ const MOCKS = {
       atTop: false,
       gap: 8,
       percent: 55,
-      scale: [{ text: '60普通' }, { text: '80 优秀' }, { text: '90 卓越' }],
+      scale: [{ text: '60 普通' }, { text: '80 优秀' }, { text: '90 卓越' }],
     },
     witnessCount: 7,
     witnessPending: 2,
@@ -2695,7 +2695,7 @@ const MOCKS = {
         atTop: false,
         gap: 0,
         percent: 80,
-        scale: [{ text: '60普通' }, { text: '80 优秀' }, { text: '90 卓越' }],
+        scale: [{ text: '60 普通' }, { text: '80 优秀' }, { text: '90 卓越' }],
       },
     },
     flags: [
@@ -2709,7 +2709,7 @@ const MOCKS = {
       atTop: false,
       gap: 0,
       percent: 80,
-      scale: [{ text: '60普通' }, { text: '80 优秀' }, { text: '90 卓越' }],
+      scale: [{ text: '60 普通' }, { text: '80 优秀' }, { text: '90 卓越' }],
     },
     loading: false,
   },
@@ -2764,11 +2764,9 @@ const MOCKS = {
   /* ==================================================================
    * 记录卡（Phase 2 · pages/record）
    * ------------------------------------------------------------------
-   * 【为什么要拆成 2 个 mock】
-   *   记录卡有两种结局，文字口径完全不同：
-   *     · record         —— 挣了（绿色标签 + 三行「拿到了什么」）
-   *     · record-failed  —— 没成（中性标签 + 三行「坚持了什么」）
-   *   押金按【实收】口径 —— 内测阶段实收 0，写「未收押金」，不能写成已退。
+   * 【2026-12-08 文案口径】
+   *   · record         —— 挣了（拽一点）
+   *   · record-failed  —— 没成（励志「做到了 XX」，不写亏了 X 元）
    * ================================================================== */
   record: {
     flagId: 'flg_b',
@@ -2781,30 +2779,31 @@ const MOCKS = {
       showTier: true,
       badge: '记录卡',
       cardTitle: '我说到做到',
-      cardSub: '周野 的 90 天 · 挣了 2000 元（押金全额拿回）',
-      result: '挣回了全部押金',
+      cardSub: '周野 · 90 天 · 说到做到 · 押金全额拿回',
+      result: '挣了',
       resultCls: 'mint',
       tierTagCls: 'tag-brand',
       resultTagCls: 'tag-mint',
       proud: [
-        { k: '押金', v: '2000 元', d: '一分没少，全部退回' },
-        { k: '目标', v: '72.5 → 63.2 kg', d: '说到做到，达成目标' },
-        { k: '见证', v: '5 位见证席', d: '有人盯着的 90 天' },
+        { k: '目标', v: '72.5 → 63.2 kg', d: '数字说话，我不解释' },
+        { k: '打卡', v: '90/90 天', d: '一天都没缺席' },
+        { k: '见证', v: '5 位见证席', d: '有人盯着，才算数' },
       ],
       cardStats: [
         { v: '90', l: '坚持天数' },
         { v: '90', l: '打卡天数' },
         { v: '9.3', l: '减重 kg' },
       ],
-      quote: '九十天，一天没断。',
+      quote: '下一局，继续立。',
       startWeight: 72.5,
       finalWeight: 63.2,
       targetWeight: 63.2,
       days: 90,
+      checkedDays: 90,
+      totalDays: 90,
       startDate: '2026-09-01',
       startDateText: '2026-09-01',
       user: { id: 'usr_b', name: '周野', avatar: 'https://kuile-prod-1250000000-1436266316.cos.ap-guangzhou.myqcloud.com/devtool/photo/2026-12-06/0825f5b894c12d939c92671b.png' },
-        avatar: 'https://kuile-prod-1250000000-1436266316.cos.ap-guangzhou.myqcloud.com/devtool/photo/2026-12-06/0825f5b894c12d939c92671b.png',
       title: '90 天，把体脂率压到 18% 以内',
       likeCount: 402,
       msgCount: 86,
@@ -2828,27 +2827,29 @@ const MOCKS = {
       tierName: '轻见证',
       showTier: false,
       badge: '记录卡',
-      cardTitle: '我按自己的方式记录了这些天',
-      cardSub: '林小满 的 30 天 · 亏了 150 元',
-      result: '差 1.8 kg 没到目标',
+      cardTitle: '我没走到终点，但我没停',
+      cardSub: '林小满 · 30 天 · 过程留下了',
+      result: '差 1.4 kg',
       resultCls: 'outline',
       tierTagCls: 'tag-outline',
       resultTagCls: 'tag-outline',
       proud: [
-        { k: '押金', v: '亏了 150 元', d: '认账，下一局再来' },
-        { k: '体重', v: '62.8 → 61.4 kg', d: '减了 1.4 kg' },
-        { k: '坚持', v: '21 / 30 天', d: '没到终点，但没停' },
+        { k: '做到了', v: '减了 1.4 kg', d: '终点没到，体重动了' },
+        { k: '留下了', v: '21 天在场', d: '没做成目标，不等于白过' },
+        { k: '下一局', v: '还敢立', d: '认账，不消失' },
       ],
       cardStats: [
         { v: '21', l: '坚持天数' },
         { v: '21', l: '打卡天数' },
         { v: '1.4', l: '减重 kg' },
       ],
-      quote: '',
+      quote: '差 1.4 kg。下一局，我接着来。',
       startWeight: 62.8,
       finalWeight: 61.4,
       targetWeight: 60,
       days: 30,
+      checkedDays: 21,
+      totalDays: 30,
       startDate: '2026-11-01',
       startDateText: '2026-11-01',
       user: { id: 'usr_me', name: '林小满', avatar: '' },
@@ -2887,10 +2888,51 @@ const MOCKS = {
     },
     changedText: '2.4',
     milestoneText: '',
+    isFinale: false,
+    navTitle: '打卡成功',
+    heroTitle: '打卡成功',
+    heroSub: '连续打卡 12 天',
+    showFireworks: false,
+    finaleBursts: [],
     others: [
       { id: 'flg_x', name: '林小满', day: 8, weight: 61.2 },
       { id: 'flg_y', name: '周野', day: 5, weight: 70.4 },
     ],
+    loading: false,
+  },
+  /* 末日打卡完成（励志文案 + 烟花预览） */
+  'checkinDone-finale': {
+    flagId: 'flg_finale',
+    flag: {
+      id: 'flg_finale',
+      curWeight: 55.8,
+      checkedDays: 7,
+      totalDays: 7,
+      streak: 7,
+    },
+    changedText: '4.2',
+    milestoneText: '',
+    isFinale: true,
+    navTitle: '说到做到',
+    heroTitle: '说到做到',
+    heroSub: '7 天打卡全部完成。从第一天到最后一天，你没有缺席。',
+    showFireworks: true,
+    finaleBursts: [
+      {
+        i: 0, x: 50, y: 24, delay: 0,
+        dots: [
+          { i: 0, a: 0, c: '#FF6B00', cls: 'big' },
+          { i: 1, a: 45, c: '#FF8A3D', cls: '' },
+          { i: 2, a: 90, c: '#FFB347', cls: 'tiny' },
+          { i: 3, a: 135, c: '#FFD4A8', cls: '' },
+          { i: 4, a: 180, c: '#FF9F1A', cls: 'big' },
+          { i: 5, a: 225, c: '#3F7A58', cls: '' },
+          { i: 6, a: 270, c: '#FF6B00', cls: 'tiny' },
+          { i: 7, a: 315, c: '#FF8A3D', cls: '' },
+        ],
+      },
+    ],
+    others: [],
     loading: false,
   },
 

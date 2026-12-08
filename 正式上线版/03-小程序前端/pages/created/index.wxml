@@ -24,7 +24,8 @@
   【数据来源】
     GET /api/flags/:id —— 与「目标详情」页同一份数据。
 -->
-<view class="page">
+<page-meta page-style="background-color:{{pageBg}};"></page-meta>
+<view class="page {{themeClass}}">
   <view class="status-bar" style="height:{{statusBarHeight}}px"></view>
 
   <!-- 导航（demo: navRow「发起成功」） -->
@@ -38,12 +39,11 @@
     <!-- ============ ① 立据 ============ -->
     <view class="created-hero">
       <text class="created-hero-t">你的承诺已经立下</text>
-      <text class="created-hero-s">{{flag.startWeight}}kg → {{flag.targetWeight}}kg / {{flag.days}} 天 · {{depositText}}</text>
     </view>
 
     <view class="pad">
       <view class="voucher">
-        <text class="v-no center">立据 · 编号 {{voucherNo}}</text>
+        <text class="v-no center">立据 · 我的ID：{{userCode}}</text>
 
         <view class="v-line"></view>
         <view class="v-kv">
@@ -72,7 +72,7 @@
         <!-- 立据的意义：这是一份邀请，不只是一张凭证 -->
         <view class="v-invite">
           <text class="v-invite-t center">邀请你成为我的见证</text>
-          <text class="v-invite-d">我在「亏了」立下 {{flag.days}} 天目标，{{depositShort}}作为赌注。诚邀你来当见证官，到点监督我是否达标。扫码就位，一起看看我能不能守住这笔押金。</text>
+          <text class="v-invite-d">我立了 {{flag.days}} 天减重目标，{{depositShort}}。请你当见证席，到称重点帮我验收是否属实。认真判定会增加你的信用分。</text>
         </view>
 
         <view class="v-qr">
@@ -115,7 +115,7 @@
           </view>
           <view class="row-main">
             <text class="row-title">带码版</text>
-            <text class="row-sub">带二维码 · 发朋友圈、微信群</text>
+            <text class="row-sub">适合微信扫码邀请</text>
           </view>
         </view>
         <view class="row tap" bindtap="saveWithoutQr">
@@ -124,7 +124,7 @@
           </view>
           <view class="row-main">
             <text class="row-title">无码版</text>
-            <text class="row-sub">无二维码 · 发小红书、微博</text>
+            <text class="row-sub">小红书禁止发二维码图</text>
           </view>
         </view>
       </view>

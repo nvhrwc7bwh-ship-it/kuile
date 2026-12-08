@@ -211,7 +211,11 @@ Page({
 
   /* ---------------- 第一步表单 ---------------- */
 
-  onTitle(e) { this.setData({ title: e.detail.value }); },
+  onTitle(e) {
+    // 一句话目标只做视觉折行，不保留用户敲的回车
+    const title = String(e.detail.value || '').replace(/\n/g, '');
+    this.setData({ title });
+  },
   onStartWeight(e) { this.setData({ startWeight: e.detail.value }); },
   onTargetWeight(e) { this.setData({ targetWeight: e.detail.value }); },
 
@@ -219,6 +223,10 @@ Page({
     const { title, startWeight, targetWeight } = this.data;
     if (!title.trim()) {
       wx.showToast({ title: '写一个标题吧', icon: 'none' });
+      return;
+    }
+    if (title.trim().length > 30) {
+      wx.showToast({ title: '目标最多 30 字', icon: 'none' });
       return;
     }
     const sw = Number(startWeight);

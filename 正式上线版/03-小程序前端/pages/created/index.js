@@ -37,9 +37,8 @@ Page({
     loading: true,
 
     /* ---- 立据卡上的派生文案 ---- */
-    voucherNo: '——',
+    userCode: '——',
     voucherTime: '——',
-    depositText: '',
     depositLine: '',
     depositShort: '',
 
@@ -81,13 +80,9 @@ Page({
       that.setData({
         loading: false,
         flag: f,
-        /* ⚠️ makeVoucherNo 是【模块级函数】，不是页面方法 ——
-         *   写成 that.makeVoucherNo(...) 会抛
-         *   "that.makeVoucherNo is not a function"，整页加载失败。
-         *   这里直接调用模块级函数。 */
-        voucherNo: makeVoucherNo(f.id),
+        /* 立据抬头用「我的ID」= 用户 user_code（跟主页 ID 一致） */
+        userCode: (f.user && f.user.userCode) || '——',
         voucherTime: formatStamp(f.createdAt),
-        depositText: zero ? '首次免费 · 押金 0 元' : '押金 ' + deposit + ' 元已交',
         depositLine: zero ? '0 元（首次免费）' : deposit + ' 元（已支付）',
         depositShort: zero ? '押金 0 元' : '押金 ' + deposit + ' 元',
       });
@@ -178,9 +173,9 @@ Page({
       return poster.render({
         name: (f.user && f.user.name) || '',
         /* ID 号 —— 别人看到无码版海报能搜到这个人 */
-        userCode: (f.user && f.user.userCode) || '',
-        /* 立据编号 —— 印在海报右上角（跟 App 内的立据卡是同一个号） */
-        voucherNo: that.data.voucherNo,
+        userCode: that.data.userCode !== '——' ? that.data.userCode : ((f.user && f.user.userCode) || ''),
+        /* 右上角与立据卡抬头一致：我的 ID */
+        voucherNo: that.data.userCode !== '——' ? that.data.userCode : ((f.user && f.user.userCode) || ''),
         title: f.title,
         days: f.days,
         startWeight: f.startWeight,
@@ -251,9 +246,8 @@ Page({
    *    不定义的话点了会报「该页面暂未定义分享」。
    */
   onShareAppMessage() {
-    const f = this.data.flag;
     return {
-      title: (f && f.title) || '我立了个减肥 Flag，押了押金，来见证我',
+      title: '请你当见证：帮我看秤是否属实，认真判加你的信用',
       path: '/pages/flag/index?id=' + this.data.flagId,
       imageUrl: '/images/brand-dog.png',
     };
@@ -261,9 +255,8 @@ Page({
 
   /** 分享到朋友圈 */
   onShareTimeline() {
-    const f = this.data.flag;
     return {
-      title: (f && f.title) || '我立了个减肥 Flag，押了押金',
+      title: '请你当见证：帮我看秤是否属实，认真判加你的信用',
       query: 'id=' + this.data.flagId,
       imageUrl: '/images/brand-dog.png',
     };
@@ -281,28 +274,6 @@ Page({
 /** 两位补零 */
 function pad2(n) {
   return n < 10 ? '0' + n : '' + n;
-}
-
-/**
- * 立据编号（demo 里写死「A7K3M9」）
- * ---------------------------------------------------------------------------
- *   正式版要【每局一个稳定编号】——
- *   用户会拿这个号去举报、去对账，必须唯一且长期不变。
- *   这里从 flag id 生成一个 6 位大写字母数字串。
- * ------------------------------------------------------------------------- */
-function makeVoucherNo(flagId) {
-  const s = String(flagId || '');
-  let h = 0;
-  for (let i = 0; i < s.length; i++) {
-    h = (h * 31 + s.charCodeAt(i)) >>> 0;
-  }
-  const CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  let out = '';
-  for (let i = 0; i < 6; i++) {
-    out += CHARS[h % CHARS.length];
-    h = Math.floor(h / CHARS.length) + 7919;
-  }
-  return out;
 }
 
 /** 时间戳 → 「2026-11-29 19:47」 */

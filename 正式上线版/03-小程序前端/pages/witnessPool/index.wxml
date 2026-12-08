@@ -23,7 +23,8 @@
     —— 用户主页上有完整的长期档案（信用等级 / 见证情况 / Ta 的 Flag），
        挑人是件大事，值得跳一个完整的页面去看。
 -->
-<view class="page">
+<page-meta page-style="background-color:{{pageBg}};"></page-meta>
+<view class="page {{themeClass}}">
   <view class="status-bar" style="height:{{statusBarHeight}}px"></view>
 
   <!-- ⚠️ 2026-12-07【标题 + 排序条冻结】

@@ -14,6 +14,21 @@
   display: block;
 }
 
+/* 「已关注」贴字小号，避免把左边名字挤没 */
+.follow-btn {
+  flex: 0 0 auto;
+  width: auto !important;
+  min-width: 0 !important;
+  height: 52rpx !important;
+  min-height: 52rpx !important;
+  padding: 0 18rpx !important;
+  font-size: 22rpx !important;
+  line-height: 52rpx !important;
+  border-radius: 14rpx !important;
+  box-sizing: border-box;
+  white-space: nowrap;
+}
+
 /* 空态里的按钮 */
 .empty-cta {
   margin-top: 36rpx;
