@@ -123,7 +123,7 @@ async function createFlag(p) {
 
   /* ---- 参数校验 ---- */
   if (!title || !title.trim()) throw new BizError(ERR.PARAM, '写一个标题吧');
-  if (title.length > 60) throw new BizError(ERR.PARAM, '标题最多 60 字');
+  if (title.length > 30) throw new BizError(ERR.PARAM, '一句话目标最多 30 字');
   if (reason && reason.length > 120) throw new BizError(ERR.PARAM, '理由最多 120 字');
   if (!(Number(startWeight) > 0) || !(Number(targetWeight) > 0)) {
     throw new BizError(ERR.PARAM, '请填写起始体重和目标体重');
@@ -807,12 +807,10 @@ async function syncLifecycles() {
     }
   }
 
-  /* ---- 3. 结算（2026-12-07 新口径：看见证有没有判完 / 有没有人工审核在等）----
-   *   不再是「结束日一过就结算」，时机见 services/settleSchedule.js：
-   *     没见证席 / 最后一天没通过 → 结束日第二天；
-   *     见证席都投完且没有待审 → 最后一票投完立刻；
-   *     有人没投但没质疑 → 最后一天通过 + 48 小时；
-   *     有人工审核待处理 → 等审核结果（最多拦 24 小时）。 */
+  /* ---- 3. 结算（2026-12-08 口径：见 settleSchedule.js）----
+   *   0 见证：末日 ok / rejected → 立刻；还能补 → 等；
+   *   有见证：全票立刻 / 48h 窗口 / 审核最多拦 24h；
+   *   断卡把末日打成 rejected 后，下面这一轮就能结（不必再等一天）。 */
   const live = await db.query(`SELECT * FROM flag WHERE status = 'running'`);
   const ctx = await settleSchedule.loadContext(live);
   let settledCount = 0;
@@ -830,10 +828,10 @@ async function syncLifecycles() {
 }
 
 /**
- * 这一局现在能结算就结算（投票投完 / 人工审核出结果之后调用，不用等定时任务）
+ * 这一局现在能结算就结算（末日打卡通过 / 投票投完 / 审核出结果后调用，不用等定时任务）
  * ---------------------------------------------------------------------------
  *   · 没到时机 → 什么都不做
- *   · 出错只记日志，不影响调用方（投票 / 审核本身已经成功了）
+ *   · 出错只记日志，不影响调用方（打卡 / 投票 / 审核本身已经成功了）
  * @returns {Promise<boolean>} 是否真的结算了
  */
 async function trySettleIfReady(flagId) {
@@ -1591,6 +1589,14 @@ async function applyVerdict({ checkinId, flagId, day, verdict, score, reason, ve
     [checkedDays, streak, flagId]
   );
   logger.info('打卡判定通过', { checkinId, flagId, day, checkedDays, streak });
+
+  /* ⚠️ 2026-12-08：最后一天通过后立刻检查结算
+   *   0 见证席 → solo_ok 立刻结；有见证席 → 仍看投票 / 48h / 审核。
+   *   非末日打卡不影响（trySettleIfReady 里 plan 会判定还没到时机）。 */
+  const flagRow = await db.queryOne('SELECT period_days FROM flag WHERE id = ?', [flagId]);
+  if (flagRow && Number(day) === Number(flagRow.period_days)) {
+    await trySettleIfReady(flagId);
+  }
 }
 
 /* ===========================================================================
@@ -1764,7 +1770,7 @@ async function settleFlag(flagId, opt = {}) {
     /* ---- 7. 通知发起人 ---- */
     /* 【口径】按【这一局实收了多少】来说话 —— 不按全局开关。
        内测局实收 0 → 不能说「押金已退」（那是虚假告知）；
-       正式局实收 > 0 → 照常写「押金已退」。 */
+       正式局实收 > 0 → 写「预计 1 个工作日内原路退回」（微信退款到账有延迟）。 */
     const betaMode = paid <= 0;
     await db.execute(
       `INSERT INTO notification (id, user_id, type, title, content, flag_id)
@@ -1778,7 +1784,7 @@ async function settleFlag(flagId, opt = {}) {
             ? `达标！内测阶段不收押金，信用分 ${creditDelta >= 0 ? '+' : ''}${creditDelta}`
             : `${outcome.reasonText}。内测阶段不扣押金，信用分 ${creditDelta >= 0 ? '+' : ''}${creditDelta}`)
           : (outcome.success
-            ? `达标！押金 ${dep.refund} 元已原路退回，信用分 ${creditDelta >= 0 ? '+' : ''}${creditDelta}`
+            ? `达标！押金 ${dep.refund} 元预计 1 个工作日内原路退回，信用分 ${creditDelta >= 0 ? '+' : ''}${creditDelta}`
             : `${outcome.reasonText}。扣收押金 ${dep.deduct} 元，信用分 ${creditDelta >= 0 ? '+' : ''}${creditDelta}`),
         flagId,
       ]

@@ -1,14 +1,16 @@
 /**
  * 亏了 · 正式上线版 · 结算时机 / 转人工审核 / 事后补扣 / 见证倒计时起点 专项测试
  * ===========================================================================
- * 【产品口径 · 2026-12-07】
+ * 【产品口径 · 2026-12-08】
  *   ① 见证倒计时：这天的打卡审核通过之后才开始算（没打卡 / AI 没判完 → 没有倒计时）；
  *   ② 见证席判「作弊 / 存疑」只转人工审核，不再直接当作「作弊成立」；
  *   ③ 结算时机：
- *        没见证席 / 最后一天没通过      → 结束日第二天；
- *        见证席都投完且没有待审          → 最后一票投完立刻；
- *        有人没投但没质疑                → 最后一天通过 + 48 小时；
- *        有人工审核待处理                → 等审核（最多拦 24 小时）；
+ *        0 见证 + 末日 AI 通过 / 补卡窗口已关 → 立刻；
+ *        0 见证 + 末日还能补（pending）       → 不结算；
+ *        有见证 + 末日没通过                  → 结束日第二天；
+ *        见证席都投完且没有待审                → 最后一票投完立刻；
+ *        有人没投但没质疑                      → 最后一天通过 + 48 小时；
+ *        有人工审核待处理                      → 等审核（最多拦 24 小时）；
  *   ④ 审核 24 小时没处理 → 先按没作弊结算；之后审核「不通过」→ 事后补扣
  *      （撤销结算时入账的分，作弊 -30 / 不合规按普通失败扣，局改成失败，只执行一次）；
  *   ⑤ 首页：见证席有人判「作弊」→ reviewHint（弹窗数据）；待结算的局给预计结算时间。
@@ -206,15 +208,28 @@ async function main() {
    * ==================================================================== */
   console.log('【一、结算时机】');
 
-  await test('没有见证席：结束日当天不结算，结束日第二天结算', async function () {
+  await test('没有见证席 + 末日 AI 通过：立刻可结算', async function () {
     const f = await seedFlag('o1', { end: T });
     await seedCheckin(f, 'o1', 7, 'ok', new Date(), true);
     const p = await planOf(f);
-    assert.strictEqual(p.ready, false, '结束日当天不该结算');
-    assert.strictEqual(p.reason, 'next_day');
-    const tomorrow = Date.parse(addDays(T, 1) + 'T00:00:00Z');
-    assert.strictEqual(p.readyAt, tomorrow);
-    assert.strictEqual((await planOf(f, tomorrow + 1000)).ready, true);
+    assert.strictEqual(p.ready, true, '独自打卡末日通过应立刻结算');
+    assert.strictEqual(p.reason, 'solo_ok');
+  });
+
+  await test('没有见证席 + 末日还能补（pending）：不结算', async function () {
+    const f = await seedFlag('o1', { end: T });
+    await seedCheckin(f, 'o1', 7, 'pending', null, true);
+    const p = await planOf(f);
+    assert.strictEqual(p.ready, false, '还能补卡时不能结算');
+    assert.strictEqual(p.reason, 'solo_open');
+  });
+
+  await test('没有见证席 + 补卡窗口已关（rejected）：立刻可结算', async function () {
+    const f = await seedFlag('o1', { end: addDays(T, -1) });
+    await seedCheckin(f, 'o1', 7, 'rejected', null, true);
+    const p = await planOf(f);
+    assert.strictEqual(p.ready, true);
+    assert.strictEqual(p.reason, 'solo_closed');
   });
 
   await test('最后一天没通过（即使有见证席）：结束日第二天结算', async function () {
@@ -282,11 +297,18 @@ async function main() {
     assert.strictEqual((await flagRow(fWait)).status, 'running', '还有人没投 → 继续等');
   });
 
-  await test('结束日已过、没有见证席：照旧在第二天结算（行为不变）', async function () {
-    const f = await seedFlag('o4', { start: addDays(T, -9), end: addDays(T, -3) });
-    await seedCheckin(f, 'o4', 7, 'ok', new Date(Date.now() - 80 * HOUR), true);
+  await test('没有见证席 + 末日已通过：定时任务立刻结算', async function () {
+    const f = await seedFlag('o4', { start: addDays(T, -6), end: T });
+    await seedCheckin(f, 'o4', 7, 'ok', new Date(), true);
     await flagService.syncLifecycles();
     assert.notStrictEqual((await flagRow(f)).status, 'running');
+  });
+
+  await test('没有见证席 + 末日 pending：定时任务先不断卡就不结算', async function () {
+    const f = await seedFlag('o4b', { start: addDays(T, -6), end: T });
+    await seedCheckin(f, 'o4b', 7, 'pending', null, true);
+    await flagService.syncLifecycles();
+    assert.strictEqual((await flagRow(f)).status, 'running', '末日还是今天，pending 应继续等补卡');
   });
 
   /* ======================================================================

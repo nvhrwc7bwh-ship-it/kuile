@@ -1,18 +1,21 @@
 /**
  * 亏了 · 正式上线版 · 结算时机（什么时候该结算这一局）
  * ===========================================================================
- * 【产品口径 · 2026-12-07】
- *   原来：结束日一过（end_date < 今天）就结算，见证席怎么判都不管。
- *   现在：按「见证有没有判完 / 有没有人工审核在等」决定结算时机 ——
+ * 【产品口径 · 2026-12-08】
+ *   按「有没有见证席 / 末日打卡定没定局 / 人工审核在不在等」决定结算时机 ——
  *
- *   ① 没有见证席 / 最后一个节点（最后一天）没通过 AI → 结束日的【第二天】结算；
- *   ② 最后一天通过了、有见证席：
+ *   ① 没有见证席（独自打卡）：
+ *        · 最后一天 AI 通过                         → 【立刻】结算；
+ *        · 最后一天还能补/重拍（pending / 还没记录） → 【不结算】，等补卡结果；
+ *        · 补卡机会没了（末日已 rejected）           → 【立刻】结算；
+ *   ② 有见证席、最后一天通过了：
  *        · 所有见证席都投了票、且没有待审的人工审核 → 【最后一票投完立刻】结算；
  *        · 有人没投、但没人提质疑          → 最后一天通过后【48 小时】窗口一到就结算；
  *        · 有人工审核待处理                → 等审核出结果再结算；
- *   ③ 人工审核最多拦 24 小时：24 小时没人处理 → 当作没有作弊先结算，
+ *   ③ 有见证席、最后一天没通过 → 结束日的【第二天】结算（跟以前一样）；
+ *   ④ 人工审核最多拦 24 小时：24 小时没人处理 → 当作没有作弊先结算，
  *      以后审核「不通过」再事后补扣（services/postReview.js）。
- *   所以最迟 = 最后一天通过 + 48 小时（窗口）+ 24 小时（审核）= 72 小时。
+ *   有见证席时最迟 = 最后一天通过 + 48 小时（窗口）+ 24 小时（审核）= 72 小时。
  *
  *   ⚠️ 见证席投「作弊 / 存疑」只会转人工审核，不再直接当作「作弊成立」；
  *      作弊成立只能由人工审核「不通过」认定。
@@ -20,7 +23,7 @@
  * 【怎么用】
  *   const ctx = await loadContext(flags);          // 一次查完这批局的相关数据
  *   const p = plan(flag, ctx, Date.now());         // { ready, readyAt, reason, holdUntil }
- *   · 定时任务 / 投票后 / 审核后：p.ready 为真就结算；
+ *   · 定时任务 / 投票后 / 审核后 / 打卡通过后：p.ready 为真就结算；
  *   · 首页：用 p.readyAt 显示「预计 X 时结算」。
  *
  * 【只读】本文件只查询、不写库。
@@ -33,6 +36,9 @@ const { addDays } = require('../utils');
 /** 人工审核最多拦住结算多久（小时） */
 const REVIEW_HOLD_HOURS = 24;
 const HOUR = 3600000;
+
+/** 独自打卡还没定局时：先别结算（等补卡 / 断卡判定把末日打成 ok 或 rejected） */
+const SOLO_HOLD_AT = Number.MAX_SAFE_INTEGER;
 
 function inList(n) {
   return new Array(n).fill('?').join(',');
@@ -129,7 +135,10 @@ async function loadContext(flags, exec) {
  * @param {number} [now]
  * @returns {{ready:boolean, readyAt:number, reason:string, holdUntil:number, reviewing:boolean}}
  *   readyAt 是「最早可以结算的时刻」（毫秒）；已经可以结算则 ≤ now
- *   reason: next_day（等结束日过完）/ all_voted（见证席都投完了）/ window（等 48 小时窗口）
+ *   reason:
+ *     solo_ok / solo_closed / solo_open（0 见证）/
+ *     next_day（有见证但末日没过）/
+ *     all_voted / window（有见证且末日已过）
  */
 function plan(f, ctx, now) {
   const t = now === undefined ? Date.now() : now;
@@ -145,11 +154,26 @@ function plan(f, ctx, now) {
 
   const last = ctx.lastDay.get(f.id);
   const lastOk = !!(last && last.status === 'ok');
+  const lastClosed = !!(last && last.status === 'rejected');
   const witnesses = ctx.witnessIds.get(f.id) || new Set();
 
   let baseAt;
   let reason;
-  if (!lastOk || witnesses.size === 0) {
+
+  if (witnesses.size === 0) {
+    /* ---- 独自打卡：末日定局就立刻结，还能补就不结 ---- */
+    if (lastOk) {
+      baseAt = 0;
+      reason = 'solo_ok';
+    } else if (lastClosed) {
+      baseAt = 0;
+      reason = 'solo_closed';
+    } else {
+      baseAt = SOLO_HOLD_AT;
+      reason = 'solo_open';
+    }
+  } else if (!lastOk) {
+    /* ---- 有见证席，但最后一天没通过 → 结束日第二天 ---- */
     baseAt = nextDayAt;
     reason = 'next_day';
   } else {
@@ -166,14 +190,23 @@ function plan(f, ctx, now) {
     }
   }
 
-  const readyAt = Math.max(baseAt, reviewing ? holdUntil : 0);
+  const settleAt = Math.max(baseAt, reviewing ? holdUntil : 0);
+  /* 首页「预计结算」：独自打卡还在补卡时，按结束日次日凌晨（断卡判定）给个预估 */
+  let showAt;
+  if (reason === 'solo_open') {
+    showAt = Math.max(nextDayAt, reviewing ? holdUntil : 0);
+  } else if (settleAt > 0 && settleAt < SOLO_HOLD_AT) {
+    showAt = settleAt;
+  } else {
+    showAt = t;
+  }
   return {
-    ready: t >= readyAt,
-    readyAt: readyAt > 0 ? readyAt : t,
+    ready: t >= settleAt,
+    readyAt: showAt,
     reason: reason,
     holdUntil: holdUntil,
     reviewing: reviewing,
   };
 }
 
-module.exports = { REVIEW_HOLD_HOURS, loadContext, plan };
+module.exports = { REVIEW_HOLD_HOURS, SOLO_HOLD_AT, loadContext, plan };

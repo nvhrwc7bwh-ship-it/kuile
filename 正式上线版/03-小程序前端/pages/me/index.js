@@ -20,10 +20,13 @@
 const api = require('../../utils/api');
 const store = require('../../utils/store');
 const beta = require('../../utils/beta');
+const appMeta = require('../../utils/appMeta');
 
 Page({
   data: {
     user: null,
+    /* 「法律与安全」里的版本号 */
+    appVersionText: appMeta.getVersionInfo().versionText,
     flags: [],
     credit: {
       score: 60,
@@ -32,7 +35,7 @@ Page({
       atTop: false,
       gap: 0,
       percent: 0,
-      scale: [{ text: '60普通' }, { text: '80 优秀' }, { text: '90 卓越' }],
+      scale: [{ text: '60 普通' }, { text: '80 优秀' }, { text: '90 卓越' }],
     },
     witnessCount: 0,
     witnessPending: 0,
@@ -49,6 +52,13 @@ Page({
     showWitnessList: false,
     /* 「更多功能」折叠区默认收起（demo: fold() 的默认状态） */
     moreOpen: false,
+    /* 「法律与安全」折叠区默认收起 */
+    legalOpen: false,
+    /* 「我的记录」超过 2 条时，多出来的默认折叠 */
+    recordsOpen: false,
+    flagsShow: [],
+    flagsFold: [],
+    flagsTotal: 0,
     /* ⚠️ 2026-12-05【切换账号】按钮要不要显示（内部工具）
      *   口径：beta.SHOW_SWITCH_ACCOUNT（和登录页的 SHOW_TEST_PANEL 分开）。
      *   2026-12-07：登录页内测卡片已关，切换账号暂时保留方便自己验收。
@@ -88,9 +98,15 @@ Page({
       const name = (u && u.name) || '';
       if (u) u.initial = name ? name.slice(0, 1).toUpperCase() : '？';
 
+      const flags = that.decorateFlags(f);
       that.setData({
         user: u,
-        flags: that.decorateFlags(f),
+        flags: flags,
+        /* 我的记录：最多露 2 条，其余进折叠 */
+        flagsShow: flags.slice(0, 2),
+        flagsFold: flags.slice(2),
+        flagsTotal: flags.length,
+        recordsOpen: false,
         credit: (u && u.creditPanel) || that.data.credit,
         /* 见证席：局数 + 待判定的节点数 */
         witnessCount: w && w.summary ? w.summary.flags : 0,
@@ -172,6 +188,16 @@ Page({
     this.setData({ moreOpen: !this.data.moreOpen });
   },
 
+  /** 展开 / 收起「法律与安全」折叠区 */
+  toggleLegal() {
+    this.setData({ legalOpen: !this.data.legalOpen });
+  },
+
+  /** 展开 / 收起「我的记录」超出的部分 */
+  toggleRecords() {
+    this.setData({ recordsOpen: !this.data.recordsOpen });
+  },
+
   goAllFlags() {
     wx.navigateTo({ url: '/pages/myFlags/index' });
   },
@@ -192,23 +218,66 @@ Page({
     wx.navigateTo({ url: '/pages/witnessEarnings/index' });
   },
 
-  goSupervisorCard() {
-    wx.navigateTo({ url: '/pages/supervisorCard/index' });
-  },
-
   goEditProfile() {
     wx.navigateTo({ url: '/pages/editProfile/index' });
   },
 
+  /** 点 ID → 复制 userCode（不含「ID：」前缀） */
+  copyUserCode() {
+    const code = this.data.user && this.data.user.userCode;
+    if (!code) {
+      wx.showToast({ title: '暂无 ID', icon: 'none' });
+      return;
+    }
+    /* 成功后微信会自己弹「内容已复制」 */
+    wx.setClipboardData({ data: String(code) });
+  },
+
   /**
-   * 退出当前账号 → 跳到独立页面
+   * 退出当前账号 → 系统弹窗确认（不再进独立页）
    * ---------------------------------------------------------------------------
-   *   退出逻辑（清 token / 清用户资料 / 清测试账号 / 跳登录页）
-   *   全在 pages/logout/index.js 里 —— 那一页做二次确认，本页只负责跳转。
-   *   ⚠️ 本页【不碰】任何登录态 —— 这样「误触列表」不会直接把用户踢下线。
+   *   顺序：先调后端删 session，再清本机；后端失败也照样清本机。
+   *   reLaunch 登录页，避免返回键又回到「我的」。
    */
   goLogout() {
-    wx.navigateTo({ url: '/pages/logout/index' });
+    const that = this;
+    if (this._loggingOut) return;
+    wx.showModal({
+      title: '退出当前账号',
+      content: '确定要退出登录吗？退出后需要重新登录。',
+      confirmText: '退出登录',
+      confirmColor: '#F0413E',
+      cancelText: '再想想',
+      success: function (res) {
+        if (!res.confirm) return;
+        that.doLogout();
+      },
+    });
+  },
+
+  doLogout() {
+    if (this._loggingOut) return;
+    this._loggingOut = true;
+    const that = this;
+
+    api.logout()
+      .catch(function () { /* 网络失败也继续清本机 */ })
+      .then(function () {
+        store.remove(store.TOKEN_KEY);
+        store.remove(store.USER_KEY);
+        store.remove(store.TEST_USER_KEY);
+        const app = getApp();
+        if (app && app.globalData) {
+          app.globalData.token = '';
+          app.globalData.user = null;
+        }
+        wx.reLaunch({ url: '/pages/login/index' });
+      })
+      .then(function () {
+        that._loggingOut = false;
+      }, function () {
+        that._loggingOut = false;
+      });
   },
 
   /**

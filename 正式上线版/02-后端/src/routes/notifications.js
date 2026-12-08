@@ -31,8 +31,10 @@ router.get('/notifications', requireAuth, async (req, res, next) => {
     res.json(ok({
       list: data.all,
       actionList: data.action,
+      /* 各栏未读（互斥）；total 给前端 tabBar 角标 */
       unreadCount: data.unreadAll,
       actionUnreadCount: data.unreadAction,
+      unreadTotal: data.unreadTotal,
       /* 「我提的异议」—— demo 里只在「全部」栏底部单列一块 */
       objections: await notificationService.myObjections(req.userId),
     }));
@@ -91,7 +93,8 @@ router.post('/notifications/dismiss', requireAuth, async (req, res, next) => {
 router.get('/notifications/unread-count', requireAuth, async (req, res, next) => {
   try {
     const data = await notificationService.buildNotifs(req.userId);
-    res.json(ok({ count: data.unreadAll }));
+    /* tabBar 角标 = 两栏未读之和（全部 + 判定·邀请） */
+    res.json(ok({ count: data.unreadTotal }));
   } catch (e) {
     next(e);
   }
@@ -156,7 +159,7 @@ router.get('/record-cards/:flagId', optionalAuth, async (req, res, next) => {
           result: depositPaid > 0 ? '挣回了全部押金' : '说到做到，达成目标',
           resultCls: 'mint',
           proud: [
-            { k: '押金', v: depositPaid > 0 ? `${depositPaid} 元` : '未收押金', d: depositPaid > 0 ? '一分没少，全部退回' : '内测阶段不收押金' },
+            { k: '押金', v: depositPaid > 0 ? `${depositPaid} 元` : '未收押金', d: depositPaid > 0 ? '预计 1 个工作日内原路退回' : '内测阶段不收押金' },
             { k: '目标', v: `${start} → ${end} kg`, d: reached ? '说到做到，达成目标' : '这一局我做到了' },
             { k: '见证', v: `${Number(witCount.c) || 0} 位见证席`, d: `有人盯着的 ${total} 天` },
           ],
