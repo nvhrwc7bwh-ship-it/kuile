@@ -273,6 +273,44 @@ api.post('/flags/:id/end-prep', async (req, res, next) => {
   }
 });
 
+/**
+ * POST /flags/:id/jump-last-day
+ *   【临时测试】把这一局快进到「今天 = 最后一天」
+ *   body: { fillHistory?, assetIds? }
+ */
+api.post('/flags/:id/jump-last-day', async (req, res, next) => {
+  try {
+    res.json(ok(await service.jumpToLastDay(req.params.id, req.body || {}), '已快进到最后一天'));
+  } catch (e) {
+    next(e);
+  }
+});
+
+/**
+ * POST /flags/:id/force-settle
+ *   【临时测试】绕过结算窗口，直接 settleFlag
+ */
+api.post('/flags/:id/force-settle', async (req, res, next) => {
+  try {
+    res.json(ok(await service.forceSettle(req.params.id), '强制结算已执行'));
+  } catch (e) {
+    next(e);
+  }
+});
+
+/**
+ * POST /flags/:id/jump-last-and-settle
+ *   【临时测试】快进末日 + 补齐历史 + 末日记通过 + 强制结算
+ *   body: { fillHistory?, assetIds?, failWeight? }
+ */
+api.post('/flags/:id/jump-last-and-settle', async (req, res, next) => {
+  try {
+    res.json(ok(await service.jumpLastAndSettle(req.params.id, req.body || {}), '一键结算预览完成'));
+  } catch (e) {
+    next(e);
+  }
+});
+
 /* ---- 打卡 ---- */
 /**
  * POST /checkin

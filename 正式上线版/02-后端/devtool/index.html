@@ -254,6 +254,13 @@
 
     <div class="card">
       <h2>测试账号的局 <span class="kv" id="flagCount"></span></h2>
+      <div class="warnbox" style="margin-bottom:12px">
+        【临时测试 · 上线前删】结算看不清时可用：
+        <b>快进末日</b>（今天=最后一天，默认证补齐历史）→
+        小程序里打最后一天卡，或点 <b>强制结算</b>；
+        <b>一键结算</b> = 快进 + 补齐 + 末日记通过 + 强制结算（直接看到结局）。
+        需素材库至少有 1 张打卡照片。
+      </div>
       <div class="scroll"><table>
         <thead><tr>
           <th>编号</th><th>标题</th><th>状态</th><th>档位</th><th>周期</th>
@@ -697,6 +704,13 @@
           (f.status === 'prep'
             ? ' <button class="warn" data-ep="' + esc(f.id) + '">结束筹备期</button>'
             : '') +
+          (f.status === 'prep' || f.status === 'running' || f.status === 'settling'
+            ? ' <button class="warn" data-jl="' + esc(f.id) + '">快进末日</button>' +
+              ' <button class="primary" data-jls="' + esc(f.id) + '">一键结算</button>'
+            : '') +
+          (f.status === 'running' || f.status === 'settling'
+            ? ' <button class="ghost" data-fs="' + esc(f.id) + '">强制结算</button>'
+            : '') +
           '</td>' +
         '</tr>';
       }).join('') : '<tr><td colspan="10" class="hint">还没有局。</td></tr>';
@@ -775,6 +789,49 @@
         toast('筹备期已结束，档位 ' + r.tier + '（见证 ' + r.attended + ' 位）', 'ok');
         loadFlags(); loadStats();
       }).catch(fail);
+      return;
+    }
+    /* 临时：快进到最后一天（补齐 1~N-1） */
+    if (t.dataset.jl) {
+      if (!confirm('快进到最后一天？\n· 今天会变成 end_date\n· 默认用素材补齐前面几天\n· 断卡次数清零\n不影响正式业务逻辑。')) return;
+      t.disabled = true;
+      req('/flags/' + t.dataset.jl + '/jump-last-day', {
+        method: 'POST',
+        body: { fillHistory: true }
+      }).then(function (r) {
+        toast('已快进：' + r.startDate + ' → ' + r.endDate + '（补齐 ' + r.filledDays + ' 天）。可去小程序打最后一天，或点「强制结算 / 一键结算」。', 'ok');
+        loadFlags(); loadStats();
+      }).catch(fail).finally(function () { t.disabled = false; });
+      return;
+    }
+    /* 临时：强制结算 */
+    if (t.dataset.fs) {
+      if (!confirm('强制结算这一局？会绕过「等到明天 / 48 小时窗口」，直接跑正式 settleFlag。')) return;
+      t.disabled = true;
+      req('/flags/' + t.dataset.fs + '/force-settle', { method: 'POST' }).then(function (r) {
+        if (r.skipped) {
+          toast('未结算：' + (r.reason || '已结算过'), 'warn');
+        } else {
+          toast('结算完成：' + (r.status || '') + ' · ' + (r.outcomeReason || '') +
+            (r.creditDelta != null ? ' · 信用 ' + r.creditDelta : ''), 'ok');
+        }
+        loadFlags(); loadStats();
+      }).catch(fail).finally(function () { t.disabled = false; });
+      return;
+    }
+    /* 临时：一键快进 + 末日通过 + 结算 */
+    if (t.dataset.jls) {
+      if (!confirm('一键结算预览？\n快进末日 → 补齐历史 → 末日记通过（体重=目标）→ 强制结算。\n需要素材库有打卡照片。')) return;
+      t.disabled = true;
+      req('/flags/' + t.dataset.jls + '/jump-last-and-settle', {
+        method: 'POST',
+        body: { fillHistory: true }
+      }).then(function (r) {
+        var s = r.settle || {};
+        toast('一键完成：' + (s.status || '') + ' · ' + (s.outcomeReason || '') +
+          (s.creditDelta != null ? ' · 信用 ' + s.creditDelta : ''), 'ok');
+        loadFlags(); loadStats();
+      }).catch(fail).finally(function () { t.disabled = false; });
     }
   });
 

@@ -42,7 +42,7 @@ const flagService = require('../src/services/flagService');
 const { closeRecruitOfFlag } = require('../src/services/recruitService');
 const profileService = require('../src/services/profileService');
 const { issueToken } = require('../src/middleware/auth');
-const { newId, BizError, ERR } = require('../src/utils');
+const { newId, BizError, ERR, addDays } = require('../src/utils');
 
 /* ---------------------------------------------------------------------------
  * 一、测试账号的判定口径
@@ -1410,6 +1410,241 @@ async function fillHistory(flagId, userId, backdateDays, assetIds) {
   }
 
   return filled;
+}
+
+/* ---------------------------------------------------------------------------
+ * 五之二、临时测试：快进到最后一天 / 强制结算
+ * ---------------------------------------------------------------------------
+ * 【用途】本地看不到结算结局时，用面板临时把某一局推到「今天=最后一天」，
+ *   可选补齐历史、可选直接记末日通过，再强制调用 settleFlag。
+ * 【对正式业务零影响】只改这一局自己的日期与打卡行；不改 settleSchedule /
+ *   小程序打卡接口。上线前随整个 devtool/ 删除即可。
+ * ------------------------------------------------------------------------ */
+
+/** 素材库里现有的打卡照片 id（最多 30 张，循环用） */
+async function listPhotoAssetIds() {
+  const rows = await db.query(
+    `SELECT id FROM test_asset WHERE kind = 'photo' ORDER BY created_at DESC LIMIT 30`
+  );
+  return (rows || []).map(function (r) { return r.id; });
+}
+
+/**
+ * 把某一天记为「已通过」（不走 AI，测试用）
+ * @param {object} f flag 行（须已是最新 start_date）
+ * @param {number} day
+ * @param {string} assetId
+ * @param {number} [weight]
+ */
+async function passDayWithAsset(f, day, assetId, weight) {
+  const asset = await db.queryOne('SELECT * FROM `test_asset` WHERE id = ?', [assetId]);
+  if (!asset) throw new BizError(ERR.NOT_FOUND, '素材不存在');
+
+  const ck = await flagService.ensureCheckin(f, day);
+  if (ck.status === 'ok') return { day: day, checkinId: ck.id, skipped: true };
+
+  const w = weight !== undefined && weight !== null && weight !== ''
+    ? Number(weight)
+    : (asset.weight === null || asset.weight === undefined
+      ? Number(f.start_weight)
+      : Number(asset.weight));
+
+  await db.execute(
+    `UPDATE checkin
+        SET weight = ?, handwrite = ?, photo_url = ?, note = ?, status = 'pending',
+            is_node_day = ?, updated_at = NOW()
+      WHERE id = ?`,
+    [
+      w,
+      asset.handwrite || ck.random_word || '',
+      asset.photo_url,
+      String(asset.note || '').slice(0, R.CHECKIN_NOTE_MAX),
+      R.isNodeDay(f.period_days, day) ? 1 : 0,
+      ck.id,
+    ]
+  );
+
+  await db.execute('DELETE FROM checkin_photo WHERE checkin_id = ?', [ck.id]);
+  await db.execute(
+    `INSERT INTO checkin_photo (id, checkin_id, slot, photo_url, is_cover)
+     VALUES (?, ?, 0, ?, 1)`,
+    [newId('pho'), ck.id, asset.photo_url]
+  );
+  await db.execute('UPDATE flag SET cur_weight = ? WHERE id = ?', [w, f.id]);
+
+  await flagService.applyVerdict({
+    checkinId: ck.id,
+    flagId: f.id,
+    day: day,
+    verdict: 'ok',
+    score: null,
+    verdictText: '测试快进',
+    reason: '开发工具：快进/补齐',
+  });
+
+  await db.execute(
+    'UPDATE test_asset SET used_count = used_count + 1 WHERE id = ?',
+    [asset.id]
+  );
+
+  return { day: day, checkinId: ck.id, weight: w, skipped: false };
+}
+
+/**
+ * 同步这一局所有打卡行的 check_date / random_word（按新的 start_date）
+ * 已通过的行也改日期，方便日历对齐；词跟着日期走。
+ */
+async function resyncCheckinDates(flagId, startDate) {
+  const rows = await db.query(
+    'SELECT id, day_index FROM checkin WHERE flag_id = ? ORDER BY day_index ASC',
+    [flagId]
+  );
+  for (let i = 0; i < (rows || []).length; i++) {
+    const c = rows[i];
+    const date = addDays(startDate, Number(c.day_index) - 1);
+    const word = R.checkinWordForDate(date);
+    await db.execute(
+      'UPDATE checkin SET check_date = ?, random_word = ? WHERE id = ?',
+      [date, word, c.id]
+    );
+  }
+}
+
+/**
+ * 快进到最后一天：今天 = end_date
+ *
+ * @param {string} flagId
+ * @param {object} [opt]
+ * @param {boolean} [opt.fillHistory=true]  是否用素材把第 1~(周期-1) 天补齐为已通过
+ * @param {string[]} [opt.assetIds]         素材 id；不传则自动取素材库
+ * @param {boolean} [opt.resetBreaks=true]  清零断卡次数（否则历史断卡可能直接判负）
+ */
+async function jumpToLastDay(flagId, opt) {
+  opt = opt || {};
+  let f = await db.queryOne('SELECT * FROM flag WHERE id = ?', [flagId]);
+  if (!f) throw new BizError(ERR.NOT_FOUND, 'Flag 不存在');
+  if (['success', 'failed', 'cancelled'].includes(f.status)) {
+    throw new BizError(ERR.PARAM, '这一局已经结算过了');
+  }
+
+  /* 筹备中 → 先结束筹备，否则没有 running 日历 */
+  if (f.status === 'prep') {
+    await skipPrep(f);
+    f = await db.queryOne('SELECT * FROM flag WHERE id = ?', [flagId]);
+  }
+  if (f.status !== 'running' && f.status !== 'settling') {
+    throw new BizError(ERR.PARAM, '当前状态不能快进：' + f.status);
+  }
+
+  const period = Number(f.period_days) || 0;
+  if (period < 1) throw new BizError(ERR.PARAM, '周期异常');
+
+  /* backdate = period-1 → 生效日在 (period-1) 天前 → 今天正好是最后一天 */
+  const backDays = period - 1;
+  const dates = await backdateFlag(flagId, backDays);
+  await resyncCheckinDates(flagId, dates.startDate);
+
+  f = await db.queryOne('SELECT * FROM flag WHERE id = ?', [flagId]);
+
+  if (opt.resetBreaks !== false) {
+    await db.execute('UPDATE flag SET breaks = 0 WHERE id = ?', [flagId]);
+  }
+
+  let filled = [];
+  const doFill = opt.fillHistory !== false;
+  if (doFill && backDays > 0) {
+    let assetIds = Array.isArray(opt.assetIds) ? opt.assetIds.filter(Boolean) : [];
+    if (!assetIds.length) assetIds = await listPhotoAssetIds();
+    if (!assetIds.length) {
+      throw new BizError(ERR.PARAM, '素材库没有打卡照片，无法补齐历史。请先上传素材，或关掉 fillHistory。');
+    }
+    filled = await fillHistory(flagId, f.user_id, backDays, assetIds);
+  }
+
+  logger.info('开发工具面板：快进到最后一天', {
+    flagId: flagId,
+    startDate: dates.startDate,
+    endDate: dates.endDate,
+    filled: filled.length,
+  });
+
+  return {
+    flagId: flagId,
+    periodDays: period,
+    startDate: dates.startDate,
+    endDate: dates.endDate,
+    todayIsLastDay: true,
+    filledDays: filled.length,
+    lastDayIndex: period,
+  };
+}
+
+/**
+ * 强制结算本局（绕过「等到明天 / 48h 窗口」）
+ * 直接调 flagService.settleFlag —— 正式结算逻辑原样跑一遍。
+ */
+async function forceSettle(flagId) {
+  const f = await db.queryOne('SELECT * FROM flag WHERE id = ?', [flagId]);
+  if (!f) throw new BizError(ERR.NOT_FOUND, 'Flag 不存在');
+  if (['success', 'failed', 'cancelled'].includes(f.status)) {
+    return { skipped: true, reason: '已结算过', status: f.status };
+  }
+  if (f.status === 'prep') {
+    throw new BizError(ERR.PARAM, '还在筹备期，先结束筹备或先「快进到最后一天」');
+  }
+
+  const r = await flagService.settleFlag(flagId, {
+    reason: 'auto',
+    cheatEstablished: false,
+  });
+
+  const after = await db.queryOne(
+    'SELECT status, result, credit_delta, lost_amount, settle_note FROM flag WHERE id = ?',
+    [flagId]
+  );
+
+  logger.info('开发工具面板：强制结算', { flagId: flagId, status: after && after.status });
+
+  return {
+    skipped: !!(r && r.skipped),
+    reason: r && r.reason,
+    status: after && after.status,
+    outcomeReason: after && (after.settle_note || after.result),
+    result: after && after.result,
+    creditDelta: after && after.credit_delta,
+    lostAmount: after && after.lost_amount,
+  };
+}
+
+/**
+ * 一键：快进末日 + 补齐历史 + 末日记通过（体重=目标）+ 强制结算
+ * 方便本地直接看到成功结算结局。
+ */
+async function jumpLastAndSettle(flagId, opt) {
+  opt = opt || {};
+  const jump = await jumpToLastDay(flagId, {
+    fillHistory: opt.fillHistory !== false,
+    assetIds: opt.assetIds,
+    resetBreaks: true,
+  });
+
+  let assetIds = Array.isArray(opt.assetIds) ? opt.assetIds.filter(Boolean) : [];
+  if (!assetIds.length) assetIds = await listPhotoAssetIds();
+  if (!assetIds.length) {
+    throw new BizError(ERR.PARAM, '素材库没有打卡照片，末日无法记通过');
+  }
+
+  let f = await db.queryOne('SELECT * FROM flag WHERE id = ?', [flagId]);
+  const lastDay = Number(f.period_days);
+  /* 体重压到目标，方便走出「达标成功」结局；要测失败可改 opt.failWeight */
+  const weight = opt.failWeight !== undefined && opt.failWeight !== null
+    ? Number(opt.failWeight)
+    : Number(f.target_weight);
+
+  const last = await passDayWithAsset(f, lastDay, assetIds[0], weight);
+  const settle = await forceSettle(flagId);
+
+  return { jump: jump, lastDay: last, settle: settle };
 }
 
 /* ---------------------------------------------------------------------------
@@ -2885,6 +3120,9 @@ module.exports = {
   skipPrep,
   backdateFlag,
   fillHistory,
+  jumpToLastDay,
+  forceSettle,
+  jumpLastAndSettle,
   /* 打卡 */
   doCheckin,
   doCheckinByUrl,

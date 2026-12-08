@@ -1490,6 +1490,27 @@ async function endPrep(flagId) {
 }
 
 /**
+ * 【临时测试 · 用完删】结算快进 —— 直接复用 devtool 实现
+ * ---------------------------------------------------------------------------
+ * 挂在 webadmin「内测账号」页角落，方便联网后台操作；
+ * 不改正式 settleSchedule / 小程序打卡。
+ */
+async function jumpToLastDay(flagId, opt) {
+  const devtoolService = require('../devtool/service');
+  return devtoolService.jumpToLastDay(flagId, opt || {});
+}
+
+async function forceSettle(flagId) {
+  const devtoolService = require('../devtool/service');
+  return devtoolService.forceSettle(flagId);
+}
+
+async function jumpLastAndSettle(flagId, opt) {
+  const devtoolService = require('../devtool/service');
+  return devtoolService.jumpLastAndSettle(flagId, opt || {});
+}
+
+/**
  * 建局可选参数（押金档位 + 见证人候选）
  * ---------------------------------------------------------------------------
  * ⚠️ 2026-12-07 新增
@@ -1733,6 +1754,9 @@ module.exports = {
   setAccountAvatar,
   createFlag,
   endPrep,
+  jumpToLastDay,
+  forceSettle,
+  jumpLastAndSettle,
   flagOptions,
   doCheckin,
   doCheckinByUrl,

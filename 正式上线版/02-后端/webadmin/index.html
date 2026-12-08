@@ -399,6 +399,21 @@
      *         管理员可以点这个按钮提前让它开始。
      * ============================================ -->
     <div id="tab-accounts" class="hidden">
+      <!-- ⚠️ 临时测试 · 用完删（整块 + 脚本 TMP_SETTLE + 三条 /flags/:id/jump-* 路由） -->
+      <div class="card" style="margin-bottom:14px;border:2px dashed #FF6B00;background:rgba(255,107,0,.06)">
+        <div class="row" style="align-items:center;gap:10px;flex-wrap:wrap">
+          <b style="color:#FF6B00;font-size:14px">临时 · 结算快进（用完删）</b>
+          <select id="tmpSettleFlag" style="min-width:260px;flex:1"></select>
+          <button class="warn" type="button" id="btnTmpJump">快进末日</button>
+          <button class="primary" type="button" id="btnTmpJumpSettle">一键结算</button>
+          <button class="ghost" type="button" id="btnTmpForceSettle">强制结算</button>
+        </div>
+        <div class="hint" style="margin-top:8px">
+          打开本页后先「刷新」账号列表，下拉会列出有当前局/筹备局的测试号。
+          一键=补齐历史+末日通过+强制结算（需素材库有打卡照片）。正式用户局请勿点。
+        </div>
+      </div>
+
       <div class="card">
         <div class="row">
           <h2 style="margin:0">内测账号</h2>
@@ -1155,6 +1170,7 @@
       body.querySelectorAll('button[data-no]').forEach(function (b) {
         b.onclick = function () { openAccountMenu(b.dataset.no); };
       });
+      fillTmpSettleFlags();
       /* ---- 点「结束筹备期」提前让这一局开始 ---- */
       body.querySelectorAll('button[data-ep]').forEach(function (b) {
         b.onclick = function () { endPrepNow(b.dataset.ep); };
@@ -2514,6 +2530,104 @@
   $('modal').addEventListener('click', function (e) { if (e.target === $('modal')) closeModal(); });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeModal(); });
   window.zoom = function (src) { window.open(src, '_blank'); };
+
+  /* ========================================================================
+   * 临时 · 结算快进（用完删：本段 + 内测账号页底部虚线卡片 + 三条 /flags/:id/* 路由）
+   * ====================================================================== */
+  function fillTmpSettleFlags() {
+    var sel = $('tmpSettleFlag');
+    if (!sel) return;
+    var cur = sel.value;
+    var opts = [];
+    (ACCOUNTS || []).forEach(function (a) {
+      var no = a.accountNo || '';
+      if (a.currentFlag && a.currentFlag.id) {
+        opts.push({
+          id: a.currentFlag.id,
+          label: no + ' · ' + (a.currentFlag.title || '') + ' · '
+            + (a.currentFlag.checkedDays || 0) + '/' + (a.currentFlag.periodDays || '?')
+            + ' · ' + (a.currentFlag.status || 'running')
+        });
+      }
+      if (a.prepFlagId) {
+        opts.push({
+          id: a.prepFlagId,
+          label: no + ' · ' + (a.prepFlagTitle || '') + ' · 筹备中'
+        });
+      }
+    });
+    if (!opts.length) {
+      sel.innerHTML = '<option value="">（没有可快进的局）</option>';
+      return;
+    }
+    sel.innerHTML = opts.map(function (o) {
+      return '<option value="' + esc(o.id) + '">' + esc(o.label) + '</option>';
+    }).join('');
+    if (cur) sel.value = cur;
+  }
+
+  function tmpSettleFlagId() {
+    var sel = $('tmpSettleFlag');
+    var id = sel && sel.value ? String(sel.value).trim() : '';
+    if (!id) {
+      toast('先选一个局', 'warn');
+      return '';
+    }
+    return id;
+  }
+
+  if ($('btnTmpJump')) {
+    $('btnTmpJump').onclick = function () {
+      var id = tmpSettleFlagId();
+      if (!id) return;
+      if (!confirm('快进到最后一天？今天会变成 end_date，并尽量补齐历史打卡。')) return;
+      var b = $('btnTmpJump');
+      b.disabled = true;
+      req('/flags/' + encodeURIComponent(id) + '/jump-last-day', {
+        method: 'POST',
+        body: { fillHistory: true }
+      }).then(function (r) {
+        toast('已快进：' + (r.startDate || '') + ' → ' + (r.endDate || '')
+          + '（补齐 ' + (r.filledDays || 0) + ' 天）', 'ok');
+        loadAccounts();
+      }).catch(fail).finally(function () { b.disabled = false; });
+    };
+  }
+
+  if ($('btnTmpJumpSettle')) {
+    $('btnTmpJumpSettle').onclick = function () {
+      var id = tmpSettleFlagId();
+      if (!id) return;
+      if (!confirm('一键结算？快进末日 + 补齐 + 末日通过 + 强制结算。\n需要有打卡素材。')) return;
+      var b = $('btnTmpJumpSettle');
+      b.disabled = true;
+      req('/flags/' + encodeURIComponent(id) + '/jump-last-and-settle', {
+        method: 'POST',
+        body: { fillHistory: true }
+      }).then(function (r) {
+        var s = (r && r.settle) || {};
+        toast('一键完成：' + (s.status || '') + ' · ' + (s.outcomeReason || s.result || '')
+          + (s.creditDelta != null ? ' · 信用 ' + s.creditDelta : ''), 'ok');
+        loadAccounts();
+      }).catch(fail).finally(function () { b.disabled = false; });
+    };
+  }
+
+  if ($('btnTmpForceSettle')) {
+    $('btnTmpForceSettle').onclick = function () {
+      var id = tmpSettleFlagId();
+      if (!id) return;
+      if (!confirm('强制结算这一局？（绕过等到明天 / 48h）')) return;
+      var b = $('btnTmpForceSettle');
+      b.disabled = true;
+      req('/flags/' + encodeURIComponent(id) + '/force-settle', { method: 'POST' })
+        .then(function (r) {
+          if (r.skipped) toast('未结算：' + (r.reason || '已结算过'), 'warn');
+          else toast('结算完成：' + (r.status || '') + ' · ' + (r.outcomeReason || ''), 'ok');
+          loadAccounts();
+        }).catch(fail).finally(function () { b.disabled = false; });
+    };
+  }
 
   /* ---------------- 启动 ---------------- */
   try {

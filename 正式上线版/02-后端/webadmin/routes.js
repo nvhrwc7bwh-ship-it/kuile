@@ -266,6 +266,40 @@ api.post('/flags/:id/end-prep', async (req, res, next) => {
 });
 
 /**
+ * 【临时 · 用完删】POST /admin/api/flags/:id/jump-last-day
+ * body: { fillHistory? }
+ */
+api.post('/flags/:id/jump-last-day', async (req, res, next) => {
+  try {
+    res.json(ok(await service.jumpToLastDay(req.params.id, req.body || {}), '已快进到最后一天'));
+  } catch (e) {
+    next(e);
+  }
+});
+
+/**
+ * 【临时 · 用完删】POST /admin/api/flags/:id/force-settle
+ */
+api.post('/flags/:id/force-settle', async (req, res, next) => {
+  try {
+    res.json(ok(await service.forceSettle(req.params.id), '强制结算已执行'));
+  } catch (e) {
+    next(e);
+  }
+});
+
+/**
+ * 【临时 · 用完删】POST /admin/api/flags/:id/jump-last-and-settle
+ */
+api.post('/flags/:id/jump-last-and-settle', async (req, res, next) => {
+  try {
+    res.json(ok(await service.jumpLastAndSettle(req.params.id, req.body || {}), '一键结算预览完成'));
+  } catch (e) {
+    next(e);
+  }
+});
+
+/**
  * POST /admin/api/checkin
  * body: { accountNo, flagId, day, weight, photoUrl, note }
  */
