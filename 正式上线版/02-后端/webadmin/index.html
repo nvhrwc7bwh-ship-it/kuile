@@ -410,7 +410,7 @@
         </div>
         <div class="hint" style="margin-top:8px">
           打开本页后先「刷新」账号列表，下拉会列出有当前局/筹备局的测试号。
-          一键=补齐历史+末日通过+强制结算（需素材库有打卡照片）。正式用户局请勿点。
+          一键=补齐历史+末日通过+强制结算。<b>无素材库也能用</b>（自动写占位体重）。正式用户局请勿点。
         </div>
       </div>
 
@@ -2598,7 +2598,7 @@
     $('btnTmpJumpSettle').onclick = function () {
       var id = tmpSettleFlagId();
       if (!id) return;
-      if (!confirm('一键结算？快进末日 + 补齐 + 末日通过 + 强制结算。\n需要有打卡素材。')) return;
+      if (!confirm('一键结算？快进末日 + 补齐 + 末日通过 + 强制结算。\n无素材也可以。')) return;
       var b = $('btnTmpJumpSettle');
       b.disabled = true;
       req('/flags/' + encodeURIComponent(id) + '/jump-last-and-settle', {

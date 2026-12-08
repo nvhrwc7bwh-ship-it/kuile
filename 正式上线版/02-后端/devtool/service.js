@@ -1430,24 +1430,49 @@ async function listPhotoAssetIds() {
 }
 
 /**
- * 把某一天记为「已通过」（不走 AI，测试用）
+ * 测试补齐用的占位图：优先本局已有打卡照，其次素材库，再没有就空串（结算不强制看图）
+ */
+async function resolveTestPhotoUrl(flagId) {
+  const fromCk = await db.queryOne(
+    `SELECT photo_url FROM checkin
+      WHERE flag_id = ? AND photo_url IS NOT NULL AND photo_url <> ''
+      ORDER BY day_index DESC LIMIT 1`,
+    [flagId]
+  );
+  if (fromCk && fromCk.photo_url) return fromCk.photo_url;
+
+  const fromPho = await db.queryOne(
+    `SELECT cp.photo_url FROM checkin_photo cp
+       JOIN checkin c ON c.id = cp.checkin_id
+      WHERE c.flag_id = ? AND cp.photo_url IS NOT NULL AND cp.photo_url <> ''
+      ORDER BY c.day_index DESC, cp.slot ASC LIMIT 1`,
+    [flagId]
+  );
+  if (fromPho && fromPho.photo_url) return fromPho.photo_url;
+
+  const fromAsset = await db.queryOne(
+    `SELECT photo_url FROM test_asset
+      WHERE kind = 'photo' AND photo_url IS NOT NULL AND photo_url <> ''
+      ORDER BY created_at DESC LIMIT 1`
+  );
+  return (fromAsset && fromAsset.photo_url) || '';
+}
+
+/**
+ * 把某一天记为「已通过」（不走 AI，测试用；可无素材）
  * @param {object} f flag 行（须已是最新 start_date）
  * @param {number} day
- * @param {string} assetId
  * @param {number} [weight]
+ * @param {string} [photoUrl]
  */
-async function passDayWithAsset(f, day, assetId, weight) {
-  const asset = await db.queryOne('SELECT * FROM `test_asset` WHERE id = ?', [assetId]);
-  if (!asset) throw new BizError(ERR.NOT_FOUND, '素材不存在');
-
+async function passDayForTest(f, day, weight, photoUrl) {
   const ck = await flagService.ensureCheckin(f, day);
   if (ck.status === 'ok') return { day: day, checkinId: ck.id, skipped: true };
 
   const w = weight !== undefined && weight !== null && weight !== ''
     ? Number(weight)
-    : (asset.weight === null || asset.weight === undefined
-      ? Number(f.start_weight)
-      : Number(asset.weight));
+    : Number(f.start_weight);
+  const photo = photoUrl || ck.photo_url || '';
 
   await db.execute(
     `UPDATE checkin
@@ -1456,20 +1481,22 @@ async function passDayWithAsset(f, day, assetId, weight) {
       WHERE id = ?`,
     [
       w,
-      asset.handwrite || ck.random_word || '',
-      asset.photo_url,
-      String(asset.note || '').slice(0, R.CHECKIN_NOTE_MAX),
+      ck.random_word || '',
+      photo,
+      '测试快进补齐',
       R.isNodeDay(f.period_days, day) ? 1 : 0,
       ck.id,
     ]
   );
 
   await db.execute('DELETE FROM checkin_photo WHERE checkin_id = ?', [ck.id]);
-  await db.execute(
-    `INSERT INTO checkin_photo (id, checkin_id, slot, photo_url, is_cover)
-     VALUES (?, ?, 0, ?, 1)`,
-    [newId('pho'), ck.id, asset.photo_url]
-  );
+  if (photo) {
+    await db.execute(
+      `INSERT INTO checkin_photo (id, checkin_id, slot, photo_url, is_cover)
+       VALUES (?, ?, 0, ?, 1)`,
+      [newId('pho'), ck.id, photo]
+    );
+  }
   await db.execute('UPDATE flag SET cur_weight = ? WHERE id = ?', [w, f.id]);
 
   await flagService.applyVerdict({
@@ -1479,15 +1506,58 @@ async function passDayWithAsset(f, day, assetId, weight) {
     verdict: 'ok',
     score: null,
     verdictText: '测试快进',
-    reason: '开发工具：快进/补齐',
+    reason: '开发工具：快进/补齐（可无素材）',
   });
 
-  await db.execute(
-    'UPDATE test_asset SET used_count = used_count + 1 WHERE id = ?',
-    [asset.id]
-  );
-
   return { day: day, checkinId: ck.id, weight: w, skipped: false };
+}
+
+/**
+ * 把某一天记为「已通过」（带素材；兼容旧调用）
+ */
+async function passDayWithAsset(f, day, assetId, weight) {
+  const asset = await db.queryOne('SELECT * FROM `test_asset` WHERE id = ?', [assetId]);
+  if (!asset) {
+    return passDayForTest(f, day, weight, '');
+  }
+
+  const w = weight !== undefined && weight !== null && weight !== ''
+    ? Number(weight)
+    : (asset.weight === null || asset.weight === undefined
+      ? Number(f.start_weight)
+      : Number(asset.weight));
+
+  const r = await passDayForTest(f, day, w, asset.photo_url);
+  if (!r.skipped) {
+    await db.execute(
+      'UPDATE test_asset SET used_count = used_count + 1 WHERE id = ?',
+      [asset.id]
+    );
+  }
+  return r;
+}
+
+/**
+ * 无素材时补齐第 1～days 天：体重从起始线性收到目标附近
+ */
+async function fillHistoryNoAsset(flagId, days) {
+  const f = await db.queryOne('SELECT * FROM flag WHERE id = ?', [flagId]);
+  if (!f) throw new BizError(ERR.NOT_FOUND, 'Flag 不存在');
+
+  const n = Math.max(0, Math.min(60, Number(days) || 0));
+  const photo = await resolveTestPhotoUrl(flagId);
+  const startW = Number(f.start_weight) || 60;
+  const targetW = Number(f.target_weight) || startW;
+  const filled = [];
+
+  for (let d = 1; d <= n; d++) {
+    /* 接近目标但最后一天留给 jumpLastAndSettle 再压到 target */
+    const ratio = n <= 1 ? 0.5 : (d - 1) / n;
+    const w = Math.round((startW + (targetW - startW) * ratio) * 10) / 10;
+    const r = await passDayForTest(f, d, w, photo);
+    if (!r.skipped) filled.push(r);
+  }
+  return filled;
 }
 
 /**
@@ -1555,10 +1625,12 @@ async function jumpToLastDay(flagId, opt) {
   if (doFill && backDays > 0) {
     let assetIds = Array.isArray(opt.assetIds) ? opt.assetIds.filter(Boolean) : [];
     if (!assetIds.length) assetIds = await listPhotoAssetIds();
-    if (!assetIds.length) {
-      throw new BizError(ERR.PARAM, '素材库没有打卡照片，无法补齐历史。请先上传素材，或关掉 fillHistory。');
+    if (assetIds.length) {
+      filled = await fillHistory(flagId, f.user_id, backDays, assetIds);
+    } else {
+      /* 无素材也能补齐：只写体重 + 通过，结算测流程够用 */
+      filled = await fillHistoryNoAsset(flagId, backDays);
     }
-    filled = await fillHistory(flagId, f.user_id, backDays, assetIds);
   }
 
   logger.info('开发工具面板：快进到最后一天', {
@@ -1628,12 +1700,6 @@ async function jumpLastAndSettle(flagId, opt) {
     resetBreaks: true,
   });
 
-  let assetIds = Array.isArray(opt.assetIds) ? opt.assetIds.filter(Boolean) : [];
-  if (!assetIds.length) assetIds = await listPhotoAssetIds();
-  if (!assetIds.length) {
-    throw new BizError(ERR.PARAM, '素材库没有打卡照片，末日无法记通过');
-  }
-
   let f = await db.queryOne('SELECT * FROM flag WHERE id = ?', [flagId]);
   const lastDay = Number(f.period_days);
   /* 体重压到目标，方便走出「达标成功」结局；要测失败可改 opt.failWeight */
@@ -1641,7 +1707,15 @@ async function jumpLastAndSettle(flagId, opt) {
     ? Number(opt.failWeight)
     : Number(f.target_weight);
 
-  const last = await passDayWithAsset(f, lastDay, assetIds[0], weight);
+  let last;
+  let assetIds = Array.isArray(opt.assetIds) ? opt.assetIds.filter(Boolean) : [];
+  if (!assetIds.length) assetIds = await listPhotoAssetIds();
+  if (assetIds.length) {
+    last = await passDayWithAsset(f, lastDay, assetIds[0], weight);
+  } else {
+    const photo = await resolveTestPhotoUrl(flagId);
+    last = await passDayForTest(f, lastDay, weight, photo);
+  }
   const settle = await forceSettle(flagId);
 
   return { jump: jump, lastDay: last, settle: settle };
