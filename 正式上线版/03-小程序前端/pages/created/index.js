@@ -83,7 +83,7 @@ Page({
         /* 立据抬头用「我的ID」= 用户 user_code（跟主页 ID 一致） */
         userCode: (f.user && f.user.userCode) || '——',
         voucherTime: formatStamp(f.createdAt),
-        depositLine: zero ? '0 元（首次免费）' : deposit + ' 元（已支付）',
+        depositLine: zero ? '0 元' : deposit + ' 元（已支付）',
         depositShort: zero ? '押金 0 元' : '押金 ' + deposit + ' 元',
       });
       /* 预取这一局的小程序码 —— 立据卡展示 + 带码版海报都要用 */

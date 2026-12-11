@@ -43,15 +43,17 @@
 
   <!-- ============ 通知列表 ============ -->
   <view class="notif-list" wx:if="{{list.length > 0}}">
-    <view class="swipe" wx:for="{{list}}" wx:key="key" data-key="{{item.key}}">
-      <!-- 底层：删除按钮（左滑露出） -->
-      <view class="swipe-del" data-id="{{item.id}}" catchtap="dismiss">
-        <k-icon name="close" color="#FFFFFF" size="28" />
-        <text>删除</text>
-      </view>
-
-      <!-- 上层：内容（可以左右拖） -->
-      <view class="swipe-content {{item.swipeOpen ? 'open' : ''}}">
+    <!-- 左滑跟手；过阈值后滑出并直接删除（无删除按钮、无二次确认） -->
+    <view class="swipe"
+          wx:for="{{list}}" wx:key="key"
+          data-id="{{item.id}}" data-index="{{index}}"
+          bindtouchstart="onSwipeStart"
+          bindtouchmove="onSwipeMove"
+          bindtouchend="onSwipeEnd"
+          bindtouchcancel="onSwipeEnd">
+      <view class="swipe-under"></view>
+      <view class="swipe-content {{item.swipeDrag ? 'dragging' : ''}} {{item.swipeOut ? 'swipe-out' : ''}}"
+            style="transform: translateX({{item.swipeX}}px);">
         <view class="notif-row {{item.unread ? 'unread' : ''}} {{item.done ? 'done' : ''}}"
               data-id="{{item.id}}" bindtap="openItem">
           <view class="notif-ico">
@@ -66,26 +68,7 @@
             </view>
           </view>
 
-          <!-- 动作按钮（只在「要我行动」时有）
-               ⚠️ 2026-12-05 用户口径：
-                  「通知是提示有判定就行了，不需要在通知里给一个『去判定』的按钮，
-                    这个按钮应该放首页。」
-                  —— 所以「待你判定」那类的 act 已经是空了，
-                     通知页这里只还会出现「接受 / 拒绝」（见证席邀请）。
-               ⚠️ 2026-12-06 用户口径：
-                  「按钮出现『拒绝』、『接受/拒绝』。按钮重复了，
-                    只需要一个『拒绝』、一个『接受』就行。」
-                  —— 之前后端 actLabel 给的是 '接受 / 拒绝'，
-                     而这里又额外渲染了一个写死的「拒绝」，
-                     一行上就出现了两个「拒绝」语义的按钮。
-                  —— 现在后端 actLabel 只给「接受」，
-                     「拒绝」由这一支负责，
-                     一行上就是干净的【拒绝】【接受】两个按钮。
-               ⚠️ 下面的 expired 灰字加了 `&& item.actLabel` ——
-                  「待你判定」过期后 actLabel 也是空的，
-                  不加这个条件会渲染出一个空白的灰块。 -->
           <view class="notif-acts" wx:if="{{item.act}}">
-            <!-- 见证席邀请：拒绝 + 接受 成对出现 -->
             <text class="notif-act ghost" wx:if="{{item.act === 'replyInvite'}}"
                   data-id="{{item.id}}" catchtap="declineInvite">拒绝</text>
             <text class="notif-act" data-id="{{item.id}}" catchtap="doAction">{{item.actLabel}}</text>

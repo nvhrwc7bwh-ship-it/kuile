@@ -248,7 +248,7 @@ Page({
       else if (f.status === 'success') barCls = '';
 
       /* 押金角标文案 */
-      const depositText = f.isZeroDeposit ? '首次免费' : (f.depositPaid || f.deposit) + ' 元';
+      const depositText = f.isZeroDeposit ? '0 元' : (f.depositPaid || f.deposit) + ' 元';
 
       /* 剩余天数文案 */
       const left = Math.max(0, (f.totalDays || f.days || 0) - (f.checkedDays || 0));

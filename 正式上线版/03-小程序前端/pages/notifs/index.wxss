@@ -17,19 +17,23 @@
  * ========================================================================== */
 
 /* ---------------------------------------------------------------------------
- * 一、删除按钮
- *   demo 里是 <button>（浏览器默认按钮）。
- *   小程序里用 <view>，所以要自己补齐按钮的排版。
+ * 一、左滑跟手
+ *   底层红条只作滑动暗示，无删除按钮；过阈值后内容滑出并直接删除。
  * ------------------------------------------------------------------------- */
 
-.swipe-del {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 6rpx;
-  font-size: 22rpx;
-  font-weight: 650;
+.swipe-under {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  background: #D9403F;
+  border-radius: 24rpx;
+}
+
+.swipe-content.swipe-out {
+  transition: transform 0.22s cubic-bezier(0.32, 0.72, 0, 1);
+  opacity: 0.92;
 }
 
 /* ---------------------------------------------------------------------------

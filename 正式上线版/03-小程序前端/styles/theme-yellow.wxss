@@ -1,0 +1,151 @@
+/* ============================================================================
+ * 暖黄主题覆盖层（挂在 .theme-yellow 上）
+ * 结构对齐青绿模板：浅色底 + 白浮卡 + 实底强调块（信用分 / Flag 主卡）
+ * 主色取偏深金黄，保证白字对比度。
+ * ============================================================================ */
+
+.theme-yellow {
+  background: #FBF7EC;
+  color: #1C1810;
+}
+
+.theme-yellow .navbar {
+  background: #FBF7EC;
+}
+
+.theme-yellow .navbar-brand {
+  color: #1C1810;
+}
+
+.theme-yellow .btn,
+.theme-yellow .btn-primary {
+  background: #D4A012 !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 6rpx 20rpx rgba(212, 160, 18, 0.34) !important;
+}
+
+.theme-yellow .btn:active,
+.theme-yellow .btn-primary:active {
+  background: #B8860B !important;
+}
+
+.theme-yellow .bar > view {
+  background: #D4A012;
+}
+
+.theme-yellow .tag.brand,
+.theme-yellow .tag-brand {
+  background: #FFF6D9;
+  color: #B8860B;
+}
+
+.theme-yellow .section-sub.brand,
+.theme-yellow .section-sub-link,
+.theme-yellow .brand {
+  color: #D4A012;
+}
+
+.theme-yellow .row-icon-brand {
+  background: #FFF6D9;
+}
+
+.theme-yellow .credit-v-score {
+  color: #D4A012;
+}
+
+/* 实底信用卡（对齐青绿模板的主色块节奏） */
+.theme-yellow .credit-panel {
+  background: linear-gradient(160deg, #E8C03A 0%, #D4A012 55%, #B8860B 100%) !important;
+  box-shadow: 0 10rpx 28rpx rgba(212, 160, 18, 0.30), 0 4rpx 12rpx rgba(184, 134, 11, 0.14) !important;
+}
+
+.theme-yellow .credit-panel::before {
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.22), transparent 68%) !important;
+}
+
+.theme-yellow .credit-v-score {
+  color: #FFFFFF !important;
+}
+
+.theme-yellow .credit-v-tier,
+.theme-yellow .credit-v-tier.lv-excellent,
+.theme-yellow .credit-v-tier.lv-good,
+.theme-yellow .credit-v-tier.lv-great,
+.theme-yellow .credit-v-tier.lv-normal,
+.theme-yellow .credit-v-tier.lv-limited {
+  background: rgba(255, 255, 255, 0.22) !important;
+  color: #FFFFFF !important;
+}
+
+.theme-yellow .credit-lv {
+  background: rgba(255, 255, 255, 0.16) !important;
+  color: rgba(255, 255, 255, 0.92) !important;
+}
+
+.theme-yellow .credit-scale {
+  color: rgba(255, 255, 255, 0.72) !important;
+}
+
+.theme-yellow .credit-panel .bar {
+  background: rgba(255, 255, 255, 0.22) !important;
+}
+
+.theme-yellow .credit-panel .bar > view {
+  background: #FFFFFF !important;
+  box-shadow: 0 0 12rpx rgba(255, 255, 255, 0.35);
+}
+
+/* Flag 主卡 */
+.theme-yellow .hero {
+  background: linear-gradient(150deg, #E8C03A 0%, #D4A012 48%, #B8860B 100%) !important;
+}
+
+.theme-yellow .empty-hero .empty-ico,
+.theme-yellow .empty-record .empty-ico {
+  background: #D4A012 !important;
+}
+
+.theme-yellow .me-bio {
+  background: #FFF6D9 !important;
+  color: #B8860B !important;
+}
+
+.theme-yellow .row-title,
+.theme-yellow .me-name,
+.theme-yellow .section-title,
+.theme-yellow .fold-btn,
+.theme-yellow .me-stat-v {
+  color: #1C1810;
+}
+
+.theme-yellow .row-sub,
+.theme-yellow .me-sub,
+.theme-yellow .section-sub,
+.theme-yellow .me-stat-l {
+  color: #85785A;
+}
+
+.theme-yellow .me-id,
+.theme-yellow .me-id-code {
+  color: #B3A88C;
+}
+
+.theme-yellow .me-stats {
+  border-top-color: #EFE6D2;
+}
+
+.theme-yellow .me-stat + .me-stat::before {
+  background: #EFE6D2;
+}
+
+.theme-yellow .row-icon {
+  background: #F3EBD8;
+}
+
+.theme-yellow .card,
+.theme-yellow .list,
+.theme-yellow .empty-record,
+.theme-yellow .me-card {
+  background: #FFFFFF;
+  box-shadow: 0 8rpx 28rpx rgba(90, 70, 20, 0.07), 0 2rpx 8rpx rgba(90, 70, 20, 0.04);
+}

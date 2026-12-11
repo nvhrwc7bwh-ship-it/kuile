@@ -25,6 +25,16 @@
 const api = require('../../utils/api');
 const tabBadge = require('../../utils/tabBadge');
 
+/* 左滑露出删除按钮的宽度（与 tokens .swipe-del width 152rpx 对齐，按 750 设计稿换 px） */
+function swipeDelPx() {
+  try {
+    const w = wx.getSystemInfoSync().windowWidth || 375;
+    return Math.round(152 * w / 750);
+  } catch (e) {
+    return 76;
+  }
+}
+
 Page({
   data: {
     tab: 'all',
@@ -38,6 +48,9 @@ Page({
     unreadCount: 0,
     loading: true,
   },
+
+  /* 触摸滑动状态（不进 data，避免每帧 setData） */
+  _swipe: null,
 
   onShow() {
     this.load();
@@ -91,7 +104,9 @@ Page({
   decorate(list) {
     return (list || []).map(function (n) {
       return Object.assign({}, n, {
-        swipeOpen: false,
+        swipeX: 0,
+        swipeDrag: false,
+        swipeOut: false,
       });
     });
   },
@@ -129,6 +144,8 @@ Page({
    *    点它只是标记已读、原地不动 —— 它是「回顾」，不是「入口」。
    */
   openItem(e) {
+    /* 刚滑过则不当点击 */
+    if (this._blockTapUntil && Date.now() < this._blockTapUntil) return;
     const id = e.currentTarget.dataset.id;
     const item = this.findById(id);
     if (!item) return;
@@ -226,22 +243,133 @@ Page({
     });
   },
 
-  /** 左滑删除（demo: R2.30⑥ —— 两步确认：滑出来 → 点删除才真删） */
-  dismiss(e) {
+  /* ---------------- 左滑跟手 + 过阈值直接删除 ---------------- */
+
+  onSwipeStart(e) {
+    const t = e.touches && e.touches[0];
+    if (!t) return;
     const id = e.currentTarget.dataset.id;
+    const index = e.currentTarget.dataset.index;
+    /* 其它行复位 */
+    this.resetOtherSwipes(id);
+    this._swipe = {
+      id: id,
+      index: index,
+      x0: t.clientX,
+      y0: t.clientY,
+      moved: false,
+      horizontal: null,
+    };
+  },
+
+  onSwipeMove(e) {
+    const s = this._swipe;
+    const t = e.touches && e.touches[0];
+    if (!s || !t) return;
+    const dx = t.clientX - s.x0;
+    const dy = t.clientY - s.y0;
+    if (s.horizontal == null) {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      s.horizontal = Math.abs(dx) > Math.abs(dy);
+      if (!s.horizontal) {
+        this._swipe = null;
+        return;
+      }
+    }
+    if (!s.horizontal) return;
+    s.moved = true;
+    /* 只允许左滑；跟手位移 */
+    const x = Math.min(0, Math.max(dx, -swipeDelPx() * 1.6));
+    const key = 'list[' + s.index + ']';
+    this.setData({
+      [key + '.swipeX']: x,
+      [key + '.swipeDrag']: true,
+    });
+  },
+
+  onSwipeEnd(e) {
+    const s = this._swipe;
+    this._swipe = null;
+    if (!s) return;
+    const idx = s.index;
+    const id = s.id;
+    const item = this.data.list[idx];
+    if (!item || item.id !== id) return;
+
+    if (!s.horizontal || !s.moved) {
+      this.setSwipeX(idx, 0, false);
+      return;
+    }
+
+    this._blockTapUntil = Date.now() + 280;
+
+    const t = (e.changedTouches && e.changedTouches[0]) || null;
+    const dx = t ? (t.clientX - s.x0) : (item.swipeX || 0);
+    const threshold = -swipeDelPx() * 0.45;
+
+    if (dx < threshold) {
+      /* 滑出屏幕再删除 */
+      let winW = 375;
+      try { winW = wx.getSystemInfoSync().windowWidth || 375; } catch (err) {}
+      this.setData({
+        ['list[' + idx + '].swipeDrag']: false,
+        ['list[' + idx + '].swipeOut']: true,
+        ['list[' + idx + '].swipeX']: -winW,
+      });
+      const that = this;
+      setTimeout(function () {
+        that.dismissNow(id);
+      }, 220);
+      return;
+    }
+
+    /* 未过阈值：弹回 */
+    this.setSwipeX(idx, 0, false);
+  },
+
+  setSwipeX(index, x, drag) {
+    this.setData({
+      ['list[' + index + '].swipeX']: x,
+      ['list[' + index + '].swipeDrag']: !!drag,
+      ['list[' + index + '].swipeOut']: false,
+    });
+  },
+
+  resetOtherSwipes(exceptId) {
+    const list = this.data.list;
+    const patch = {};
+    let changed = false;
+    for (let i = 0; i < list.length; i++) {
+      const n = list[i];
+      if (n.id === exceptId) continue;
+      if (n.swipeX || n.swipeDrag || n.swipeOut) {
+        changed = true;
+        patch['list[' + i + '].swipeX'] = 0;
+        patch['list[' + i + '].swipeDrag'] = false;
+        patch['list[' + i + '].swipeOut'] = false;
+      }
+    }
+    if (changed) this.setData(patch);
+  },
+
+  /** 立刻删除（先本地移除，再请求；失败则刷新回来） */
+  dismissNow(id) {
+    if (!id || this._dismissing === id) return;
     const that = this;
-    wx.showModal({
-      title: '删除这条通知？',
-      content: '删了就看不到了。',
-      confirmText: '删除',
-      confirmColor: '#D9403F',
-      success: function (res) {
-        if (!res.confirm) return;
-        api.post('/api/notifications/dismiss', { id: id }).then(function () {
-          wx.showToast({ title: '已删除', icon: 'none' });
-          that.load();
-        });
-      },
+    const item = this.findById(id);
+    const list = this.data.list.filter(function (n) { return n.id !== id; });
+    let unreadCount = this.data.unreadCount;
+    if (item && item.unread) {
+      unreadCount = Math.max(0, unreadCount - 1);
+      tabBadge.setCount(unreadCount);
+    }
+    this.setData({ list: list, unreadCount: unreadCount });
+    this._dismissing = id;
+    api.post('/api/notifications/dismiss', { id: id }, { quiet: true }).then(function () {
+      that._dismissing = null;
+    }).catch(function () {
+      that._dismissing = null;
+      that.load();
     });
   },
 

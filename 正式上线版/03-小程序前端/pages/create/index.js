@@ -52,9 +52,8 @@ Page({
      *   跟库里实际记的金额对不上。
      *   现在它只回答「当前选中的档位是不是 0 元」。 */
     isFree: false,
-    /* isNewbie = 【这一局是不是新人保护（第一个 Flag）】
-     *   来自后端 p.free（后端按 flags_created 算）。
-     *   方案 B：新人保护局【不真的收钱】，但名义押金照记用户选的金额。 */
+    /* isNewbie = 第一个 Flag 且周期允许 0 元选项（后端 p.free）
+     *   仅影响档位列表是否含 0 元；选付费仍真收钱。 */
     isNewbie: false,
     lossAmount: 0,          // 失败实际会损失多少
     failRate: 0,            // 失败扣收比例（%）
@@ -400,7 +399,7 @@ Page({
         return;
       }
 
-      /* 新人保护：本局免押金 → 直接成功 */
+      /* 0 元档：无需支付 → 直接成功 */
       if (d.free) {
         that.onFlagCreated(flagId);
         return;

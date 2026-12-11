@@ -145,12 +145,12 @@ router.post('/flags/:id/watch', requireAuth, async (req, res, next) => {
       /* 明确要求取消 */
       await db.execute('DELETE FROM supervise WHERE id = ?', [existing.id]);
       await db.execute('UPDATE flag SET watch_count = GREATEST(0, watch_count - 1) WHERE id = ?', [flagId]);
-      res.json(ok({ watching: false }, '已取消围观'));
+      res.json(ok({ watching: false }, '已取消监督'));
     } else if (existing) {
       /* 切换语义：已经监督着 → 取消 */
       await db.execute('DELETE FROM supervise WHERE id = ?', [existing.id]);
       await db.execute('UPDATE flag SET watch_count = GREATEST(0, watch_count - 1) WHERE id = ?', [flagId]);
-      res.json(ok({ watching: false }, '已取消围观'));
+      res.json(ok({ watching: false }, '已取消监督'));
     } else {
       /* 切换语义：还没监督 → 加上 */
       await db.execute(
@@ -158,9 +158,9 @@ router.post('/flags/:id/watch', requireAuth, async (req, res, next) => {
         [newId('sup'), flagId, req.userId]
       );
       await db.execute('UPDATE flag SET watch_count = watch_count + 1 WHERE id = ?', [flagId]);
-      /* 围观算一次互动 —— 影响见证席申请门槛（累计口径，取消围观不减） */
+      /* 监督算一次互动 —— 影响见证席申请门槛（累计口径，取消监督不减） */
       await addInteraction(req.userId);
-      res.json(ok({ watching: true }, '已围观'));
+      res.json(ok({ watching: true }, '已监督'));
     }
   } catch (e) {
     next(e);

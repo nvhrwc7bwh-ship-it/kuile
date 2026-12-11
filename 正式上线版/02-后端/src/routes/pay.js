@@ -74,28 +74,18 @@ router.post('/create', requireAuth, async (req, res, next) => {
      *   所以这里不能只看 deposit_status —— 要看【实收有没有到账】。
      *   否则内测建的局在开启押金后就再也补缴不了了。
      *
-     * ⚠️ 2026-12-06【新人保护局（方案 B）】
-     *   第一个 Flag 里用户选了 200 元 → 名义押金 200、实收 0、
-     *   deposit_status = 'free'（专属标记）。
-     *   这一局【永远不收钱】—— 新人保护的本意就是「第一局不收」。
-     *   所以这里要直接放行，不能去调微信支付。
-     *   （判断依据是【专属状态 'free'】，
-     *     而不是「实收为 0」——
-     *     「实收为 0 + 状态 paid」是【内测期免收】，
-     *     那一局是允许补缴的，两种语义不能混。
-     *     详见 migrations/010_deposit_status_free.sql。）
+     * ⚠️ 2026-12-08 口径 A：deposit_status='free' 只表示用户选了【0 元档】，
+     *   不收钱。选付费档即使是第一个 Flag，也走下面微信支付。
      */
     const paid = Number(f.deposit_paid) || 0;
 
-    /* 新人保护免收 → 永远不收钱，直接放行 */
+    /* 0 元档 → 不收钱，直接放行 */
     if (f.deposit_status === 'free') {
-      logger.info('新人保护局免收押金', { flagId, nominalAmount: amount });
+      logger.info('0 元押金局，无需支付', { flagId, amount });
       res.json(ok({
         free: true,
-        newbieFree: true,
         amount: 0,
-        nominalAmount: amount,
-        message: '新人保护，本局免押金',
+        message: '0 元押金，无需支付',
       }));
       return;
     }
@@ -104,13 +94,13 @@ router.post('/create', requireAuth, async (req, res, next) => {
       throw new BizError(ERR.CONFLICT, '押金已支付过了');
     }
 
-    /* 押金为 0（用户选了 0 元档）→ 不需要支付，直接把 Flag 置为已支付 */
+    /* 押金为 0 → 不需要支付 */
     if (amount <= 0) {
       await db.execute(
-        `UPDATE flag SET deposit_status = 'paid', deposit_paid = 0 WHERE id = ?`,
+        `UPDATE flag SET deposit_status = 'free', deposit_paid = 0 WHERE id = ?`,
         [flagId]
       );
-      res.json(ok({ free: true, amount: 0 }, '新人保护，本局免押金'));
+      res.json(ok({ free: true, amount: 0 }, '0 元押金，无需支付'));
       return;
     }
 

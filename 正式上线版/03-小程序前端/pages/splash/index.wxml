@@ -5,7 +5,5 @@
   <text class="sp-s">公开立减肥目标，熟人见证
   秤面打卡，关键节点验收</text>
 
-  <button class="btn block sp-btn" bindtap="onStart">开始</button>
-
   <text class="sp-foot">本产品不提供医疗建议</text>
 </view>

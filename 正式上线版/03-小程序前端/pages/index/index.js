@@ -36,6 +36,7 @@ const store = require('../../utils/store');
 const creditPopUtil = require('../../utils/creditPop');
 const tabBadge = require('../../utils/tabBadge');
 const dateUtil = require('../../utils/date');
+const { tierNameOf } = require('../../utils/tier');
 
 /* 见证席坑位上限（跟后端 R.WITNESS_MAX 一致，见 utils/store.js） */
 const SLOT_MAX = store.WITNESS_MAX;
@@ -927,7 +928,7 @@ Page({
     const pending = Number(this.data.pendingCount) || 0;
     let tip = '结束后见证席名单会冻结，未接受的邀请将失效，档位按当前已接受人数确定。';
     if (witnessCount <= 0) {
-      tip += '\n\n当前还没有见证人，将以 T0 档开打（0 位见证也能跑）。';
+      tip += '\n\n当前还没有见证人，将以「独自打卡」开打（0 位见证也能跑）。';
     } else if (pending > 0) {
       tip += '\n\n还有 ' + pending + ' 个邀请未接受，结束筹备后他们将无法再加入。';
     }
@@ -1065,19 +1066,12 @@ Page({
       if (res && res.code === 0) {
         wx.showToast({ title: '已加入见证席', icon: 'success' });
         that.loadRecruit();
-        /* ⚠️【档位 / 坑位要跟着变】
-         *   接受一个人 → 已接受见证席 +1 → 档位可能升级（T1→T2→T3），
-         *   坑位进度条也要重画。
-         *   后端 accept 接口会返回新的 tier，这里直接用；
-         *   拿不到就整体重拉一次 loadData（保证数字准）。
-         *
-         * ⚠️ 2026-12-04：只更新 tier【代码】。
-         *   首页「当前档位」那一格改用 T0/T1/T2/T3 代码显示（不再显示中文名），
-         *   所以这里不再需要自己翻 tierName —— 免得前端多一份中文档位映射。 */
+        /* 接受一个人 → 档位可能升级；主路径显示人话名 */
         const tier = res.data && res.data.tier;
         if (tier && that.data.mainFlag) {
           that.setData({
             'mainFlag.tier': tier,
+            'mainFlag.tierName': tierNameOf(tier),
           });
         }
         that.loadData();

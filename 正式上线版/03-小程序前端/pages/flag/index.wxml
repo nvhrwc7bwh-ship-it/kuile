@@ -73,7 +73,7 @@
       <view class="nav-tier" style="margin-right:{{capsuleGap}}px">
         <text class="nav-tier-dep">押金 ¥{{flag.depositPaid}}</text>
         <text class="nav-id-sep">·</text>
-        <text class="nav-tier-t">{{flag.tier}}</text>
+        <text class="nav-tier-t">{{flag.tierName || flag.tier}}</text>
       </view>
     </block>
   </view>
@@ -89,7 +89,7 @@
         <text class="fd-mine-name">{{flag.user.name}}</text>
         <text class="fd-mine-sub">{{flag.days}} 天 · {{flag.tierName}}</text>
       </view>
-      <text class="tag {{flag.tier === 'T3' ? 'tag-violet' : (flag.tier === 'T2' ? 'tag-brand' : (flag.tier === 'T1' ? 'tag-sky' : 'tag-outline'))}}">{{flag.tier}}</text>
+      <text class="tag {{flag.tier === 'T3' ? 'tag-violet' : (flag.tier === 'T2' ? 'tag-brand' : (flag.tier === 'T1' ? 'tag-sky' : 'tag-outline'))}}">{{flag.tierName || flag.tier}}</text>
     </view>
   </view>
 

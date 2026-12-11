@@ -80,10 +80,8 @@ router.post('/notifications/dismiss', requireAuth, async (req, res, next) => {
   try {
     const { id } = req.body || {};
     if (!id) throw new BizError(ERR.PARAM, '缺少通知 ID');
-    await db.execute(
-      'UPDATE notification SET dismissed = 1 WHERE user_id = ? AND id = ?',
-      [req.userId, id]
-    );
+    /* 库内通知 + 现算通知（待判定/邀请等）统一走 service */
+    await notificationService.dismissNotif(req.userId, id);
     res.json(ok(null, '已删除'));
   } catch (e) {
     next(e);

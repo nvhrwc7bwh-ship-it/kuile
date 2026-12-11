@@ -485,22 +485,17 @@ async function main() {
   });
 
   /* ==================================================================
-   * 新人保护局（方案 B）—— 2026-12-06
+   * 0 元档（口径 A）—— 2026-12-08
    * ------------------------------------------------------------------
-   * 【为什么要单独测】
-   *   新人保护局和内测期免收，在 DB 里长得像（实收都是 0），
-   *   但语义【完全相反】：
-   *     · 内测期免收 → 以后开关开了可以【补缴】（要收钱）
-   *     · 新人保护免收 → 【永远】不收钱（不能收钱）
-   *   一旦撞车，要么内测局收不到钱，要么新手被要求付钱。
-   *   —— 所以这里给两条各写一条断言，把这个边界钉死。
+   *   第 1 个 Flag 可选 0 元或付费：
+   *     · 选 0 → deposit_status='free'，不收钱
+   *     · 选付费 → status='none'，走微信支付（真收）
    * ================================================================== */
-  group('新人保护局（方案 B）：名义押金有值但不真的收');
+  group('0 元档与首局付费（口径 A）');
 
-  await test('新人保护局：deposit_status 记 free（不是 paid）', async () => {
+  await test('首局选付费：status=none，等微信支付', async () => {
     config.deposit.enabled = true;
 
-    /* usr_newbie 是【第 1 个 Flag】+ 7 天 → 命中新人保护 */
     await memDb.execute(
       `INSERT INTO user (id, openid, nickname, avatar_url, credit_score, flags_created)
        VALUES (?, ?, ?, '', ?, ?)`,
@@ -510,7 +505,7 @@ async function main() {
 
     const f = await flagService.createFlag({
       userId: 'usr_newbie',
-      title: '新人保护局',
+      title: '首局付费',
       reason: '',
       startWeight: 70,
       targetWeight: 68,
@@ -522,35 +517,54 @@ async function main() {
       `SELECT deposit_amount, deposit_paid, deposit_status FROM flag WHERE id = ?`,
       [f.id]
     );
-    assert.strictEqual(Number(row.deposit_amount), 200, '名义押金应记用户选的 200');
-    assert.strictEqual(Number(row.deposit_paid), 0, '实收应为 0');
-    assert.strictEqual(row.deposit_status, 'free', '新人保护免收要用专属状态 free');
+    assert.strictEqual(Number(row.deposit_amount), 200, '押金应记用户选的 200');
+    assert.strictEqual(Number(row.deposit_paid), 0, '支付前实收为 0');
+    assert.strictEqual(row.deposit_status, 'none', '付费档应等微信支付，不能记 free');
   });
 
-  await test('新人保护局：/api/pay/create 直接放行，不调微信支付', async () => {
+  await test('首局选 0 元：status=free，pay 直接放行', async () => {
     config.deposit.enabled = true;
     const before = createPaymentCalls;
 
-    const f = await memDb.queryOne(
-      `SELECT id FROM flag WHERE title = ?`,
-      ['新人保护局']
+    /* flags_created 已因上一条 +1，再建一个 0 元用户 */
+    await memDb.execute(
+      `INSERT INTO user (id, openid, nickname, avatar_url, credit_score, flags_created)
+       VALUES (?, ?, ?, '', ?, ?)`,
+      ['usr_zero', 'ox_zero', '零元用户', 60, 0]
     );
-    const res = await callRoute(payRouter, 'POST', '/create', { flagId: f.id }, 'usr_newbie');
+    await memDb.execute('INSERT INTO user_stat (user_id) VALUES (?)', ['usr_zero']);
+
+    const f = await flagService.createFlag({
+      userId: 'usr_zero',
+      title: '零元局',
+      reason: '',
+      startWeight: 70,
+      targetWeight: 68,
+      periodDays: 7,
+      depositAmount: 0,
+    });
+
+    const row = await memDb.queryOne(
+      `SELECT deposit_amount, deposit_paid, deposit_status FROM flag WHERE id = ?`,
+      [f.id]
+    );
+    assert.strictEqual(Number(row.deposit_amount), 0);
+    assert.strictEqual(row.deposit_status, 'free');
+
+    const res = await callRoute(payRouter, 'POST', '/create', { flagId: f.id }, 'usr_zero');
     assert.ok(res && res.code === 0, `应返回成功，实际：${JSON.stringify(res)}`);
     assert.strictEqual(res.data.free, true, '应标记为免收');
-    assert.strictEqual(res.data.newbieFree, true, '应带新人保护标记');
     assert.strictEqual(res.data.amount, 0, '实收应为 0');
-    assert.strictEqual(res.data.nominalAmount, 200, '名义押金应保留并回传');
-    assert.strictEqual(createPaymentCalls, before, '新人保护局绝不能调微信支付下单');
+    assert.strictEqual(createPaymentCalls, before, '0 元档绝不能调微信支付下单');
   });
 
-  await test('新人保护局：结算时实收 0 → 不扣收、不退款', async () => {
+  await test('0 元局：结算时实收 0 → 不扣收、不退款', async () => {
     config.deposit.enabled = true;
     const before = payCalls.length;
 
     const f = await memDb.queryOne(
       `SELECT id FROM flag WHERE title = ?`,
-      ['新人保护局']
+      ['零元局']
     );
     /* ⚠️ 别把 status 设成 'failed' / 'success' / 'cancelled' ——
      *   settleFlag 见到这三个状态会直接 return { skipped:true }，

@@ -61,7 +61,7 @@ Component({
      *   startWeight   起始体重
      *   targetWeight  目标体重
      *   deposit       押金文案（如「500 元（已支付）」）
-     *   depositAmount 押金数字（0 = 首次免费）
+     *   depositAmount 押金数字（0 = 0 元档）
      *   timeText      立据时间
      *   withQr        true = 带码版
      *   qrUrl         带码版必填：这一局的微信小程序码（COS URL）

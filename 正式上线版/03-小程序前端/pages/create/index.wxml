@@ -161,8 +161,7 @@
                 wx:for="{{depositOptions}}" wx:key="amount"
                 data-index="{{index}}" bindtap="selectDeposit">
             <text class="dep-v">{{item.amount}} 元</text>
-            <text class="dep-s" wx:if="{{item.amount === 0}}">首次可选</text>
-            <text class="dep-s" wx:elif="{{item.disabled}}">信用分不够</text>
+            <text class="dep-s" wx:if="{{item.disabled}}">信用分不够</text>
             <view class="dep-radio"></view>
           </view>
         </view>
@@ -181,7 +180,7 @@
       <!-- 失败实际损失 -->
       <view class="section">
         <view class="section-head">
-          <text class="section-title">{{isFree ? '首次免费 · 这一局怎么算' : '失败你会损失'}}</text>
+          <text class="section-title">{{isFree ? '0 元 · 这一局怎么算' : '失败你会损失'}}</text>
         </view>
         <view class="vault vault-center {{isFree ? 'zero-vault' : ''}}">
           <view class="v-amount loss">{{lossAmount}} <text class="v-unit">元</text></view>
@@ -189,11 +188,8 @@
         </view>
       </view>
 
-      <!-- 支付方式
-           ⚠️ 2026-12-06【方案 B】
-             新人保护局（isNewbie）不真的收钱 → 不显示支付方式。
-             非新人保护局，选了 0 元（isFree）→ 也不用付钱，同样不显示。 -->
-      <view class="section" wx:if="{{!isFree && !isNewbie}}">
+      <!-- 支付方式：仅付费档显示（0 元不收钱） -->
+      <view class="section" wx:if="{{!isFree}}">
         <view class="section-head">
           <text class="section-title">支付方式</text>
         </view>
@@ -216,8 +212,7 @@
           <k-icon wx:if="{{agreed}}" name="check" color="#FFFFFF" size="22" />
         </view>
         <view class="check-body">
-          <text wx:if="{{isFree}}">我已知晓<text class="em-b">这是我的第一个 Flag，押金 0 元（仅此一次）</text>，并理解承诺<text class="em-b">同样公开生效、同样不能改目标、不能改周期</text>，且<text class="em-b">这一局照常产生信用分</text>。</text>
-          <text wx:elif="{{isNewbie}}">我已知晓<text class="em-b">这是我的第一个 Flag，押金 {{depositAmount}} 元照记但这一局不真的收钱（仅此一次）</text>，并理解承诺<text class="em-b">同样公开生效、同样不能改目标、不能改周期</text>，且<text class="em-b">这一局照常产生信用分</text>。</text>
+          <text wx:if="{{isFree}}">我已知晓<text class="em-b">本局押金 0 元</text>，并理解承诺<text class="em-b">同样公开生效、同样不能改目标、不能改周期</text>，且<text class="em-b">这一局照常产生信用分</text>。</text>
           <text wx:else>我已知晓<text class="em-b">押金一经支付，目标任务完成前不退还</text>，并理解交押金后<text class="em-b">不能改目标、不能改周期</text>。</text>
         </view>
       </view>
@@ -227,7 +222,7 @@
       <button class="btn btn-primary btn-block {{agreed ? '' : 'btn-disabled'}}"
               bindtap="submit"
               loading="{{submitting}}" disabled="{{submitting || !agreed}}">
-        {{submitting ? '处理中…' : (isFree ? '确认立 Flag' : (isNewbie ? '确认立 Flag（免收押金）' : '确认支付 ¥' + depositAmount + '.00'))}}
+        {{submitting ? '处理中…' : (isFree ? '确认立 Flag' : '确认支付 ¥' + depositAmount + '.00')}}
       </button>
     </view>
   </block>

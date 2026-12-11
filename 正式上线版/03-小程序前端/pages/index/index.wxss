@@ -253,20 +253,24 @@
   background: rgba(255, 255, 255, 0.16);
 }
 
+/* 数值与人话名同高、同行高，避免「独自打卡」相对数字下沉发歪 */
 .pr-v {
   display: block;
+  height: 48rpx;
+  line-height: 48rpx;
   font-size: 42rpx;
   font-weight: 780;
   color: #FFFFFF;
   letter-spacing: -1.2rpx;
-  line-height: 1.15;
 }
 
-/* ⚠️ 2026-12-04：原来的 .pr-v-txt（档位名是中文，字号比数字小一档）已删除。
-   —— 首页「当前档位」那一格改用档位【代码】T0/T1/T2/T3，
-      跟旁边三格的数字是同类内容 —— 视觉上应该同权重，
-      所以直接复用 .pr-v（42rpx / 780），不再单独调小。
-   —— 全站已无 pr-v-txt 的使用（grep 确认）。 */
+/* 档位人话名略小，行高仍锁 48rpx */
+.pr-v-txt {
+  font-size: 26rpx;
+  font-weight: 700;
+  letter-spacing: 0;
+  padding: 0;
+}
 
 .pr-l {
   display: block;
@@ -274,6 +278,7 @@
   color: rgba(255, 255, 255, 0.74);
   margin-top: 8rpx;
   font-weight: 550;
+  line-height: 1.2;
 }
 
 /* 坑位进度条 */

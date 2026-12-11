@@ -18,8 +18,7 @@
  */
 const api = require('../../utils/api');
 
-/* 档位 → 展示名（demo 的 TIER_META） */
-const TIER_NAME = { T0: '独自打卡', T1: '轻见证', T2: '标准见证', T3: '强见证' };
+const { tierNameOf } = require('../../utils/tier');
 
 /* 状态 → { 文案, 徽标类 }（demo 的 statusPill） */
 const STATUS_MAP = {
@@ -109,14 +108,13 @@ Page({
     const success = f.status === 'success';
     const done = success || f.status === 'failed' || f.status === 'cancelled';
 
-    /* 押金文案：0 元是「首次免费」 */
     const deposit = Number(f.depositPaid !== undefined ? f.depositPaid : f.deposit) || 0;
-    const depositText = deposit === 0 ? '押金 ¥0' : '押金 ¥' + deposit;
+    const depositText = deposit === 0 ? '押金 0 元' : '押金 ¥' + deposit;
 
     return Object.assign({}, f, {
       tagText: m.text,
       tagCls: m.cls,
-      tierName: TIER_NAME[f.tier] || f.tier || '',
+      tierName: f.tierName || tierNameOf(f.tier),
       progress: Math.max(0, Math.min(100, progress)),
       leftDays: leftDays,
       needText: success ? '挣回了' : (need + ' kg'),

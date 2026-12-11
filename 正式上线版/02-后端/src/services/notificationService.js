@@ -129,10 +129,69 @@ const SEMANTIC_DEDUP_TYPES = [
 async function readKeysOf(userId) {
   const rows = await db.query(
     `SELECT read_key FROM notification
-      WHERE user_id = ? AND read_key <> ''`,
+      WHERE user_id = ? AND read_key <> '' AND dismissed = 0`,
     [userId]
   );
   return new Set(rows.map(r => r.read_key));
+}
+
+/**
+ * 现算通知被左滑删除后的业务键集合
+ * （库里存的通知直接 UPDATE dismissed=1，现算的用 read_key + dismissed=1 留痕）
+ */
+async function dismissKeysOf(userId) {
+  const rows = await db.query(
+    `SELECT read_key FROM notification
+      WHERE user_id = ? AND dismissed = 1 AND read_key <> ''`,
+    [userId]
+  );
+  return new Set(rows.map(r => r.read_key));
+}
+
+/**
+ * 左滑删除一条通知
+ * ---------------------------------------------------------------------------
+ *   · 库里存的（id 如 ntf_xxx）→ UPDATE dismissed = 1
+ *   · 现算的（vd_/vt_/iv_/ob_…）→ 插入 dismiss 标记行（read_key=业务键）
+ */
+async function dismissNotif(userId, id) {
+  if (!id) return false;
+
+  /* 库内通知：直接逻辑删除 */
+  if (String(id).indexOf('ntf_') === 0) {
+    await db.execute(
+      'UPDATE notification SET dismissed = 1 WHERE user_id = ? AND id = ?',
+      [userId, id]
+    );
+    return true;
+  }
+
+  /* 现算：找当前可见通知的 key，写 dismiss 标记 */
+  const cur = await buildNotifs(userId);
+  const visible = (cur.action || []).concat(cur.all || []);
+  let key = '';
+  for (let i = 0; i < visible.length; i++) {
+    if (visible[i].id === id) {
+      key = visible[i].key || '';
+      break;
+    }
+  }
+  if (!key) return false;
+
+  /* 已删过就幂等成功 */
+  const exist = await db.queryOne(
+    `SELECT id FROM notification
+      WHERE user_id = ? AND dismissed = 1 AND read_key = ? LIMIT 1`,
+    [userId, key]
+  );
+  if (exist) return true;
+
+  await db.execute(
+    `INSERT INTO notification (id, user_id, type, title, content, read_key, dismissed)
+     VALUES (?, ?, 'dismiss_mark', '已删除标记', '', ?, 1)`,
+    [newId('ds'), userId, key]
+  );
+  return true;
 }
 
 /**
@@ -599,6 +658,7 @@ async function buildNotifs(userId) {
    *   也就是说【永远标不了已读】，未读数只增不减。
    *   现在读出「已标记过已读的业务键」，用它来判断。 */
   const readKeys = await readKeysOf(userId);
+  const dismissKeys = await dismissKeysOf(userId);
 
   /* 去重：同一个 key 只留一条
    * ⚠️ 为什么要去重：库里存的 cat='action' 通知，
@@ -617,6 +677,8 @@ async function buildNotifs(userId) {
   const merged = [];
   derived.concat(stored).forEach(n => {
     if (seen.has(n.key)) return;
+    /* 左滑删除过的现算通知不再出现 */
+    if (n.derived && dismissKeys.has(n.key)) return;
     seen.add(n.key);
     /* 现算的：标记 derived=true，并按已读 key 集合决定 unread */
     if (n.derived) {
@@ -736,7 +798,9 @@ module.exports = {
   buildNotifs,
   myObjections,
   markRead,
+  dismissNotif,
   readKeysOf,
+  dismissKeysOf,
   relTime,
   remainText,
   TYPE_ICON,

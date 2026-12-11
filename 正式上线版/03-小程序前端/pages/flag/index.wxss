@@ -1685,7 +1685,20 @@
 .inv-foot {
   width: 100%;
   margin-top: 72rpx;
+  display: flex;
+  justify-content: center;
+  align-items: center;
 }
+/* 微信原生 button 默认有左右 margin，文字也容易偏一侧 —— 这里强制铺满并居中 */
 .inv-btn {
-  width: 100%;
+  width: 100% !important;
+  margin: 0 !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  text-align: center;
+  box-sizing: border-box;
+}
+.inv-btn::after {
+  border: none;
 }
