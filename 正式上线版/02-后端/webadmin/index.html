@@ -258,6 +258,7 @@
       <button data-tab="audit">人工审核</button>
       <button data-tab="accounts">内测账号</button>
       <button data-tab="history">审核历史</button>
+      <button data-tab="deposit">押金流水</button>
     </div>
 
     <!-- ================= 模块 0-A：正式用户总览 =================
@@ -407,6 +408,7 @@
           <button class="warn" type="button" id="btnTmpJump">快进末日</button>
           <button class="primary" type="button" id="btnTmpJumpSettle">一键结算</button>
           <button class="ghost" type="button" id="btnTmpForceSettle">强制结算</button>
+          <button class="ghost" type="button" id="btnTmpDeposit">查看押金</button>
         </div>
         <div class="hint" style="margin-top:8px">
           打开本页后先「刷新」账号列表，下拉会列出有当前局/筹备局的测试号。
@@ -474,6 +476,62 @@
       </div>
     </div>
 
+    <!-- ================= 押金流水（只读对账） =================
+     * 不提供后台退款按钮；退款仍走结算自动退。
+     * ============================================ -->
+    <div id="tab-deposit" class="hidden">
+      <div class="card">
+        <h2>押金概览</h2>
+        <div class="hint" style="margin-bottom:12px">
+          只读对账：看名义/实收/退款是否对得上。退款请走业务结算，勿在后台改账。
+        </div>
+        <div class="kpi-grid" id="kpiDepositSum"></div>
+      </div>
+      <div class="card">
+        <h2>押金流水</h2>
+        <div class="row" style="margin-bottom:12px;gap:10px">
+          <select id="depScope" style="width:auto;min-width:120px">
+            <option value="">全部用户</option>
+            <option value="real">正式用户</option>
+            <option value="test">内测账号</option>
+          </select>
+          <select id="depStatus" style="width:auto;min-width:140px">
+            <option value="">全部状态</option>
+            <option value="none">未支付</option>
+            <option value="free">0 元档</option>
+            <option value="paying">支付中</option>
+            <option value="paid">已收齐</option>
+            <option value="refunded">已全退</option>
+            <option value="part_refunded">部分退</option>
+            <option value="anomaly">仅异常</option>
+          </select>
+          <input id="depQ" placeholder="搜用户 / 标题 / 局ID / 商户单号" style="max-width:260px">
+          <button class="primary" type="button" id="btnDepReload">刷新</button>
+        </div>
+        <div class="scroll">
+          <table>
+            <thead>
+              <tr>
+                <th style="width:140px">时间</th>
+                <th style="width:100px">用户</th>
+                <th>Flag</th>
+                <th style="width:70px">名义</th>
+                <th style="width:70px">实收</th>
+                <th style="width:80px">押金状态</th>
+                <th style="width:80px">订单</th>
+                <th style="width:70px">已退</th>
+                <th style="width:130px">商户单号</th>
+                <th style="width:70px">操作</th>
+              </tr>
+            </thead>
+            <tbody id="depBody"></tbody>
+          </table>
+        </div>
+        <div class="empty" id="depEmpty">暂无押金记录</div>
+        <div class="hint" id="depPager" style="margin-top:8px"></div>
+      </div>
+    </div>
+
   </div>
 </div>
 
@@ -517,7 +575,9 @@
    * ⚠️ 2026-12-06 删掉了「时间轴」标签。
    * ⚠️ 2026-12-07：总览拆成 overviewReal / overviewTest 两个独立标签，
    *   并删掉了「头像库」（assets）。 */
-  var TABS = ['overviewReal', 'overviewTest', 'audit', 'accounts', 'history'];
+  var TABS = ['overviewReal', 'overviewTest', 'audit', 'accounts', 'history', 'deposit'];
+  var DEP_OFFSET = 0;
+  var DEP_LIMIT = 50;
 
   /* ---------------- API 前缀自动探测 ----------------
    * 后台有两种访问方式，两种都要能用：
@@ -666,9 +726,177 @@
       });
       if (b.dataset.tab === 'history') loadHistory();
       if (b.dataset.tab === 'accounts') loadAccounts();
+      if (b.dataset.tab === 'deposit') loadDeposits(true);
       if (b.dataset.tab === 'overviewReal' || b.dataset.tab === 'overviewTest') loadOverview();
     };
   });
+
+  /* ---------------- 押金流水 Tab ---------------- */
+  function depStatusPill(status, text, anomaly) {
+    var cls = 'pill';
+    if (anomaly) cls += ' warn';
+    else if (status === 'paid' || status === 'refunded' || status === 'free') cls += ' ok';
+    else if (status === 'paying' || status === 'part_refunded') cls += ' warn';
+    else if (status === 'none') cls += '';
+    return '<span class="' + cls + '">' + esc(text || status || '—') + '</span>';
+  }
+
+  function loadDeposits(reset) {
+    if (reset) DEP_OFFSET = 0;
+    var scope = ($('depScope') && $('depScope').value) || '';
+    var status = ($('depStatus') && $('depStatus').value) || '';
+    var q = ($('depQ') && $('depQ').value) || '';
+    var url = '/deposits?limit=' + DEP_LIMIT + '&offset=' + DEP_OFFSET
+      + (scope ? '&scope=' + encodeURIComponent(scope) : '')
+      + (status ? '&status=' + encodeURIComponent(status) : '')
+      + (q ? '&q=' + encodeURIComponent(q) : '');
+    req(url).then(function (d) {
+      var sum = (d && d.summary) || {};
+      kpi($('kpiDepositSum'), [
+        { n: '¥' + money(sum.todayIn), t: '今日实收', k: 'ok', p: '' },
+        { n: '¥' + money(sum.todayOut), t: '今日已退', k: '', p: '' },
+        { n: sum.payingCount || 0, t: '支付中', k: sum.payingCount ? 'warn' : '', p: '' },
+        { n: sum.anomalyCount || 0, t: '异常', k: sum.anomalyCount ? 'err' : '', p: '' },
+      ]);
+      var body = $('depBody');
+      var empty = $('depEmpty');
+      var items = (d && d.items) || [];
+      if (!items.length) {
+        body.innerHTML = '';
+        empty.style.display = 'block';
+      } else {
+        empty.style.display = 'none';
+        body.innerHTML = items.map(function (it) {
+          return '<tr' + (it.anomaly ? ' style="background:rgba(245,166,35,.06)"' : '') + '>'
+            + '<td>' + esc(fmtTime(it.createdAt)) + '</td>'
+            + '<td>' + esc(it.nickname || '—')
+            + (it.userType === 'test' ? ' <span class="pill">测</span>' : '') + '</td>'
+            + '<td>' + esc(it.title || '—')
+            + (it.anomalyText ? '<div class="hint" style="color:var(--warn)">' + esc(it.anomalyText) + '</div>' : '')
+            + '</td>'
+            + '<td>¥' + money(it.depositAmount) + '</td>'
+            + '<td>¥' + money(it.depositPaid) + '</td>'
+            + '<td>' + depStatusPill(it.depositStatus, it.depositStatusText, it.anomaly) + '</td>'
+            + '<td>' + esc(it.orderStatusText || '—') + '</td>'
+            + '<td>¥' + money(it.refundedSum) + '</td>'
+            + '<td><code style="font-size:11px">' + esc(it.outTradeNo || '—') + '</code></td>'
+            + '<td><button class="ghost xs" data-dep="' + esc(it.flagId) + '">详情</button></td>'
+            + '</tr>';
+        }).join('');
+        body.querySelectorAll('[data-dep]').forEach(function (btn) {
+          btn.onclick = function () { openDepositDetail(btn.getAttribute('data-dep')); };
+        });
+      }
+      var total = (d && d.total) || 0;
+      var pager = $('depPager');
+      pager.textContent = '共 ' + total + ' 条 · 当前 ' + (DEP_OFFSET + 1) + '-'
+        + Math.min(DEP_OFFSET + DEP_LIMIT, total);
+      if (total > DEP_OFFSET + DEP_LIMIT) {
+        pager.innerHTML += ' · <a href="javascript:;" id="depMore">下一页</a>';
+        $('depMore').onclick = function () {
+          DEP_OFFSET += DEP_LIMIT;
+          loadDeposits(false);
+        };
+      }
+    }).catch(fail);
+  }
+
+  function openDepositDetail(flagId) {
+    if (!flagId) return;
+    openModal('<div class="empty">加载押金详情…</div>');
+    $('modalBox').classList.add('wide');
+    req('/flags/' + encodeURIComponent(flagId) + '/deposit').then(function (d) {
+      openModal(renderDepositDetailHtml(d));
+      $('modalBox').classList.add('wide');
+      var closeBtn = $('btnCloseDeposit');
+      if (closeBtn) closeBtn.onclick = closeModal;
+    }).catch(function (e) {
+      closeModal();
+      fail(e);
+    });
+  }
+
+  function renderDepositDetailHtml(d) {
+    if (!d) return '<div class="empty">没有数据</div>';
+    var h = '';
+    h += '<h2 style="font-size:15px;margin:0 0 8px">押金详情</h2>';
+    h += '<div class="hint" style="margin-bottom:12px">'
+      + esc(d.title || '') + ' · <code>' + esc(d.flagId) + '</code>'
+      + (d.nickname ? ' · ' + esc(d.nickname) : '')
+      + (d.userType === 'test' ? ' · 内测' : '')
+      + '</div>';
+
+    if (d.anomalyText) {
+      h += '<div class="warnbox">' + esc(d.anomalyText) + '</div>';
+    }
+
+    h += '<div class="grid g3" style="margin-bottom:12px">'
+      + '<div class="stat"><div class="n">¥' + money(d.depositAmount) + '</div><div class="t">名义押金</div></div>'
+      + '<div class="stat"><div class="n">¥' + money(d.depositPaid) + '</div><div class="t">实收</div></div>'
+      + '<div class="stat"><div class="n">¥' + money(d.refundedSum) + '</div><div class="t">已退合计</div></div>'
+      + '</div>';
+
+    h += '<div class="grid g2" style="margin-bottom:12px">'
+      + kv('押金状态', d.depositStatusText || d.depositStatus)
+      + kv('失败扣收', Number(d.lostAmount) ? ('¥' + money(d.lostAmount)) : '—')
+      + kv('扣率（立局锁定）', d.depositRate ? (Math.round(Number(d.depositRate) * 1000) / 10 + '%') : '—')
+      + kv('局状态', d.flagStatus || '—')
+      + kv('结算时间', d.settledAt ? fmtTime(d.settledAt) : '未结算')
+      + kv('结果', d.result || '—')
+      + '</div>';
+
+    h += '<h2 style="font-size:13px;margin:12px 0 6px">支付订单</h2>';
+    if ((d.orders || []).length) {
+      h += '<div class="scroll"><table><thead><tr>'
+        + '<th>商户单号</th><th>微信单号</th><th>金额</th><th>已退</th><th>状态</th><th>支付时间</th><th>退款时间</th>'
+        + '</tr></thead><tbody>';
+      d.orders.forEach(function (o) {
+        h += '<tr><td><code style="font-size:11px">' + esc(o.outTradeNo) + '</code></td>'
+          + '<td><code style="font-size:11px">' + esc(o.transactionId || '—') + '</code></td>'
+          + '<td>¥' + money(o.amount) + '</td>'
+          + '<td>¥' + money(o.refundAmount) + '</td>'
+          + '<td>' + esc(o.statusText) + '</td>'
+          + '<td>' + esc(fmtTime(o.paidAt)) + '</td>'
+          + '<td>' + esc(fmtTime(o.refundedAt)) + '</td></tr>';
+      });
+      h += '</tbody></table></div>';
+    } else {
+      h += '<div class="hint">没有支付订单（0 元档 / 内测免收 / 尚未下单）</div>';
+    }
+
+    h += '<h2 style="font-size:13px;margin:16px 0 6px">押金流水</h2>';
+    if ((d.ledger || []).length) {
+      h += '<div class="scroll"><table><thead><tr>'
+        + '<th>时间</th><th>方向</th><th>金额</th><th>原因</th>'
+        + '</tr></thead><tbody>';
+      d.ledger.forEach(function (l) {
+        h += '<tr><td>' + esc(fmtTime(l.createdAt)) + '</td>'
+          + '<td>' + esc(l.typeText) + '</td>'
+          + '<td>¥' + money(l.amount) + '</td>'
+          + '<td>' + esc(l.reason || '—') + '</td></tr>';
+      });
+      h += '</tbody></table></div>';
+    } else {
+      h += '<div class="hint">暂无流水</div>';
+    }
+
+    h += '<div style="height:14px"></div><div class="row">'
+      + '<button class="ghost" id="btnCloseDeposit">关闭</button>'
+      + '</div>';
+    return h;
+  }
+
+  if ($('btnDepReload')) {
+    $('btnDepReload').onclick = function () { loadDeposits(true); };
+  }
+  ['depScope', 'depStatus'].forEach(function (id) {
+    if ($(id)) $(id).onchange = function () { loadDeposits(true); };
+  });
+  if ($('depQ')) {
+    $('depQ').onkeydown = function (e) {
+      if (e.key === 'Enter') loadDeposits(true);
+    };
+  }
 
   /* ---------------- 数据加载 ----------------
    * ⚠️ 原来这里有个 loadStats()，但它的逻辑（右上角待审药丸）
@@ -982,7 +1210,9 @@
           + kv('第几天', '第 ' + c.dayIndex + ' 天' + (c.isNodeDay ? '（节点日）' : ''))
           + kv('打卡日期', c.checkDate)
           + kv('打卡天数', (c.checkedDays || 0) + ' / ' + (c.periodDays || 0) + ' 天')
-          + kv('押金', Number(c.depositAmount) ? '￥' + money(c.depositAmount) : '—')
+          + kv('名义押金', Number(c.depositAmount) ? '￥' + money(c.depositAmount) : '—')
+          + kv('实收', '￥' + money(c.depositPaid))
+          + kv('押金状态', c.depositStatusText || c.depositStatus || '—')
           + kv('信用分', c.creditScore)
           + kv('体重', c.weight ? c.weight + ' kg' : '—')
           + kv('手写词', c.handwrite || '—')
@@ -990,6 +1220,11 @@
           + kv('补卡', c.isMakeup ? '是' : '否')
           + kv('当前状态', c.bizStatusText)
           + '</div>';
+        if (c.flagId) {
+          h += '<div class="row" style="margin-bottom:10px">'
+            + '<button class="ghost" type="button" id="btnAuditDeposit">查看押金订单/流水</button>'
+            + '</div>';
+        }
         if (c.note) h += '<div class="kv" style="margin-bottom:8px">心情/体悟：' + esc(c.note) + '</div>';
         if (c.aiVerdict || c.aiReason) {
           h += '<div class="warnbox">AI 判定：' + esc(c.aiVerdict || '—')
@@ -1042,7 +1277,9 @@
           + kv('提出人', c.userNickname)
           + kv('类型', c.typeText)
           + kv('理由', c.reasonTextDetail)
-          + kv('押金', Number(c.depositAmount) ? '￥' + money(c.depositAmount) : '—')
+          + kv('名义押金', Number(c.depositAmount) ? '￥' + money(c.depositAmount) : '—')
+          + kv('实收', '￥' + money(c.depositPaid))
+          + kv('押金状态', c.depositStatusText || c.depositStatus || '—')
           + kv('信用分', c.creditScore)
           + kv('打卡天数', (c.checkedDays || 0) + ' / ' + (c.periodDays || 0) + ' 天')
           + kv('当前状态', c.bizStatusText)
@@ -1051,6 +1288,11 @@
            *   但跟【审核时间】（这条记录被审掉的时间）是两回事。 */
           + kv('提出异议时间', fmtTime(c.objectionRaisedAt))
           + '</div>';
+        if (c.flagId) {
+          h += '<div class="row" style="margin-bottom:10px">'
+            + '<button class="ghost" type="button" id="btnAuditDeposit">查看押金订单/流水</button>'
+            + '</div>';
+        }
         if (c.content) h += '<div class="kv" style="margin-bottom:8px">补充说明：' + esc(c.content) + '</div>';
         if (c.evidenceUrl) {
           h += '<h2 style="font-size:13px;margin:12px 0 6px">证据图</h2>'
@@ -1097,6 +1339,9 @@
 
       $('btnApprove').onclick = function () { doReview(auditId, 'approve'); };
       $('btnReject').onclick = function () { doReview(auditId, 'reject'); };
+      if ($('btnAuditDeposit') && c.flagId) {
+        $('btnAuditDeposit').onclick = function () { openDepositDetail(c.flagId); };
+      }
     }).catch(fail);
   }
 
@@ -2088,11 +2333,15 @@
         + (isPrep
           ? '<button class="primary" id="btnEndPrep">结束筹备期</button>'
           : '<button class="primary" id="btnDoCheckin2">打卡</button>')
+        + (flagId ? '<button class="ghost" id="btnFlagDeposit">查看押金</button>' : '')
         + '<button class="ghost" id="btnCloseModal2">关闭</button>'
         + '</div>'
         + '</div>';
       openModal(h);
       $('btnCloseModal2').onclick = closeModal;
+      if ($('btnFlagDeposit') && flagId) {
+        $('btnFlagDeposit').onclick = function () { openDepositDetail(flagId); };
+      }
       if (isPrep) {
         $('btnEndPrep').onclick = function () {
           var b = $('btnEndPrep');
@@ -2626,6 +2875,14 @@
           else toast('结算完成：' + (r.status || '') + ' · ' + (r.outcomeReason || ''), 'ok');
           loadAccounts();
         }).catch(fail).finally(function () { b.disabled = false; });
+    };
+  }
+
+  if ($('btnTmpDeposit')) {
+    $('btnTmpDeposit').onclick = function () {
+      var id = tmpSettleFlagId();
+      if (!id) return;
+      openDepositDetail(id);
     };
   }
 

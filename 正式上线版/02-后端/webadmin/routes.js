@@ -252,6 +252,30 @@ api.get('/flags/options', async (req, res, next) => {
 });
 
 /**
+ * GET /admin/api/deposits
+ * 押金流水列表（对账）：scope / status / q / limit / offset
+ */
+api.get('/deposits', async (req, res, next) => {
+  try {
+    res.json(ok(await service.listDeposits(req.query || {})));
+  } catch (e) {
+    next(e);
+  }
+});
+
+/**
+ * GET /admin/api/flags/:id/deposit
+ * 单局押金详情：名义/实收/订单/流水
+ */
+api.get('/flags/:id/deposit', async (req, res, next) => {
+  try {
+    res.json(ok(await service.getFlagDeposit(req.params.id)));
+  } catch (e) {
+    next(e);
+  }
+});
+
+/**
  * POST /admin/api/flags/:id/end-prep
  *
  * ⚠️ 2026-12-07 新增

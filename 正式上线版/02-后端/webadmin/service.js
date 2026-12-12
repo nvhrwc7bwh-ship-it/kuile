@@ -52,6 +52,26 @@ const BIZ_TYPES = {
   objection: '异议',
 };
 
+/** 押金状态 → 中文（审核详情 / 押金对账共用） */
+const DEPOSIT_STATUS_TEXT = {
+  none: '未支付',
+  free: '0 元档',
+  paying: '支付中',
+  paid: '已收齐',
+  refunding: '退款中',
+  refunded: '已全退',
+  part_refunded: '部分退',
+};
+
+const ORDER_STATUS_TEXT = {
+  created: '已创建',
+  paying: '支付中',
+  success: '支付成功',
+  closed: '已关闭',
+  refunded: '已全退',
+  partial_refunded: '部分退',
+};
+
 /** 审核对象类型 → 业务表名（拼接 SQL 前会校验白名单，杜绝注入） */
 const BIZ_TABLE = {
   checkin: 'checkin',
@@ -405,6 +425,8 @@ async function loadCheckinContent(checkinId) {
     `SELECT c.*, f.title AS flag_title, f.user_id AS flag_user_id,
             f.checked_days AS flag_checked_days, f.period_days AS flag_period_days,
             f.deposit_amount AS flag_deposit_amount,
+            f.deposit_paid AS flag_deposit_paid,
+            f.deposit_status AS flag_deposit_status,
             u.nickname AS user_nickname, u.avatar_url, u.credit_score AS user_credit_score
        FROM checkin c
        JOIN flag f ON f.id = c.flag_id
@@ -448,6 +470,9 @@ async function loadCheckinContent(checkinId) {
     /* ---- 列表要显示的字段（2026-12-07 新增）---- */
     creditScore: Number(ck.user_credit_score) || 0,
     depositAmount: Number(ck.flag_deposit_amount) || 0,
+    depositPaid: Number(ck.flag_deposit_paid) || 0,
+    depositStatus: ck.flag_deposit_status || 'none',
+    depositStatusText: DEPOSIT_STATUS_TEXT[ck.flag_deposit_status] || ck.flag_deposit_status || '',
     checkedDays: Number(ck.flag_checked_days) || 0,
     periodDays: Number(ck.flag_period_days) || 0,
     /* ---- 审核原因 ---- */
@@ -668,6 +693,8 @@ async function loadObjectionContent(objectionId) {
     `SELECT o.*, f.title AS flag_title, f.user_id AS flag_user_id,
             f.checked_days AS flag_checked_days, f.period_days AS flag_period_days,
             f.deposit_amount AS flag_deposit_amount,
+            f.deposit_paid AS flag_deposit_paid,
+            f.deposit_status AS flag_deposit_status,
             u.nickname AS user_nickname, u.avatar_url, u.credit_score AS user_credit_score
        FROM objection o
        JOIN flag f ON f.id = o.flag_id
@@ -711,6 +738,9 @@ async function loadObjectionContent(objectionId) {
     /* ---- 列表要显示的字段（2026-12-07 新增）---- */
     creditScore: Number(owner ? owner.credit_score : 0) || 0,
     depositAmount: Number(o.flag_deposit_amount) || 0,
+    depositPaid: Number(o.flag_deposit_paid) || 0,
+    depositStatus: o.flag_deposit_status || 'none',
+    depositStatusText: DEPOSIT_STATUS_TEXT[o.flag_deposit_status] || o.flag_deposit_status || '',
     checkedDays: Number(o.flag_checked_days) || 0,
     periodDays: Number(o.flag_period_days) || 0,
     /* ---- 审核原因：异议 ---- */
@@ -1715,6 +1745,287 @@ async function stats() {
   return Object.assign({}, base, { audit: audit });
 }
 
+/* ===========================================================================
+ * 押金支付 / 退款（只读对账）
+ * ---------------------------------------------------------------------------
+ * 后台不提供「点一下退款」——退款仍走结算自动退。
+ * 这里只让运营看见：名义/实收/订单/流水/异常。
+ * ========================================================================= */
+
+function depositAnomalyOf(f, refundedSum, orders) {
+  const paid = Number(f.deposit_paid) || 0;
+  const lost = Number(f.lost_amount) || 0;
+  if (f.deposit_status === 'paying') {
+    return { code: 'paying_stuck', text: '支付中（可能未完成或回调未到）' };
+  }
+  if (f.settled_at && paid > 0) {
+    const expectRefund = Math.max(0, Math.round((paid - lost) * 100) / 100);
+    if (expectRefund > 0.001 && Number(refundedSum) + 0.01 < expectRefund) {
+      return { code: 'refund_short', text: '已结算但应退金额未退足' };
+    }
+  }
+  if (f.deposit_status === 'paid' && paid > 0) {
+    const ok = (orders || []).some(function (o) {
+      return o.status === 'success' || o.status === 'refunded' || o.status === 'partial_refunded';
+    });
+    if (!ok) return { code: 'ledger_mismatch', text: '已收齐但找不到成功支付单' };
+  }
+  return { code: '', text: '' };
+}
+
+/**
+ * GET 单局押金详情
+ */
+async function getFlagDeposit(flagId) {
+  if (!flagId) throw new BizError(ERR.PARAM, '缺少 Flag ID');
+  const f = await db.queryOne(
+    `SELECT f.id, f.title, f.status, f.user_id, f.deposit_amount, f.deposit_paid,
+            f.deposit_status, f.deposit_rate, f.lost_amount, f.settled_at, f.result,
+            f.period_days, f.created_at,
+            u.nickname, u.user_type
+       FROM flag f
+       JOIN \`user\` u ON u.id = f.user_id
+      WHERE f.id = ?`,
+    [flagId]
+  );
+  if (!f) throw new BizError(ERR.NOT_FOUND, 'Flag 不存在');
+
+  const orders = await db.query(
+    `SELECT id, out_trade_no, transaction_id, amount, refund_amount, status,
+            created_at, paid_at, refunded_at
+       FROM pay_order
+      WHERE flag_id = ?
+      ORDER BY created_at DESC`,
+    [flagId]
+  );
+  const ledger = await db.query(
+    `SELECT id, type, amount, reason, order_id, created_at
+       FROM deposit_ledger
+      WHERE flag_id = ?
+      ORDER BY created_at DESC`,
+    [flagId]
+  );
+
+  const refundedSum = (orders || []).reduce(function (s, o) {
+    return s + (Number(o.refund_amount) || 0);
+  }, 0);
+  const anomaly = depositAnomalyOf(f, refundedSum, orders);
+
+  return {
+    flagId: f.id,
+    title: f.title,
+    flagStatus: f.status,
+    userId: f.user_id,
+    nickname: f.nickname || '',
+    userType: f.user_type || '',
+    periodDays: Number(f.period_days) || 0,
+    createdAt: f.created_at,
+    depositAmount: Number(f.deposit_amount) || 0,
+    depositPaid: Number(f.deposit_paid) || 0,
+    depositStatus: f.deposit_status,
+    depositStatusText: DEPOSIT_STATUS_TEXT[f.deposit_status] || f.deposit_status,
+    depositRate: Number(f.deposit_rate) || 0,
+    lostAmount: Number(f.lost_amount) || 0,
+    settledAt: f.settled_at,
+    result: f.result || '',
+    refundedSum: refundedSum,
+    anomaly: anomaly.code,
+    anomalyText: anomaly.text,
+    orders: (orders || []).map(function (o) {
+      return {
+        id: o.id,
+        outTradeNo: o.out_trade_no,
+        transactionId: o.transaction_id || '',
+        amount: Number(o.amount) || 0,
+        refundAmount: Number(o.refund_amount) || 0,
+        status: o.status,
+        statusText: ORDER_STATUS_TEXT[o.status] || o.status,
+        createdAt: o.created_at,
+        paidAt: o.paid_at,
+        refundedAt: o.refunded_at,
+      };
+    }),
+    ledger: (ledger || []).map(function (l) {
+      return {
+        id: l.id,
+        type: l.type,
+        typeText: l.type === 'in' ? '缴入' : '退还',
+        amount: Number(l.amount) || 0,
+        reason: l.reason || '',
+        orderId: l.order_id || '',
+        createdAt: l.created_at,
+      };
+    }),
+  };
+}
+
+/**
+ * GET 押金流水列表（对账）
+ * query: scope=real|test|''  status=none|free|paying|paid|...|anomaly
+ *        q=  limit=  offset=
+ */
+async function listDeposits(p) {
+  const scope = p.scope === 'test' || p.scope === 'real' ? p.scope : '';
+  const status = String(p.status || '').trim();
+  const q = String(p.q || '').trim();
+  const limit = Math.min(Math.max(Number(p.limit) || 50, 1), 200);
+  const offset = Math.max(Number(p.offset) || 0, 0);
+
+  const where = ['1=1'];
+  const params = [];
+  if (scope) {
+    where.push('u.user_type = ?');
+    params.push(scope);
+  }
+  if (status && status !== 'anomaly') {
+    where.push('f.deposit_status = ?');
+    params.push(status);
+  }
+  if (status === 'anomaly') {
+    where.push(`(
+      f.deposit_status = 'paying'
+      OR (
+        f.settled_at IS NOT NULL AND f.deposit_paid > 0
+        AND (
+          SELECT COALESCE(SUM(po.refund_amount), 0) FROM pay_order po WHERE po.flag_id = f.id
+        ) + 0.01 < GREATEST(0, f.deposit_paid - COALESCE(f.lost_amount, 0))
+      )
+    )`);
+  }
+  if (q) {
+    where.push(`(
+      f.id LIKE ? OR f.title LIKE ? OR IFNULL(u.nickname,'') LIKE ?
+      OR EXISTS (
+        SELECT 1 FROM pay_order po
+         WHERE po.flag_id = f.id AND po.out_trade_no LIKE ?
+      )
+    )`);
+    const like = '%' + q + '%';
+    params.push(like, like, like, like);
+  }
+
+  const whereSql = where.join(' AND ');
+  const cnt = await db.queryOne(
+    `SELECT COUNT(*) AS c
+       FROM flag f
+       JOIN \`user\` u ON u.id = f.user_id
+      WHERE ${whereSql}`,
+    params
+  );
+
+  const rows = await db.query(
+    `SELECT f.id, f.title, f.status, f.deposit_amount, f.deposit_paid, f.deposit_status,
+            f.lost_amount, f.settled_at, f.created_at,
+            u.nickname, u.user_type, u.id AS user_id,
+            (SELECT COALESCE(SUM(po.refund_amount),0) FROM pay_order po WHERE po.flag_id = f.id) AS refunded_sum,
+            (SELECT po.out_trade_no FROM pay_order po WHERE po.flag_id = f.id
+              ORDER BY po.created_at DESC LIMIT 1) AS out_trade_no,
+            (SELECT po.status FROM pay_order po WHERE po.flag_id = f.id
+              ORDER BY po.created_at DESC LIMIT 1) AS order_status
+       FROM flag f
+       JOIN \`user\` u ON u.id = f.user_id
+      WHERE ${whereSql}
+      ORDER BY f.created_at DESC
+      LIMIT ? OFFSET ?`,
+    params.concat([limit, offset])
+  );
+
+  /* 顶部轻量统计（按 scope，不受 status 筛） */
+  const scopeWhere = scope ? 'u.user_type = ?' : '1=1';
+  const scopeParams = scope ? [scope] : [];
+  const todayIn = await db.queryOne(
+    `SELECT COALESCE(SUM(po.amount), 0) AS s
+       FROM pay_order po
+       JOIN flag f ON f.id = po.flag_id
+       JOIN \`user\` u ON u.id = f.user_id
+      WHERE ${scopeWhere}
+        AND po.status IN ('success','refunded','partial_refunded')
+        AND po.paid_at IS NOT NULL
+        AND DATE(po.paid_at) = CURDATE()`,
+    scopeParams
+  );
+  const todayOut = await db.queryOne(
+    `SELECT COALESCE(SUM(po.refund_amount), 0) AS s
+       FROM pay_order po
+       JOIN flag f ON f.id = po.flag_id
+       JOIN \`user\` u ON u.id = f.user_id
+      WHERE ${scopeWhere}
+        AND po.refunded_at IS NOT NULL
+        AND DATE(po.refunded_at) = CURDATE()`,
+    scopeParams
+  );
+  const payingN = await db.queryOne(
+    `SELECT COUNT(*) AS c
+       FROM flag f
+       JOIN \`user\` u ON u.id = f.user_id
+      WHERE ${scopeWhere} AND f.deposit_status = 'paying'`,
+    scopeParams
+  );
+  const anomalyN = await db.queryOne(
+    `SELECT COUNT(*) AS c
+       FROM flag f
+       JOIN \`user\` u ON u.id = f.user_id
+      WHERE ${scopeWhere}
+        AND (
+          f.deposit_status = 'paying'
+          OR (
+            f.settled_at IS NOT NULL AND f.deposit_paid > 0
+            AND (
+              SELECT COALESCE(SUM(po.refund_amount), 0) FROM pay_order po WHERE po.flag_id = f.id
+            ) + 0.01 < GREATEST(0, f.deposit_paid - COALESCE(f.lost_amount, 0))
+          )
+        )`,
+    scopeParams
+  );
+
+  return {
+    total: Number(cnt && cnt.c) || 0,
+    summary: {
+      todayIn: Number(todayIn && todayIn.s) || 0,
+      todayOut: Number(todayOut && todayOut.s) || 0,
+      payingCount: Number(payingN && payingN.c) || 0,
+      anomalyCount: Number(anomalyN && anomalyN.c) || 0,
+    },
+    items: (rows || []).map(function (r) {
+      const anomaly = depositAnomalyOf(
+        {
+          deposit_status: r.deposit_status,
+          deposit_paid: r.deposit_paid,
+          lost_amount: r.lost_amount,
+          settled_at: r.settled_at,
+        },
+        r.refunded_sum,
+        r.order_status
+          ? [{ status: r.order_status }]
+          : []
+      );
+      return {
+        flagId: r.id,
+        title: r.title,
+        flagStatus: r.status,
+        userId: r.user_id,
+        nickname: r.nickname || '',
+        userType: r.user_type || '',
+        depositAmount: Number(r.deposit_amount) || 0,
+        depositPaid: Number(r.deposit_paid) || 0,
+        depositStatus: r.deposit_status,
+        depositStatusText: DEPOSIT_STATUS_TEXT[r.deposit_status] || r.deposit_status,
+        lostAmount: Number(r.lost_amount) || 0,
+        refundedSum: Number(r.refunded_sum) || 0,
+        outTradeNo: r.out_trade_no || '',
+        orderStatus: r.order_status || '',
+        orderStatusText: r.order_status
+          ? (ORDER_STATUS_TEXT[r.order_status] || r.order_status)
+          : '—',
+        settledAt: r.settled_at,
+        createdAt: r.created_at,
+        anomaly: anomaly.code,
+        anomalyText: anomaly.text,
+      };
+    }),
+  };
+}
+
 module.exports = {
   /* 审核 */
   enqueueAudit,
@@ -1748,6 +2059,9 @@ module.exports = {
   /* 上传 */
   uploadToCos,
   listTestFlags,
+  /* 押金对账 */
+  getFlagDeposit,
+  listDeposits,
   /* 其他 */
   stats,
 };
