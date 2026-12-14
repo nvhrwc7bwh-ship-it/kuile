@@ -17,7 +17,7 @@
 <view class="page {{themeClass}} {{isFinale ? 'page-finale' : ''}}">
   <view class="status-bar" style="height:{{statusBarHeight}}px"></view>
 
-  <view class="navbar" style="top:{{statusBarHeight}}px">
+  <view class="navbar" style="top:{{statusBarHeight}}px;height:{{navBarHeight}}px">
     <view class="navbar-back" bindtap="onBack">‹</view>
     <text class="navbar-title">{{navTitle}}</text>
     <view class="navbar-back"></view>

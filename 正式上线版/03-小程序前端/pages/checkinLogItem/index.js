@@ -19,6 +19,7 @@
  *      如果前一天断卡了，对比基准就是上一次打卡那天。
  */
 const api = require('../../utils/api');
+const nav = require('../../utils/nav');
 
 Page({
   data: {
@@ -230,7 +231,7 @@ Page({
   },
 
   onBack() {
-    wx.navigateBack();
+    nav.safeBack();
   },
 });
 

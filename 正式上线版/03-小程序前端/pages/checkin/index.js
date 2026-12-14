@@ -127,10 +127,11 @@ Page({
 
   takePhoto() {
     const that = this;
+    /* 物证只允许现场拍照，禁止从相册选（防翻旧图） */
     wx.chooseMedia({
       count: 1,
       mediaType: ['image'],
-      sourceType: ['camera', 'album'],
+      sourceType: ['camera'],
       sizeType: ['compressed'],
       success: function (res) {
         const p = res.tempFiles[0].tempFilePath;
@@ -163,10 +164,11 @@ Page({
       wx.showToast({ title: '最多 ' + MAX_EXTRA + ' 张', icon: 'none' });
       return;
     }
+    /* 生活照同样只允许拍照，禁止相册 */
     wx.chooseMedia({
       count: 1,
       mediaType: ['image'],
-      sourceType: ['camera', 'album'],
+      sourceType: ['camera'],
       sizeType: ['compressed'],
       success: function (res) {
         const p = res.tempFiles[0].tempFilePath;

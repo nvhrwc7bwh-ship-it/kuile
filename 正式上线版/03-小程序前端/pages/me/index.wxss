@@ -299,6 +299,32 @@
   box-sizing: border-box;
 }
 
+/* 「法律与安全」标题对齐「功能」：同 section-title，整行可点展开 */
+.legal-fold {
+  border-top: none;
+  margin-top: 0;
+  padding-top: 0;
+}
+
+.legal-fold-head {
+  margin-bottom: 0;
+  align-items: center;
+}
+
+.legal-fold.fold-open .legal-fold-head {
+  margin-bottom: 22rpx;
+}
+
+.legal-fold-chev {
+  display: flex;
+  align-items: center;
+  transition: transform 0.2s ease;
+}
+
+.legal-fold-chev.open {
+  transform: rotate(90deg);
+}
+
 /* 资料卡：demo 里 .page 左右 18px + .me-card 自身 padding 18px，两层都在
    —— 这里只补【卡片外边距】36rpx，卡片内的 padding 保持 tokens 原样
       （.me-stats 用了 -36rpx 负边距做通栏，清掉 padding 会让它溢出卡片）。 */
@@ -316,3 +342,4 @@
   flex-shrink: 0;
   margin-left: 16rpx;
 }
+

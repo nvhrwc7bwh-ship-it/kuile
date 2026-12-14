@@ -17,6 +17,7 @@
 const api = require('../../utils/api');
 /* ⚠️ 2026-12-05：日期口径统一走 utils/date.js */
 const dateUtil = require('../../utils/date');
+const nav = require('../../utils/nav');
 
 Page({
   data: {
@@ -83,7 +84,7 @@ Page({
   },
 
   onBack() {
-    wx.navigateBack();
+    nav.safeBack();
   },
 });
 

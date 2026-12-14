@@ -18,6 +18,7 @@
  *   后端对应的 src/routes/admin.js 也是独立的，删掉即可。
  */
 const api = require('../../utils/api');
+const nav = require('../../utils/nav');
 
 /* 状态 → { 文案, 徽标类 }（跟 myFlags 页保持同一套口径） */
 const STATUS_MAP = {
@@ -138,7 +139,7 @@ Page({
   },
 
   onBack() {
-    wx.navigateBack();
+    nav.safeBack('/pages/me/index');
   },
 });
 

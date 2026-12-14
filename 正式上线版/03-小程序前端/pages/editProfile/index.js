@@ -25,6 +25,7 @@
 const api = require('../../utils/api');
 const wechatUser = require('../../utils/wechatUser');
 const date = require('../../utils/date');
+const nav = require('../../utils/nav');
 
 /* 性别可选值（demo: ME.genders） */
 const GENDERS = ['男', '女', '保密'];
@@ -272,7 +273,7 @@ Page({
     return api.put('/api/auth/profile', body).then(function (res) {
       if (res && res.code === 0) {
         wx.showToast({ title: '已保存', icon: 'success' });
-        setTimeout(function () { wx.navigateBack(); }, 600);
+        setTimeout(function () { nav.safeBack('/pages/me/index'); }, 600);
       }
     }).catch(function () {
       that.setData({ loading: false });
@@ -280,6 +281,6 @@ Page({
   },
 
   onBack() {
-    wx.navigateBack();
+    nav.safeBack('/pages/me/index');
   },
 });

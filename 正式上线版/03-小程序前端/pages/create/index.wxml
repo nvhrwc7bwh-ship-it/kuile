@@ -3,7 +3,7 @@
   <view class="status-bar" style="height:{{statusBarHeight}}px"></view>
 
   <!-- 导航 -->
-  <view class="navbar" style="top:{{statusBarHeight}}px">
+  <view class="navbar" style="top:{{statusBarHeight}}px;height:{{navBarHeight}}px">
     <view class="navbar-back" bindtap="onBack">‹</view>
     <text class="navbar-title">{{stepTitle}}</text>
     <view class="navbar-back"></view>
@@ -212,8 +212,8 @@
           <k-icon wx:if="{{agreed}}" name="check" color="#FFFFFF" size="22" />
         </view>
         <view class="check-body">
-          <text wx:if="{{isFree}}">我已知晓<text class="em-b">本局押金 0 元</text>，并理解承诺<text class="em-b">同样公开生效、同样不能改目标、不能改周期</text>，且<text class="em-b">这一局照常产生信用分</text>。</text>
-          <text wx:else>我已知晓<text class="em-b">押金一经支付，目标任务完成前不退还</text>，并理解交押金后<text class="em-b">不能改目标、不能改周期</text>。</text>
+          <text wx:if="{{isFree}}">我已知晓<text class="em-b">本局押金 0 元</text>，并理解承诺<text class="em-b">同样公开生效、同样不能改目标、不能改周期</text>，且<text class="em-b">这一局照常产生信用分</text>；<text class="em-b">作弊认定即判负</text>。</text>
+          <text wx:else>我已知晓<text class="em-b">押金一经支付，目标任务完成前不退还</text>，并理解交押金后<text class="em-b">不能改目标、不能改周期</text>；<text class="em-b">作弊认定即判负</text>。</text>
         </view>
       </view>
     </view>

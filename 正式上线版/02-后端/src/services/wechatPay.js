@@ -176,7 +176,10 @@ async function createPayment({ outTradeNo, description, amountYuan, openid, atta
   const timeStamp = Math.floor(Date.now() / 1000).toString();
   const packageStr = `prepay_id=${resp.prepay_id}`;
 
-  const signMessage = `${timeStamp}\n${nonceStr}\n${packageStr}\n`;
+  /* 调起支付签名串必须含 appId（官方四行：appId\ntimeStamp\nnonceStr\npackage\n）
+   *   少了 appId → 微信客户端报「支付验证签名失败」 */
+  if (!config.wechat.appid) throw new Error('缺少 WECHAT_APPID，无法生成调起支付签名');
+  const signMessage = `${config.wechat.appid}\n${timeStamp}\n${nonceStr}\n${packageStr}\n`;
   const paySign = sign(signMessage);
 
   return {
@@ -346,15 +349,17 @@ async function onPaySuccess({ outTradeNo, transactionId, attach }) {
  * @returns {Promise<object>}
  */
 async function refundDeposit({ flagId, refundAmount, reason }) {
+  /* 结算后常为 partial_refunded —— 客诉补退也要能打到同一笔单上 */
   const order = await db.queryOne(
     `SELECT * FROM pay_order
-      WHERE flag_id = ? AND type = 'deposit' AND status = 'success'
+      WHERE flag_id = ? AND type = 'deposit'
+        AND status IN ('success', 'partial_refunded')
       ORDER BY paid_at DESC LIMIT 1`,
     [flagId]
   );
   if (!order) {
-    logger.warn('押金退还：找不到已支付订单', { flagId });
-    return { skipped: true, reason: '没有已支付的押金订单' };
+    logger.warn('押金退还：找不到可退订单', { flagId });
+    return { skipped: true, reason: '没有可退的押金订单' };
   }
   const already = Number(order.refund_amount || 0);
   const remain = Number(order.amount) - already;
@@ -371,12 +376,14 @@ async function refundDeposit({ flagId, refundAmount, reason }) {
     reason,
   });
 
+  const totalRefunded = Math.round((already + refundAmount) * 100) / 100;
+  const fullyRefunded = totalRefunded >= Number(order.amount) - 0.001;
   await db.transaction(async (tx) => {
     await tx.execute(
       `UPDATE pay_order
           SET refund_amount = refund_amount + ?, status = ?, refunded_at = NOW()
         WHERE id = ?`,
-      [refundAmount, refundAmount >= Number(order.amount) ? 'refunded' : 'partial_refunded', order.id]
+      [refundAmount, fullyRefunded ? 'refunded' : 'partial_refunded', order.id]
     );
     await tx.execute(
       `INSERT INTO deposit_ledger (id, flag_id, user_id, type, amount, reason, order_id)
@@ -385,7 +392,7 @@ async function refundDeposit({ flagId, refundAmount, reason }) {
     );
     await tx.execute(
       `UPDATE flag SET deposit_status = ? WHERE id = ?`,
-      [refundAmount >= Number(order.amount) ? 'refunded' : 'part_refunded', flagId]
+      [fullyRefunded ? 'refunded' : 'part_refunded', flagId]
     );
   });
 

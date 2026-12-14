@@ -19,9 +19,7 @@
  */
 const api = require('../../utils/api');
 const store = require('../../utils/store');
-const beta = require('../../utils/beta');
 const appMeta = require('../../utils/appMeta');
-const theme = require('../../utils/theme');
 const creditPopUtil = require('../../utils/creditPop');
 
 Page({
@@ -84,22 +82,69 @@ Page({
     ],
     flagsShow: [],
     flagsTotal: 0,
-    /* ⚠️ 2026-12-05【切换账号】按钮要不要显示（内部工具）
-     *   口径：beta.SHOW_SWITCH_ACCOUNT（和登录页的 SHOW_TEST_PANEL 分开）。
-     *   2026-12-07：登录页内测卡片已关，切换账号暂时保留方便自己验收。
-     *   —— 这里【不再额外发一个请求去问后端】：
-     *      万一后端 TEST_MODE 关了但前端开关还开着，
-     *      点进去会看到「测试通道未开启」的提示页 —— 不会出错，
-     *      而且省掉一个接口请求（这一页每次 onShow 都会 load）。
-     *   ⚠️ 上线前删除：本字段 + beta 的 require + goSwitchAccount 方法
-     *                    + pages/me/index.wxml 里那个按钮
-     *                    + pages/switchAccount/ 整个目录
-     *                    + app.json 里 "pages/switchAccount/index" 那一行 */
-    showSwitchAccount: beta.SHOW_SWITCH_ACCOUNT,
     loading: true,
+    guest: false,
+    /* 小程序管理员 · 切测试号 */
+    canSwitchTest: false,
+    isSwitchedTest: false,
+    switchedAccountNo: '',
+    showSwitchSheet: false,
+    testAccounts: [],
+    testLoading: false,
+    switching: false,
   },
 
   onShow() {
+    const tabBadge = require('../../utils/tabBadge');
+    const authGate = require('../../utils/authGate');
+    tabBadge.syncTabBar(3);
+
+    if (!authGate.isLoggedIn()) {
+      /* 游客：整页按正常版式展示，身份用狗头 + 围观群众；实质操作再半屏登录 */
+      this.setData({
+        loading: false,
+        guest: true,
+        canSwitchTest: false,
+        isSwitchedTest: false,
+        switchedAccountNo: '',
+        user: {
+          name: '围观群众',
+          /* 与正式用户默认头像同一张（COS 白底柴犬 dog-v1） */
+          avatar: 'https://kuile-prod-1250000000-1436266316.cos.ap-guangzhou.myqcloud.com/avatar/default/dog-v1.jpg',
+          initial: '围',
+          userCode: '',
+          gender: '',
+          age: '',
+          province: '中国',
+          daysInApp: 0,
+          bio: '',
+          likeCount: 0,
+          followerCount: 0,
+          witnessCount: 0,
+        },
+        flags: [],
+        flagsShow: [],
+        flagsTotal: 0,
+        witnessGroups: [],
+        witnessCount: 0,
+        witnessPending: 0,
+        followingCount: 0,
+        supervisedCount: 0,
+        credit: {
+          score: 60,
+          tierName: '普通',
+          tierCls: 'lv-normal',
+          atTop: false,
+          gap: 20,
+          nextHint: '距下一等级还差 20 分',
+          percent: 0,
+          scale: [{ text: '60 普通' }, { text: '80 优秀' }, { text: '90 卓越' }],
+        },
+      });
+      return;
+    }
+
+    this.setData({ guest: false });
     this.load();
     const that = this;
     setTimeout(function () {
@@ -109,6 +154,22 @@ Page({
 
   onCreditPopAck() {
     creditPopUtil.ackCreditPop(this);
+  },
+
+  /** 游客点「登录」→ 半屏 */
+  goLogin() {
+    const that = this;
+    const authGate = require('../../utils/authGate');
+    authGate.requireLogin(function () {
+      that.setData({ guest: false });
+      that.load();
+    });
+  },
+
+  /** 实质操作：未登录先半屏 */
+  _needLogin(thenFn) {
+    const authGate = require('../../utils/authGate');
+    return authGate.requireLogin(thenFn);
   },
 
   load() {
@@ -145,10 +206,63 @@ Page({
         /* 「我见证过」半屏的数据源（组件自己不再请求）*/
         witnessGroups: w && w.list ? w.list : [],
         followingCount: fo.length,
+        canSwitchTest: !!(u && u.canSwitchTest),
+        isSwitchedTest: !!(u && u.isSwitchedTest),
+        switchedAccountNo: (u && u.switchedAccountNo) || '',
         loading: false,
       });
     }).catch(function () {
       that.setData({ loading: false });
+    });
+  },
+
+  /* ---------------- 切测试号（仅小程序管理员） ---------------- */
+
+  openSwitchSheet() {
+    if (!this.data.canSwitchTest) return;
+    const that = this;
+    this.setData({ showSwitchSheet: true, testLoading: true, testAccounts: [] });
+    api.get('/api/auth/test-accounts').then(function (res) {
+      const list = (res && res.code === 0 && res.data && res.data.list) || [];
+      that.setData({ testAccounts: list, testLoading: false });
+    }).catch(function () {
+      that.setData({ testLoading: false });
+      wx.showToast({ title: '加载测试号失败', icon: 'none' });
+    });
+  },
+
+  closeSwitchSheet() {
+    this.setData({ showSwitchSheet: false });
+  },
+
+  pickTestAccount(e) {
+    const no = e.currentTarget.dataset.no;
+    if (!no || this.data.switching) return;
+    const that = this;
+    this.setData({ switching: true });
+    api.post('/api/auth/switch-test', { accountNo: no }).then(function (res) {
+      that.setData({ switching: false, showSwitchSheet: false });
+      if (!res || res.code !== 0) return;
+      api.applyLoginResult(res);
+      wx.showToast({ title: '已切到测试号 ' + no, icon: 'none' });
+      that.load();
+    }).catch(function () {
+      that.setData({ switching: false });
+    });
+  },
+
+  switchBackAdmin() {
+    if (this.data.switching) return;
+    const that = this;
+    this.setData({ switching: true });
+    api.post('/api/auth/switch-back', {}).then(function (res) {
+      that.setData({ switching: false });
+      if (!res || res.code !== 0) return;
+      api.applyLoginResult(res);
+      wx.showToast({ title: '已切回我的微信', icon: 'none' });
+      that.load();
+    }).catch(function () {
+      that.setData({ switching: false });
     });
   },
 
@@ -197,7 +311,10 @@ Page({
    *   存进 data.witnessGroups 了。
    */
   openWitnessList() {
-    this.setData({ showWitnessList: true });
+    const that = this;
+    this._needLogin(function () {
+      that.setData({ showWitnessList: true });
+    });
   },
 
   /** 关闭「我见证过的 Flag」半屏 */
@@ -206,10 +323,13 @@ Page({
   },
 
   goCreate() {
-    wx.navigateTo({ url: '/pages/create/index' });
+    this._needLogin(function () {
+      wx.navigateTo({ url: '/pages/create/index' });
+    });
   },
 
   goFlag(e) {
+    /* 看自己的局详情：游客无记录；有记录时详情可看 */
     const id = e.currentTarget.dataset.id;
     if (id) wx.navigateTo({ url: '/pages/flag/index?id=' + id });
   },
@@ -220,27 +340,38 @@ Page({
   },
 
   goAllFlags() {
-    wx.navigateTo({ url: '/pages/myFlags/index' });
+    this._needLogin(function () {
+      wx.navigateTo({ url: '/pages/myFlags/index' });
+    });
   },
 
   goWitness() {
-    wx.navigateTo({ url: '/pages/witness/index' });
+    this._needLogin(function () {
+      wx.navigateTo({ url: '/pages/witness/index' });
+    });
   },
 
   goFollowing() {
-    wx.navigateTo({ url: '/pages/following/index' });
+    this._needLogin(function () {
+      wx.navigateTo({ url: '/pages/following/index' });
+    });
   },
 
   goSupervised() {
-    wx.navigateTo({ url: '/pages/subs/index' });
+    this._needLogin(function () {
+      wx.navigateTo({ url: '/pages/subs/index' });
+    });
   },
 
   /** 信用分 → 得分明细（加减分原因） */
   goCreditLogs() {
-    wx.navigateTo({ url: '/pages/creditLogs/index' });
+    this._needLogin(function () {
+      wx.navigateTo({ url: '/pages/creditLogs/index' });
+    });
   },
 
   showCreditRule() {
+    /* 规则说明可看，不算实质操作 */
     this.setData({ showCreditRule: true });
   },
 
@@ -248,35 +379,20 @@ Page({
     this.setData({ showCreditRule: false });
   },
 
-  /** 配色：品牌橙 / 暖黄（暖黄对齐青绿模板结构） */
-  openThemePicker() {
-    const that = this;
-    const cur = theme.getId();
-    wx.showActionSheet({
-      itemList: ['品牌橙', '暖黄'],
-      success: function (res) {
-        const next = res.tapIndex === 1 ? 'yellow' : 'orange';
-        if (next === cur) return;
-        const t = theme.setId(next);
-        theme.applyToPage(that);
-        try {
-          getCurrentPages().forEach(function (p) {
-            if (p && p !== that) theme.applyToPage(p);
-          });
-        } catch (e) { /* ignore */ }
-        wx.showToast({ title: '已切换：' + t.label, icon: 'none' });
-      },
-    });
-  },
-
   noop() {},
 
   goEditProfile() {
-    wx.navigateTo({ url: '/pages/editProfile/index' });
+    this._needLogin(function () {
+      wx.navigateTo({ url: '/pages/editProfile/index' });
+    });
   },
 
   /** 点 ID → 复制 userCode（不含「ID：」前缀） */
   copyUserCode() {
+    if (this.data.guest) {
+      this._needLogin();
+      return;
+    }
     const code = this.data.user && this.data.user.userCode;
     if (!code) {
       wx.showToast({ title: '暂无 ID', icon: 'none' });
@@ -318,7 +434,6 @@ Page({
       .then(function () {
         store.remove(store.TOKEN_KEY);
         store.remove(store.USER_KEY);
-        store.remove(store.TEST_USER_KEY);
         const app = getApp();
         if (app && app.globalData) {
           app.globalData.token = '';
@@ -331,27 +446,6 @@ Page({
       }, function () {
         that._loggingOut = false;
       });
-  },
-
-  /**
-   * 切换账号（内部工具）→ 跳到独立页面
-   * ---------------------------------------------------------------------------
-   *   ⚠️ 上线前删掉这个方法 + pages/switchAccount/ 整个目录
-   *      + app.json 里那一行 + index.wxml 里那个按钮。
-   *      删完之后「我的」页所有功能照常运行，一点影响都没有。
-   *
-   *   【它不影响任何业务逻辑】
-   *     押金、信用分、状态机、结算、鉴权 —— 一个字节都没改。
-   *     它只是把本地记的「测试账号编号」换成另一个，
-   *     然后调【已经存在的】POST /api/test/login 换一个登录态。
-   *
-   *   ⚠️【为什么这里【不判断】测试通道开没开】
-   *     判断放在 showSwitchAccount（onLoad 时查一次），
-   *     按钮整个 wx:if 掉 —— 通道没开就根本不显示这个入口，
-   *     用户连点都点不到。
-   */
-  goSwitchAccount() {
-    wx.navigateTo({ url: '/pages/switchAccount/index' });
   },
 
   /**
@@ -381,6 +475,8 @@ Page({
   },
 
   goAppeal() {
-    wx.navigateTo({ url: '/pages/appeal/index' });
+    this._needLogin(function () {
+      wx.navigateTo({ url: '/pages/appeal/index' });
+    });
   },
 });

@@ -1,7 +1,0 @@
-{
-    "navigationStyle": "custom",
-    "navigationBarTitleText": "切换账号",
-    "usingComponents": {
-        "k-icon": "/components/icon/index"
-    }
-}

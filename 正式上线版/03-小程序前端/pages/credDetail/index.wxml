@@ -1,32 +1,15 @@
 <!--
-  亏了 · 正式上线版 · 「立据」凭证
+  亏了 · 正式上线版 · 「立据」凭证（进行中 / 已结束）
   ===========================================================================
-  【这个页面回答什么】
-    「这一局的承诺是什么、锁死了什么」
-
-  【结构对齐 demo: PAGES.credDetail】
-    ① 一张橙色凭证卡（.voucher）
-       · 编号
-       · 发起人 / 目标 / 见证席 / 监督席 / 押金
-       · 打卡词 / 时间戳
-       · 扫码见证（小程序里改成「保存凭证图」）
-    ② 一条说明（这张凭证会更新结局）
-
-  【⚠️ 扫码那一块在小程序里怎么处理】
-    demo 是一张 <img src="assets/qr_voucher.png">。
-    —— 小程序里没有「扫码见证」这个动作（那是给站外用的），
-       而且 assets/ 目录在小程序里是没法直接引的。
-    —— 所以这里换成【保存凭证图】按钮：把凭证卡存到相册，
-       别人看到这张图就知道这是一个承诺。
-    —— 按钮本身是真能用的（wx.saveImageToPhotosAlbum），
-       不是占位。
+  【口径】
+    点详情右上角 ••• 直进本页 —— 不再套一层菜单。
+    展示锁定凭证 + 小程序码 + 分享 / 存图（对齐筹备中 created，但不要「邀请见证」）。
 -->
 <page-meta page-style="background-color:{{pageBg}};"></page-meta>
 <view class="page {{themeClass}}">
   <view class="status-bar" style="height:{{statusBarHeight}}px"></view>
 
-  <!-- 导航（demo: navRow('立据凭证')） -->
-  <view class="navbar" style="top:{{statusBarHeight}}px">
+  <view class="navbar" style="top:{{statusBarHeight}}px;height:{{navBarHeight}}px">
     <view class="navbar-back" bindtap="onBack">‹</view>
     <text class="navbar-title">立据凭证</text>
     <view class="navbar-back"></view>
@@ -35,7 +18,7 @@
   <block wx:if="{{voucher}}">
     <view class="pad">
       <view class="voucher">
-        <text class="v-no">{{voucher.no}}</text>
+        <text class="v-no center">立据 · 我的ID：{{userCode || '—'}}</text>
         <view class="v-line"></view>
 
         <view class="v-kv">
@@ -62,8 +45,8 @@
         <view class="v-line"></view>
 
         <view class="v-kv">
-          <text class="v-k">打卡词</text>
-          <text class="v-v">{{voucher.randomWord || '—'}}</text>
+          <text class="v-k">打卡天数</text>
+          <text class="v-v">{{voucher.checkinDaysText}}</text>
         </view>
         <view class="v-kv">
           <text class="v-k">时间戳</text>
@@ -75,22 +58,52 @@
         </view>
 
         <view class="v-qr">
-          <view class="v-qr-cap">把这一页截图给别人看，就是一份承诺</view>
+          <image class="v-qr-img" wx:if="{{wxacodeUrl}}" src="{{wxacodeUrl}}" mode="aspectFit"></image>
+          <view class="v-qr-img v-qr-ph" wx:else>
+            <text class="v-qr-ph-t">生成中…</text>
+          </view>
+          <text class="v-qr-cap">扫码查看这一局</text>
         </view>
-      </view>
 
-      <view class="note">
-        <text class="em-b">这张凭证会更新结局。</text>
-        发起后「立据」页持续更新，最终显示：达标 / 未达标。
+        <text class="v-foot">「这张凭证会更新结局，最终显示：达标 / 未达标。」</text>
       </view>
     </view>
 
-    <view class="sticky-cta">
-      <button class="btn block" bindtap="saveVoucher">
-        <k-icon name="archive" color="#FFFFFF" size="30" />
-        <text>保存凭证图</text>
+    <view class="pad created-acts">
+      <button class="btn btn-ghost btn-block" bindtap="openSave" loading="{{saving}}">
+        <k-icon name="download" color="#FF6B00" size="30" />
+        <text>保存立据图</text>
+      </button>
+      <button class="btn btn-primary btn-block" open-type="share">
+        <k-icon name="upload" color="#FFFFFF" size="30" />
+        <text>分享</text>
       </button>
     </view>
+
+    <k-sheet visible="{{showSaveSheet}}" title="保存立据图" bind:close="closeSave">
+      <view class="list">
+        <view class="row tap" bindtap="saveWithQr">
+          <view class="row-icon row-icon-mint">
+            <k-icon name="qr" color="#0B7C4B" size="32" />
+          </view>
+          <view class="row-main">
+            <text class="row-title">带码版</text>
+            <text class="row-sub">适合微信扫码查看</text>
+          </view>
+        </view>
+        <view class="row tap" bindtap="saveWithoutQr">
+          <view class="row-icon row-icon-mint">
+            <k-icon name="image" color="#0B7C4B" size="32" />
+          </view>
+          <view class="row-main">
+            <text class="row-title">无码版</text>
+            <text class="row-sub">小红书等站外用</text>
+          </view>
+        </view>
+      </view>
+    </k-sheet>
+
+    <voucher-poster id="poster" />
   </block>
 
   <view class="loading-text" wx:if="{{loading}}">加载中…</view>

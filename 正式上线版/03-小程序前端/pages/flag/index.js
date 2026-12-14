@@ -14,6 +14,7 @@
  */
 const api = require('../../utils/api');
 const store = require('../../utils/store');
+const nav = require('../../utils/nav');
 const { EMOJIS } = require('../../utils/emojis');
 const { buildFinaleBursts, finaleDurationMs } = require('../../utils/finaleFireworks');
 
@@ -275,6 +276,19 @@ Page({
       });
       return Promise.resolve();
     }
+    /* 游客：不打需登录接口（避免进详情就弹登录半屏）；按钮点下去再闸 */
+    const authGate = require('../../utils/authGate');
+    if (!authGate.isLoggedIn()) {
+      this.setData({
+        inviteLanding: true,
+        inviteJoined: false,
+        slotsFull: false,
+        canJoinWitness: true,
+        joinStatus: '',
+        joinBtnText: '接受，当见证',
+      });
+      return Promise.resolve();
+    }
     return api.get('/api/witness/recruit/' + this.data.flagId).then(function (res) {
       const d = (res && res.code === 0 && res.data) ? res.data : {};
       const status = d.myStatus || '';
@@ -309,27 +323,30 @@ Page({
   joinAsWitness() {
     const that = this;
     if (!this.data.canJoinWitness || this.data.joining) return;
-    this.setData({ joining: true });
-    api.post('/api/witness/join-flag', { flagId: this.data.flagId }).then(function (res) {
-      that.setData({ joining: false });
-      if (res && res.code === 0) {
-        that.setData({
-          inviteJoined: true,
-          canJoinWitness: false,
-          joinStatus: 'accepted',
-          joinBtnText: '你已是见证席',
-        });
-      }
-    }).catch(function () {
-      that.setData({ joining: false });
-      /* 满员 / 冲突：刷新一次状态 */
-      that.loadJoinState(that.data.flag);
+    const authGate = require('../../utils/authGate');
+    authGate.requireLogin(function () {
+      that.setData({ joining: true });
+      api.post('/api/witness/join-flag', { flagId: that.data.flagId }).then(function (res) {
+        that.setData({ joining: false });
+        if (res && res.code === 0) {
+          that.setData({
+            inviteJoined: true,
+            canJoinWitness: false,
+            joinStatus: 'accepted',
+            joinBtnText: '你已是见证席',
+          });
+        }
+      }).catch(function () {
+        that.setData({ joining: false });
+        /* 满员 / 冲突：刷新一次状态 */
+        that.loadJoinState(that.data.flag);
+      });
     });
   },
 
-  /** 邀请落地 / 成功态：回首页（不要 navigateBack，分享进来会退到微信） */
+  /** 邀请落地 / 成功态：回首页（分享进来栈可能只有一页，用 reLaunch） */
   goHomeFromInvite() {
-    wx.switchTab({ url: '/pages/index/index' });
+    nav.goHome();
   },
 
   /* =======================================================================
@@ -668,20 +685,23 @@ Page({
    *   （后端对重复点赞也是幂等的，这里是体验层的前置拦截。） */
   toggleLike(e) {
     const that = this;
-    if (this.data.flag && this.data.flag.isLiked) {
-      wx.showToast({ title: '已经点过赞了', icon: 'none', duration: 900 });
-      return;
-    }
-    this.playLikeBurst(e);
-    api.post('/api/social/flags/' + this.data.flagId + '/like', {}).then(function (res) {
-      if (res && res.code === 0) {
-        /* 本地立刻点亮；反馈靠烟花，不再弹 toast */
-        const flag = Object.assign({}, that.data.flag, {
-          isLiked: true,
-          likeCount: (Number(that.data.flag.likeCount) || 0) + 1,
-        });
-        that.setData({ flag: flag });
+    const authGate = require('../../utils/authGate');
+    authGate.requireLogin(function () {
+      if (that.data.flag && that.data.flag.isLiked) {
+        wx.showToast({ title: '已经点过赞了', icon: 'none', duration: 900 });
+        return;
       }
+      that.playLikeBurst(e);
+      api.post('/api/social/flags/' + that.data.flagId + '/like', {}).then(function (res) {
+        if (res && res.code === 0) {
+          /* 本地立刻点亮；反馈靠烟花，不再弹 toast */
+          const flag = Object.assign({}, that.data.flag, {
+            isLiked: true,
+            likeCount: (Number(that.data.flag.likeCount) || 0) + 1,
+          });
+          that.setData({ flag: flag });
+        }
+      });
     });
   },
 
@@ -708,26 +728,29 @@ Page({
 
   toggleWatch() {
     const that = this;
-    const f = this.data.flag || {};
-    /* 首次点「监督」：先说明监督 ≠ 见证 */
-    if (!f.isSupervising) {
-      let seen = false;
-      try { seen = !!wx.getStorageSync('superviseIntroSeen'); } catch (e) { seen = false; }
-      if (!seen) {
-        wx.showModal({
-          title: '监督这一局',
-          content: '监督席只能查看进展、接收提醒，没有判定权，也不参与押金分成。\n判定权只在见证席。',
-          confirmText: '开始监督',
-          success: function (r) {
-            if (!r.confirm) return;
-            try { wx.setStorageSync('superviseIntroSeen', 1); } catch (e) {}
-            that._doWatch();
-          },
-        });
-        return;
+    const authGate = require('../../utils/authGate');
+    authGate.requireLogin(function () {
+      const f = that.data.flag || {};
+      /* 首次点「监督」：先说明监督 ≠ 见证 */
+      if (!f.isSupervising) {
+        let seen = false;
+        try { seen = !!wx.getStorageSync('superviseIntroSeen'); } catch (e) { seen = false; }
+        if (!seen) {
+          wx.showModal({
+            title: '监督这一局',
+            content: '监督席只能查看进展、接收提醒，没有判定权，也不参与押金分成。\n判定权只在见证席。',
+            confirmText: '开始监督',
+            success: function (r) {
+              if (!r.confirm) return;
+              try { wx.setStorageSync('superviseIntroSeen', 1); } catch (e) {}
+              that._doWatch();
+            },
+          });
+          return;
+        }
       }
-    }
-    this._doWatch();
+      that._doWatch();
+    });
   },
 
   _doWatch() {
@@ -843,6 +866,14 @@ Page({
     const content = (this.data.messageInput || '').trim();
     if (!content) return;
     const that = this;
+    const authGate = require('../../utils/authGate');
+    authGate.requireLogin(function () {
+      that._doSendMessage(content);
+    });
+  },
+
+  _doSendMessage(content) {
+    const that = this;
     api.post('/api/social/flags/' + this.data.flagId + '/messages', {
       content: content,
       /* ⚠️ 2026-12-05：取消匿名 —— 留言一律公开昵称头像。
@@ -889,12 +920,17 @@ Page({
   /* ---------------- 回复 ---------------- */
 
   openReply(e) {
-    this.setData({
-      replyTo: e.currentTarget.dataset.id,
-      replyText: '',
-      replyCursor: 0,
-      showReplyEmoji: false,
-      showReplyBox: true,
+    const that = this;
+    const id = e.currentTarget.dataset.id;
+    const authGate = require('../../utils/authGate');
+    authGate.requireLogin(function () {
+      that.setData({
+        replyTo: id,
+        replyText: '',
+        replyCursor: 0,
+        showReplyEmoji: false,
+        showReplyBox: true,
+      });
     });
   },
 
@@ -940,6 +976,14 @@ Page({
     const content = (this.data.replyText || '').trim();
     if (!content || !this.data.replyTo) return;
     const that = this;
+    const authGate = require('../../utils/authGate');
+    authGate.requireLogin(function () {
+      that._doSendReply(content);
+    });
+  },
+
+  _doSendReply(content) {
+    const that = this;
     api.post('/api/social/messages/' + this.data.replyTo + '/reply', {
       content: content,
     }).then(function (res) {
@@ -967,11 +1011,19 @@ Page({
   /* ---------------- 跳转 ---------------- */
 
   goCheckin() {
-    wx.navigateTo({ url: '/pages/checkin/index?flagId=' + this.data.flagId });
+    const that = this;
+    const authGate = require('../../utils/authGate');
+    authGate.requireLogin(function () {
+      wx.navigateTo({ url: '/pages/checkin/index?flagId=' + that.data.flagId });
+    });
   },
 
   goWitness() {
-    wx.navigateTo({ url: '/pages/witness/index?flagId=' + this.data.flagId });
+    const that = this;
+    const authGate = require('../../utils/authGate');
+    authGate.requireLogin(function () {
+      wx.navigateTo({ url: '/pages/witness/index?flagId=' + that.data.flagId });
+    });
   },
 
   goRecord() {
@@ -1050,6 +1102,7 @@ Page({
      *
      *   ⚠️ 已结束的局，入口本身就不显示（见 index.wxml 的 wx:if），
      *      这里只是双保险。 */
+    const that = this;
     if (!this.data.canObjection) {
       wx.showToast({
         title: this.data.objectionBlockedText || 'Ta 今天还没打卡，暂时不能提出异议',
@@ -1058,11 +1111,17 @@ Page({
       });
       return;
     }
-    wx.navigateTo({ url: '/pages/objection/index?id=' + this.data.flagId });
+    const authGate = require('../../utils/authGate');
+    authGate.requireLogin(function () {
+      wx.navigateTo({ url: '/pages/objection/index?id=' + that.data.flagId });
+    });
   },
 
-  shareFlag() {
-    wx.showToast({ title: '点击右上角菜单分享', icon: 'none' });
+  /** 本人右上角 ••• → 立据凭证（卡 + 码 + 分享/存图） */
+  goFlagMenu() {
+    const id = this.data.flagId;
+    if (!id) return;
+    wx.navigateTo({ url: '/pages/credDetail/index?id=' + id });
   },
 
   onShareAppMessage() {
@@ -1072,13 +1131,13 @@ Page({
     };
   },
 
-  /** 返回：邀请落地走首页；其它走上一页 */
+  /** 返回：邀请落地走首页；其它退上一页（失败则回首页） */
   onBack() {
     if (this.data.inviteLanding) {
       this.goHomeFromInvite();
       return;
     }
-    wx.navigateBack();
+    nav.safeBack();
   },
 
   /** 空函数 —— 用于阻止弹层内点击冒泡 */

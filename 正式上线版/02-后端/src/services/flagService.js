@@ -665,6 +665,21 @@ async function syncLifecycles() {
     [now]
   );
   for (const f of prepFlags) {
+    /* 付费档未付齐 → 不能转入进行中（避免支付失败却空跑筹备）
+     *   free = 0 元档；paid + 实收 0 = 内测免收，都算已处理。 */
+    const unpaid = Number(f.deposit_amount) > 0
+      && f.deposit_status !== 'free'
+      && Number(f.deposit_paid) <= 0
+      && f.deposit_status !== 'paid';
+    if (unpaid) {
+      logger.warn('筹备到期但押金未付，跳过转正并作废', { flagId: f.id, depositStatus: f.deposit_status });
+      try {
+        await abortUnpaidFlag(f.user_id, f.id, '筹备到期仍未支付，自动作废');
+      } catch (e) {
+        logger.warn('自动作废未付局失败', { flagId: f.id, err: e.message });
+      }
+      continue;
+    }
     await db.transaction(async (tx) => {
       /* 冻结名单：仍在「已邀请」未响应的，视为未接受 */
       await tx.execute(
@@ -1791,6 +1806,68 @@ async function settleFlag(flagId, opt = {}) {
  *   · settling / 终态
  *   · 待结算（最后一天已打卡通过，只等见证/审核）—— 跟前端 waitingSettle 对齐
  */
+/**
+ * 支付失败软作废（未付押金）
+ * ---------------------------------------------------------------------------
+ * 【跟 cancelFlag 的区别】
+ *   · 不扣信用分、不退款（本来就没收钱）
+ *   · 回滚 flags_created（避免一次失败吃掉「新人 0 元」资格）
+ *   · 关闭未完成订单
+ * 【什么时候用】
+ *   下单失败 / 调起支付失败 / 用户取消支付 → 局不应留在筹备期。
+ */
+async function abortUnpaidFlag(userId, flagId, reason) {
+  const f = await db.queryOne('SELECT * FROM flag WHERE id = ?', [flagId]);
+  if (!f) throw new BizError(ERR.NOT_FOUND, 'Flag 不存在');
+  if (f.user_id !== userId) throw new BizError(ERR.FORBIDDEN, '这不是你的 Flag');
+  /* 已作废 → 幂等成功（前端可能重复调 abort） */
+  if (f.status === 'cancelled' && Number(f.deposit_paid) <= 0) {
+    return { id: flagId, status: 'cancelled', aborted: true, already: true };
+  }
+  if (f.status !== 'prep') {
+    throw new BizError(ERR.CONFLICT, '只有筹备中且未付的局可以作废');
+  }
+  const paid = Number(f.deposit_paid) || 0;
+  if (paid > 0) {
+    throw new BizError(ERR.CONFLICT, '已收到押金，不能作废，请走取消流程');
+  }
+  /* 0 元档 / 内测免收（deposit_status=free 或 paid 但实收 0）——
+   *   free 本来就不该走支付失败；paid+0 是内测免收，已算立成。 */
+  if (f.deposit_status === 'free') {
+    throw new BizError(ERR.CONFLICT, '0 元档无需作废');
+  }
+  if (f.deposit_status === 'paid' && paid === 0) {
+    throw new BizError(ERR.CONFLICT, '这局已免收押金，无需作废');
+  }
+
+  const note = String(reason || '支付未完成作废').slice(0, 200);
+  await db.transaction(async (tx) => {
+    await tx.execute(
+      `UPDATE flag
+          SET status = 'cancelled', result = 'failed', lost_amount = 0, credit_delta = 0,
+              settled_at = NOW(), settle_note = ?, deposit_status = 'none'
+        WHERE id = ? AND status = 'prep' AND COALESCE(deposit_paid, 0) = 0`,
+      [note, flagId]
+    );
+    await tx.execute(
+      `UPDATE pay_order SET status = 'closed'
+        WHERE flag_id = ? AND status IN ('created','paying')`,
+      [flagId]
+    );
+    await tx.execute(
+      'UPDATE user SET flags_created = GREATEST(0, flags_created - 1) WHERE id = ?',
+      [userId]
+    );
+    try {
+      await closeRecruitOfFlag(tx, flagId, f.title);
+    } catch (e) {
+      logger.warn('作废局关闭招募失败', { flagId, err: e.message });
+    }
+  });
+  logger.info('未付押金局已作废', { flagId, userId, note });
+  return { id: flagId, status: 'cancelled', aborted: true };
+}
+
 async function cancelFlag(userId, flagId) {
   const f = await db.queryOne('SELECT * FROM flag WHERE id = ?', [flagId]);
   if (!f) throw new BizError(ERR.NOT_FOUND, 'Flag 不存在');
@@ -2003,6 +2080,7 @@ module.exports = {
   settleFlag,
   trySettleIfReady,
   cancelFlag,
+  abortUnpaidFlag,
   endPrepFlag,
   syncLifecycles,
   applyVerdict,

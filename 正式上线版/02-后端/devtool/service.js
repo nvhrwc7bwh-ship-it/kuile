@@ -152,7 +152,7 @@ async function listAccounts() {
     `SELECT ta.*, u.nickname AS user_nickname, u.avatar_url, u.credit_score AS live_credit,
             u.flags_created AS live_flags,
             s.interaction_count,
-            (SELECT COUNT(*) FROM flag f WHERE f.user_id = ta.user_id) AS flag_count,
+            (SELECT COUNT(*) FROM flag f WHERE f.user_id = ta.user_id AND f.status <> 'cancelled') AS flag_count,
             (SELECT COUNT(*) FROM checkin c WHERE c.user_id = ta.user_id AND c.status = 'ok') AS checkin_count,
             (SELECT COUNT(*) FROM flag_witness fw WHERE fw.user_id = ta.user_id AND fw.status = 'accepted') AS witness_count,
             (SELECT COUNT(*) FROM witness_pool wp WHERE wp.user_id = ta.user_id AND wp.status = 'open') AS in_pool,
@@ -1016,6 +1016,7 @@ async function listTestFlags() {
        JOIN user u ON u.id = f.user_id
        LEFT JOIN test_account ta ON ta.user_id = f.user_id
       WHERE f.user_id LIKE ?
+        AND f.status <> 'cancelled'
       ORDER BY f.created_at DESC`,
     [TEST_ID_PREFIX + '%']
   );
@@ -2408,17 +2409,23 @@ async function statsByType(userType) {
     uidP
   );
 
-  const flags = await q(`SELECT COUNT(*) AS c FROM flag WHERE user_id IN (${uidSql})`, uidP);
+  /* ⚠️ 已取消局不进运营统计（总数 / 押金汇总 / 打卡天数等） */
+  const flags = await q(
+    `SELECT COUNT(*) AS c FROM flag
+      WHERE user_id IN (${uidSql}) AND status <> 'cancelled'`,
+    uidP
+  );
   const checkins = await q(`SELECT COUNT(*) AS c FROM checkin WHERE user_id IN (${uidSql})`, uidP);
   const witnesses = await q(`SELECT COUNT(*) AS c FROM flag_witness WHERE user_id IN (${uidSql})`, uidP);
   const verdicts = await q(`SELECT COUNT(*) AS c FROM verdict WHERE witness_id IN (${uidSql})`, uidP);
   const pool = await q(`SELECT COUNT(*) AS c FROM witness_pool WHERE user_id IN (${uidSql})`, uidP);
 
-  /* ---- Flag 状态分布 ---- */
+  /* ---- Flag 状态分布（不含 cancelled；取消局运营侧忽略）---- */
   const flagStatusRows = await db.query(
     `SELECT f.status, COUNT(*) AS n
        FROM flag f
       WHERE f.user_id IN (${uidSql})
+        AND f.status <> 'cancelled'
       GROUP BY f.status`,
     uidP
   );
@@ -2435,7 +2442,8 @@ async function statsByType(userType) {
             COALESCE(SUM(f.deposit_paid), 0)   AS deposit_paid,
             COALESCE(AVG(f.period_days), 0)    AS avg_period
        FROM flag f
-      WHERE f.user_id IN (${uidSql})`,
+      WHERE f.user_id IN (${uidSql})
+        AND f.status <> 'cancelled'`,
     uidP
   );
 
@@ -2544,7 +2552,8 @@ async function statsByType(userType) {
     flagSettling: flagByStatus.settling || 0,
     flagSuccess: flagByStatus.success || 0,
     flagFailed: flagByStatus.failed || 0,
-    flagCancelled: flagByStatus.cancelled || 0,
+    /* 取消局不进统计；字段保留为 0，兼容旧前端 */
+    flagCancelled: 0,
 
     /* ---- 打卡 / 断卡 / 押金 汇总 ---- */
     totalCheckedDays: Number(aggRow ? aggRow.total_checked_days : 0) || 0,

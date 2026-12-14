@@ -494,28 +494,32 @@ Page({
   },
 
   onLoad() {
-    this.ensureLogin();
+    /* 围观可进首页；不再没 token 就踢登录页 */
   },
 
   onShow() {
+    const authGate = require('../../utils/authGate');
+    tabBadge.syncTabBar(0);
+
+    if (!authGate.isLoggedIn()) {
+      /* 游客：展示空态首页，不打需登录接口（避免「请先登录」连环弹） */
+      this.clearPrepTimer();
+      this.stopWitnessPoll();
+      this.setData({
+        loading: false,
+        mainFlag: null,
+        waitingFlags: [],
+        witnessFlags: [],
+        witnessPendingCount: 0,
+        showFlagIntro: true,
+      });
+      return;
+    }
+
     this.loadData();
-    /* ⚠️ 通知 tabBar 角标 —— 切到首页时刷新一次。
-     *   （wx.setTabBarBadge 只能在 tabBar 页面调用）
-     *
-     * ⚠️【原来这里是 syncFromCache() —— 那是个死值】
-     *   syncFromCache 读的是本地缓存 notifUnreadCount，
-     *   而这个缓存只有 tabBadge.refresh() / setCount() 会写。
-     *   原来这两个函数【从没被调用过】，
-     *   所以缓存里一直是个不变的数字 —— 角标自然也不动。
-     *
-     *   现在改成 refresh()：真去后端拉一次未读数。
-     *   代价是每次切首页多一个请求，
-     *   但角标必须准 —— 这是用户判断「有没有新通知」的唯一依据。
-     *   （拉不到时 refresh 内部会静默保持旧值，不会弹 toast。） */
+    /* ⚠️ 通知 tabBar 角标 —— 切到首页时刷新一次。 */
     tabBadge.refresh();
-    /* ⚠️ 见证条轮询 —— 回到首页时重新判断要不要轮询。
-     *   停掉的定时器不会自动复活，得在这儿重新起。
-     *   （loadData 拿到新数据后会自己调 syncWitnessPoll） */
+    /* ⚠️ 见证条轮询 —— 回到首页时重新判断要不要轮询。 */
     this.syncWitnessPoll();
     /* 见证信用到账卡：有未展示入账则弹；人工审核弹窗优先 */
     const that = this;
@@ -544,34 +548,12 @@ Page({
   },
 
   onPullDownRefresh() {
-    this.loadData().then(() => wx.stopPullDownRefresh());
-  },
-
-  /**
-   * 确保已登录
-   * ---------------------------------------------------------------------------
-   * ⚠️【为什么没有 token 时【不】静默登录，而是跳登录页】
-   *   原来这里是直接调 api.login() 静默换 token ——
-   *   问题是【绕过了登录页的协议勾选】。
-   *   微信合规要求：首次使用必须让用户【明示同意】隐私政策，
-   *   静默登录拿不到这个同意 —— 属于违规。
-   *
-   *   现在的分工：
-   *     · 首次进入（本地没 token）→ 跳登录页 → 勾协议 → 微信登录
-   *     · 有 token（老用户）        → 直接用
-   *
-   *   ⚠️【为什么 token 失效时不自动跳登录页】
-   *   token 过期时，utils/api.js 的 handleBizError 会清掉 token
-   *   并 reLaunch 到首页 —— 首页发现没 token 又会跳登录页，
-   *   最终还是到登录页，只是多跳一步（这里不再重复处理）。
-   */
-  ensureLogin() {
-    if (store.get('token')) {
-      this.loadData();
+    const authGate = require('../../utils/authGate');
+    if (!authGate.isLoggedIn()) {
+      wx.stopPullDownRefresh();
       return;
     }
-    /* 本地没 token —— 去登录页（让用户勾协议 + 授权昵称头像） */
-    wx.reLaunch({ url: '/pages/login/index' });
+    this.loadData().then(() => wx.stopPullDownRefresh());
   },
 
   /** 拉取首页数据 */
@@ -819,17 +801,24 @@ Page({
   /* ---------------- 交互 ---------------- */
 
   goCreate() {
-    wx.navigateTo({ url: '/pages/create/index' });
+    const authGate = require('../../utils/authGate');
+    authGate.requireLogin(function () {
+      wx.navigateTo({ url: '/pages/create/index' });
+    });
   },
 
   goCheckin() {
     if (!this.data.mainFlag) return;
-    wx.navigateTo({
-      url: '/pages/checkin/index?flagId=' + this.data.mainFlag.id,
+    const that = this;
+    const authGate = require('../../utils/authGate');
+    authGate.requireLogin(function () {
+      wx.navigateTo({
+        url: '/pages/checkin/index?flagId=' + that.data.mainFlag.id,
+      });
     });
   },
 
-  /** 点「待结算」小卡 → 进那一局的详情 */
+  /** 点「待结算」小卡 → 进那一局的详情（围观可看） */
   goWaitingFlag(e) {
     const id = e.currentTarget.dataset.id;
     if (id) wx.navigateTo({ url: '/pages/flag/index?id=' + id });

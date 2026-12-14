@@ -1,5 +1,5 @@
 <page-meta page-style="background-color:{{pageBg}};"></page-meta>
-<view class="page {{themeClass}} square-page">
+<view class="page tab-page {{themeClass}} square-page">
 
   <view class="status-bar" style="height:{{statusBarHeight}}px"></view>
 
@@ -54,7 +54,7 @@
            出现「两层吸顶」打架。
            所以这里用 .sq-nav 把它改成普通定位（position:relative），
            内部排版（.navbar-brand / .nav-btn 等）照旧复用。 -->
-    <view class="navbar navbar-big sq-nav">
+    <view class="navbar navbar-big sq-nav" style="height:{{navBarHeight}}px">
       <text class="navbar-brand">广场</text>
       <!-- ⚠️ 2026-12-07：搜索挪到标签行「招募中」右边，标题栏右侧留空（避开胶囊） -->
     </view>
@@ -203,4 +203,5 @@
   <k-like-burst show="{{likeBurst.show}}" x="{{likeBurst.x}}" y="{{likeBurst.y}}"
                 bind:done="onLikeBurstDone" />
 
+  <k-login-gate id="loginGate" />
 </view>

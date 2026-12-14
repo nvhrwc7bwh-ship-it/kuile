@@ -17,6 +17,7 @@
  *      推的规则跟 demo 的 calCalendar() 完全一致（见下面 buildCalendar）。
  */
 const api = require('../../utils/api');
+const nav = require('../../utils/nav');
 
 /* 星期表头（demo: ['日','一','二','三','四','五','六']） */
 const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六'];
@@ -179,7 +180,7 @@ Page({
   },
 
   onBack() {
-    wx.navigateBack();
+    nav.safeBack();
   },
 });
 

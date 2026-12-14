@@ -19,6 +19,7 @@
 const api = require('../../utils/api');
 
 const { tierNameOf } = require('../../utils/tier');
+const nav = require('../../utils/nav');
 
 /* 状态 → { 文案, 徽标类 }（demo 的 statusPill） */
 const STATUS_MAP = {
@@ -131,7 +132,7 @@ Page({
   /* ---------------- 跳转 ---------------- */
 
   onBack() {
-    wx.navigateBack({ fail: function () { wx.switchTab({ url: '/pages/me/index' }); } });
+    nav.safeBack('/pages/me/index');
   },
 
   goFlag(e) {

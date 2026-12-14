@@ -22,7 +22,7 @@
   <view class="status-bar" style="height:{{statusBarHeight}}px"></view>
 
   <!-- 导航栏 -->
-  <view class="navbar" style="top:{{statusBarHeight}}px">
+  <view class="navbar" style="top:{{statusBarHeight}}px;height:{{navBarHeight}}px">
     <view class="navbar-back" bindtap="onBack">
       <k-icon name="chevL" color="#1C1613" size="30" />
     </view>

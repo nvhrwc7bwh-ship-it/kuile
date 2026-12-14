@@ -20,6 +20,7 @@
  *   POST /api/witness/pool/invite
  */
 const api = require('../../utils/api');
+const nav = require('../../utils/nav');
 
 Page({
   data: {
@@ -168,6 +169,6 @@ Page({
   noop() {},
 
   onBack() {
-    wx.navigateBack();
+    nav.safeBack();
   },
 });

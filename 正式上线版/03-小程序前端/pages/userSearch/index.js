@@ -19,6 +19,7 @@
  *   —— 两者都要，不然用户在小红书上照着 ID 一个个敲，敲完还要再点一次搜索。
  */
 const api = require('../../utils/api');
+const nav = require('../../utils/nav');
 
 Page({
   data: {
@@ -101,6 +102,6 @@ Page({
   },
 
   onBack() {
-    wx.navigateBack();
+    nav.safeBack('/pages/square/index');
   },
 });

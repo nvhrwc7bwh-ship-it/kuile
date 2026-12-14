@@ -10,6 +10,7 @@
  *   只是把后端返回的字段摆到同一套类名上。
  */
 const api = require('../../utils/api');
+const nav = require('../../utils/nav');
 
 Page({
   data: {
@@ -105,14 +106,17 @@ Page({
       wx.showToast({ title: '这是你自己', icon: 'none' });
       return;
     }
-    const method = u.isFollowing ? 'del' : 'post';
-    api[method]('/api/social/follow', { userId: u.id }).then(function (res) {
-      if (res && res.code === 0) {
-        that.setData({
-          'user.isFollowing': !u.isFollowing,
-          'user.followerCount': (u.followerCount || 0) + (u.isFollowing ? -1 : 1),
-        });
-      }
+    const authGate = require('../../utils/authGate');
+    authGate.requireLogin(function () {
+      const method = u.isFollowing ? 'del' : 'post';
+      api[method]('/api/social/follow', { userId: u.id }).then(function (res) {
+        if (res && res.code === 0) {
+          that.setData({
+            'user.isFollowing': !u.isFollowing,
+            'user.followerCount': (u.followerCount || 0) + (u.isFollowing ? -1 : 1),
+          });
+        }
+      });
     });
   },
 
@@ -134,6 +138,6 @@ Page({
 
   /** 返回上一页 */
   onBack() {
-    wx.navigateBack();
+    nav.safeBack();
   },
 });

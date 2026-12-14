@@ -25,6 +25,7 @@
  *   两条「照片类」的都落到 photo_fake。
  */
 const api = require('../../utils/api');
+const nav = require('../../utils/nav');
 
 /* 异议理由（demo: OBJECTION_REASONS + 后端的 reason_code）
  *
@@ -258,7 +259,7 @@ Page({
   },
 
   onBack() {
-    wx.navigateBack();
+    nav.safeBack();
   },
 });
 

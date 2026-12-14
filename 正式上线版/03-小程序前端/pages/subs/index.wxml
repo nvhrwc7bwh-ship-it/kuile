@@ -17,7 +17,7 @@
   <view class="status-bar" style="height:{{statusBarHeight}}px"></view>
 
   <!-- 导航（demo: navRow('我监督的局')） -->
-  <view class="navbar" style="top:{{statusBarHeight}}px">
+  <view class="navbar" style="top:{{statusBarHeight}}px;height:{{navBarHeight}}px">
     <view class="navbar-back" bindtap="onBack">‹</view>
     <text class="navbar-title">我监督的局</text>
     <view class="navbar-back"></view>

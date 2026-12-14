@@ -3,7 +3,7 @@
   <view class="status-bar" style="height:{{statusBarHeight}}px"></view>
 
   <!-- 导航（demo: navRow「今日打卡 / 补昨天的卡」） -->
-  <view class="navbar" style="top:{{statusBarHeight}}px">
+  <view class="navbar" style="top:{{statusBarHeight}}px;height:{{navBarHeight}}px">
     <view class="navbar-back" bindtap="goFlag">‹</view>
     <text class="navbar-title">{{pageTitle}}</text>
     <view class="navbar-back"></view>
@@ -45,9 +45,10 @@
               <k-icon name="camera" color="#FFFFFF" size="56" />
             </view>
             <text class="ci-shot-t">点击拍照</text>
-            <text class="ci-shot-s">拍完才能提交打卡</text>
           </view>
         </view>
+
+        <text class="ci-cheat-hint">须现场实拍，伪造物证认定即判负</text>
 
         <!-- 打卡示例要求：点开看真实拍照示例 -->
         <view class="fold {{guideOpen ? 'fold-open' : ''}}">

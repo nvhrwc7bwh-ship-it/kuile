@@ -111,6 +111,19 @@
   border-radius: 28rpx;
 }
 
+/* 现场实拍 + 作弊判负：一行浅色弱提示 */
+.ci-cheat-hint {
+  display: block;
+  margin-top: 16rpx;
+  padding: 0 8rpx;
+  font-size: 22rpx;
+  line-height: 1.3;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.72);
+  text-align: center;
+  white-space: nowrap;
+}
+
 /* 打卡示例图：整块居中 */
 .ci-guide-panel {
   width: 100%;

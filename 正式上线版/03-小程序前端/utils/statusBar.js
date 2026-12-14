@@ -138,23 +138,47 @@ function getCapsuleGap(windowWidth) {
  * ------------------------------------------------------------------------- */
 
 /**
+ * 自定义导航栏高度（px）—— 与微信胶囊垂直居中对齐
+ * ---------------------------------------------------------------------------
+ *   官方推荐：
+ *     navBarHeight = capsule.height + (capsule.top - statusBarHeight) * 2
+ *   这样返回键 / 右侧按钮的中线，正好对齐胶囊中线。
+ *
+ * @param {number} statusBarHeight
+ * @returns {number}
+ */
+function getNavBarHeight(statusBarHeight) {
+  const sb = Number(statusBarHeight) || getStatusBarHeight();
+  const rect = getMenuRect();
+  if (rect && rect.height > 0) {
+    const gap = Math.max(0, Number(rect.top) - sb);
+    const h = Number(rect.height) + gap * 2;
+    if (isFinite(h) && h >= 32) return Math.round(h);
+  }
+  /* 兜底：常见机型约 44px */
+  return 44;
+}
+
+/**
  * 一次拿全页面要用的布局数据
  *
  * ⚠️ 这个函数在【App 启动时】会被调用一次，之后所有页面共用这一份值。
  *   —— 因为状态栏高度和胶囊位置在一个 App 生命周期里是不变的，
  *      每页各算一次纯属浪费。
  *
- * @returns {{statusBarHeight:number, capsuleGap:number}}
+ * @returns {{statusBarHeight:number, capsuleGap:number, navBarHeight:number}}
  */
 function getLayout() {
   const statusBarHeight = getStatusBarHeight();
   const capsuleGap = getCapsuleGap();
-  return { statusBarHeight, capsuleGap };
+  const navBarHeight = getNavBarHeight(statusBarHeight);
+  return { statusBarHeight, capsuleGap, navBarHeight };
 }
 
 module.exports = {
   getStatusBarHeight,
   getMenuRect,
   getCapsuleGap,
+  getNavBarHeight,
   getLayout,
 };

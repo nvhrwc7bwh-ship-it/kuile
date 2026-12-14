@@ -22,6 +22,7 @@
  */
 const api = require('../../utils/api');
 const store = require('../../utils/store');
+const nav = require('../../utils/nav');
 
 /* 见证席上限（用户口径：统一 10 人，跟后端 R.WITNESS_MAX 一致） */
 const WITNESS_MAX = store.WITNESS_MAX;
@@ -191,7 +192,7 @@ Page({
   },
 
   onBack() {
-    wx.navigateBack();
+    nav.safeBack('/pages/square/index');
   },
 });
 

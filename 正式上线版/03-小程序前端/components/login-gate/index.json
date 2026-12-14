@@ -1,0 +1,7 @@
+{
+  "component": true,
+  "usingComponents": {
+    "k-icon": "/components/icon/index",
+    "k-check": "/components/check/index"
+  }
+}

@@ -6,7 +6,7 @@
 <view class="page {{themeClass}}">
   <view class="status-bar" style="height:{{statusBarHeight}}px"></view>
 
-  <view class="navbar" style="top:{{statusBarHeight}}px">
+  <view class="navbar" style="top:{{statusBarHeight}}px;height:{{navBarHeight}}px">
     <view class="navbar-back" bindtap="onBack">‹</view>
     <text class="navbar-title">得分明细</text>
     <view class="navbar-side" style="margin-right:{{capsuleGap}}px"></view>

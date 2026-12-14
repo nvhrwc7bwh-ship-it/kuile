@@ -35,7 +35,6 @@
     "pages/privacy/index",
     "pages/safeStop/index",
     "pages/depositAgreement/index",
-    "pages/switchAccount/index",
     "pages/admin/index"
   ],
   "window": {
@@ -44,6 +43,7 @@
     "backgroundTextStyle": "dark"
   },
   "tabBar": {
+    "custom": true,
     "color": "#B3A79A",
     "selectedColor": "#FF6B00",
     "backgroundColor": "#FFFFFF",
@@ -64,6 +64,7 @@
     "k-check": "/components/check/index",
     "k-seg": "/components/seg/index",
     "k-like-burst": "/components/like-burst/index",
+    "k-login-gate": "/components/login-gate/index",
     "text-page": "/components/text-page/index"
   },
   "style": "v2",

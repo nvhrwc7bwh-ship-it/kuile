@@ -104,6 +104,64 @@ api.get('/audit/history', async (req, res, next) => {
 });
 
 /**
+ * GET /admin/api/tickets —— 客诉列表
+ */
+api.get('/tickets', async (req, res, next) => {
+  try {
+    res.json(ok(await service.listSupportTickets(req.query || {})));
+  } catch (e) {
+    next(e);
+  }
+});
+
+/**
+ * GET /admin/api/tickets/:id —— 客诉详情
+ */
+api.get('/tickets/:id', async (req, res, next) => {
+  try {
+    res.json(ok(await service.getSupportTicket(req.params.id)));
+  } catch (e) {
+    next(e);
+  }
+});
+
+/**
+ * POST /admin/api/tickets/:id/handle —— 回复 / 结案
+ * body: { action: 'reply'|'close', reply }
+ */
+api.post('/tickets/:id/handle', async (req, res, next) => {
+  try {
+    const body = req.body || {};
+    const r = await service.handleSupportTicket(req.params.id, {
+      action: body.action,
+      reply: body.reply,
+      handler: 'admin',
+    });
+    res.json(ok(r, body.action === 'close' ? '已结案' : '已回复'));
+  } catch (e) {
+    next(e);
+  }
+});
+
+/**
+ * POST /admin/api/tickets/:id/refund —— 补退押金（不改节点）
+ * body: { amount, note }
+ */
+api.post('/tickets/:id/refund', async (req, res, next) => {
+  try {
+    const body = req.body || {};
+    const r = await service.refundSupportTicket(req.params.id, {
+      amount: body.amount,
+      note: body.note,
+      handler: 'admin',
+    });
+    res.json(ok(r, '补退已发起'));
+  } catch (e) {
+    next(e);
+  }
+});
+
+/**
  * GET /admin/api/audit/:id  —— 详情
  */
 api.get('/audit/:id', async (req, res, next) => {
@@ -172,6 +230,19 @@ api.get('/accounts', async (req, res, next) => {
 api.patch('/accounts/:id', async (req, res, next) => {
   try {
     res.json(ok(await service.updateAccount(req.params.id, req.body || {}), '已保存'));
+  } catch (e) {
+    next(e);
+  }
+});
+
+/**
+ * POST /admin/api/accounts/diversify-avatars
+ * 内测头像打散（人/景/动物/静物），覆盖原头像
+ */
+api.post('/accounts/diversify-avatars', async (req, res, next) => {
+  try {
+    const r = await service.diversifyTestAvatars();
+    res.json(ok(r, '已更新 ' + r.ok + ' 个头像'));
   } catch (e) {
     next(e);
   }
@@ -258,6 +329,66 @@ api.get('/flags/options', async (req, res, next) => {
 api.get('/deposits', async (req, res, next) => {
   try {
     res.json(ok(await service.listDeposits(req.query || {})));
+  } catch (e) {
+    next(e);
+  }
+});
+
+/**
+ * GET /admin/api/pay-errors —— 支付异常日志
+ */
+api.get('/pay-errors', async (req, res, next) => {
+  try {
+    res.json(ok(await service.listPayErrors(req.query || {})));
+  } catch (e) {
+    next(e);
+  }
+});
+
+/**
+ * GET /admin/api/users/real
+ * 正式用户明细（只读）
+ */
+api.get('/users/real', async (req, res, next) => {
+  try {
+    res.json(ok(await service.listRealUsers(req.query || {})));
+  } catch (e) {
+    next(e);
+  }
+});
+
+/**
+ * GET /admin/api/users/:id/overview
+ * 正式用户详情（只读）
+ */
+api.get('/users/:id/overview', async (req, res, next) => {
+  try {
+    res.json(ok(await service.getRealUserOverview(req.params.id)));
+  } catch (e) {
+    next(e);
+  }
+});
+
+/**
+ * GET /admin/api/mp-admins —— 小程序管理员白名单
+ */
+api.get('/mp-admins', async (req, res, next) => {
+  try {
+    res.json(ok({ list: await service.listMpAdmins() }));
+  } catch (e) {
+    next(e);
+  }
+});
+
+/**
+ * POST /admin/api/mp-admins —— 设为 / 取消小程序管理员
+ * body: { userId, enabled, note? }
+ */
+api.post('/mp-admins', async (req, res, next) => {
+  try {
+    const body = req.body || {};
+    const r = await service.setMpAdmin(body.userId, !!body.enabled, body.note);
+    res.json(ok(r, r.enabled ? '已设为小程序管理员' : '已取消小程序管理员'));
   } catch (e) {
     next(e);
   }

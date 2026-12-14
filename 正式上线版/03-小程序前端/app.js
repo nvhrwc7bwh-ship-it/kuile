@@ -42,6 +42,7 @@ Page = function (pageOptions) {
   opts.data = Object.assign({}, theme.pageDataSeed(), opts.data, {
     statusBarHeight: layout.statusBarHeight,
     capsuleGap: layout.capsuleGap,
+    navBarHeight: layout.navBarHeight,
   });
 
   /* ② 覆盖 onLoad —— 在页面自己的 onLoad 之前把数据塞进去。
@@ -54,6 +55,9 @@ Page = function (pageOptions) {
     }
     if (this.data.capsuleGap === undefined || this.data.capsuleGap === null) {
       this.setData({ capsuleGap: layout.capsuleGap });
+    }
+    if (this.data.navBarHeight === undefined || this.data.navBarHeight === null) {
+      this.setData({ navBarHeight: layout.navBarHeight });
     }
     if (typeof rawOnLoad === 'function') {
       rawOnLoad.call(this, query);

@@ -414,7 +414,44 @@ async function decorateAudit(a) {
     base.reasonText = c.reasonText || '';
   }
 
+  base.resultText = await buildAuditResultText(a, c);
   return base;
+}
+
+/**
+ * 审核结果一句话（列表用）：通过 / 扣押金 / 退押金 / 造假 等
+ */
+async function buildAuditResultText(a, content) {
+  if (!a || a.status === 'pending') return '';
+  if (a.status === 'approved') return '通过 · 无押金变动';
+
+  const note = String(a.review_note || '');
+  const parts = [];
+  if (note.indexOf('造假') >= 0) parts.push('造假');
+  else if (note.indexOf('不合规') >= 0) parts.push('不合规');
+
+  const flagId = content && content.flagId ? content.flagId : '';
+  if (flagId) {
+    const f = await db.queryOne(
+      'SELECT lost_amount, deposit_paid, deposit_status FROM flag WHERE id = ?',
+      [flagId]
+    );
+    const ref = await db.queryOne(
+      'SELECT COALESCE(SUM(refund_amount), 0) AS s FROM pay_order WHERE flag_id = ?',
+      [flagId]
+    );
+    const lost = Number(f && f.lost_amount) || 0;
+    const refunded = Number(ref && ref.s) || 0;
+    if (lost > 0) parts.push('扣 ¥' + lost.toFixed(2));
+    if (refunded > 0) parts.push('退 ¥' + refunded.toFixed(2));
+    if (!lost && !refunded && Number(f && f.deposit_paid) > 0
+        && (f.deposit_status === 'paid' || f.deposit_status === 'paying')) {
+      parts.push('押金仍在持');
+    }
+  }
+
+  if (!parts.length) return '不通过';
+  return '不通过 · ' + parts.join(' · ');
 }
 
 /**
@@ -1477,6 +1514,101 @@ async function setAccountAvatar(accountId, avatarUrl) {
   return devtoolService.setAccountAvatar(accountId, null, avatarUrl);
 }
 
+/* 差异化头像：picsum 固定 id 真图 + dicebear 多风格 + jsdelivr 插画 */
+function buildDiverseAvatarPool() {
+  const pool = [];
+  const picIds = [
+    10, 11, 15, 16, 19, 28, 29, 33, 37, 39, 48, 49, 54, 56, 57, 58, 64, 65, 76, 82,
+    83, 91, 96, 101, 102, 111, 119, 120, 133, 137, 146, 157, 160, 169, 180, 183,
+    193, 200, 201, 211, 219, 237, 238, 244, 259, 274, 287, 292, 306, 338,
+  ];
+  picIds.forEach(function (id) {
+    pool.push('https://picsum.photos/id/' + id + '/400/400');
+  });
+  const styles = [
+    'adventurer', 'lorelei', 'notionists', 'personas', 'avataaars', 'miniavs',
+    'thumbs', 'shapes', 'bottts', 'fun-emoji', 'icons', 'pixel-art', 'croodles', 'micah',
+  ];
+  for (let i = 1; i <= 20; i++) {
+    pool.push('https://api.dicebear.com/7.x/' + styles[i % styles.length] + '/png?seed=kuile' + i + '&size=400');
+  }
+  for (let i = 1; i <= 8; i++) {
+    pool.push('https://cdn.jsdelivr.net/gh/alohe/avatars/png/memo_' + i + '.png');
+  }
+  return pool;
+}
+const DIVERSE_AVATAR_POOL = buildDiverseAvatarPool();
+
+function downloadImageBuffer(url) {
+  const https = require('https');
+  const http = require('http');
+  return new Promise(function (resolve, reject) {
+    const lib = String(url).indexOf('https') === 0 ? https : http;
+    const req = lib.get(url, {
+      headers: { 'User-Agent': 'kuile-admin-avatar/1.0', Accept: 'image/*' },
+      timeout: 15000,
+      family: 4,
+    }, function (res) {
+      if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+        res.resume();
+        return downloadImageBuffer(res.headers.location).then(resolve, reject);
+      }
+      if (res.statusCode !== 200) {
+        res.resume();
+        return reject(new Error('HTTP ' + res.statusCode));
+      }
+      const chunks = [];
+      res.on('data', function (c) { chunks.push(c); });
+      res.on('end', function () { resolve(Buffer.concat(chunks)); });
+    });
+    req.on('error', reject);
+    req.on('timeout', function () {
+      req.destroy();
+      reject(new Error('timeout'));
+    });
+  });
+}
+
+/**
+ * 内测账号头像打散：下载差异化图 → 上传 COS → 写回 avatar_url
+ */
+async function diversifyTestAvatars() {
+  const cos = require('../src/services/cos');
+  const users = await db.query(
+    `SELECT id, nickname FROM \`user\` WHERE user_type = 'test' ORDER BY id ASC`
+  );
+  const pool = DIVERSE_AVATAR_POOL.slice();
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    const t = pool[i];
+    pool[i] = pool[j];
+    pool[j] = t;
+  }
+
+  let ok = 0;
+  let fail = 0;
+  const errors = [];
+  for (let i = 0; i < (users || []).length; i++) {
+    const u = users[i];
+    const src = pool[i % pool.length];
+    try {
+      const buf = await downloadImageBuffer(src);
+      if (!buf || buf.length < 800) throw new Error('图太小');
+      const isPng = buf[0] === 0x89 && buf[1] === 0x50;
+      const up = await cos.uploadAvatar(buf, isPng ? 'png' : 'jpg');
+      const url = up && (up.url || up.cdnUrl || up.Location);
+      if (!url) throw new Error('COS 无 URL');
+      await db.execute('UPDATE `user` SET avatar_url = ? WHERE id = ?', [url, u.id]);
+      ok++;
+    } catch (e) {
+      fail++;
+      if (errors.length < 5) errors.push((u.nickname || u.id) + ': ' + e.message);
+      logger.warn('打散头像失败', { userId: u.id, err: e.message });
+    }
+  }
+  return { total: (users || []).length, ok: ok, fail: fail, errors: errors };
+}
+
 /**
  * 建一个局（复用 devtool 的实现）
  */
@@ -1742,7 +1874,19 @@ async function stats() {
   const devtoolService = require('../devtool/service');
   const base = await devtoolService.stats();
   const audit = await auditStats();
-  return Object.assign({}, base, { audit: audit });
+  let ticketPending = 0;
+  try {
+    const row = await db.queryOne(
+      `SELECT COUNT(*) AS c FROM support_ticket WHERE status IN ('pending','processing')`
+    );
+    ticketPending = Number(row && row.c) || 0;
+  } catch (e) {
+    /* 表未迁移时忽略 */
+  }
+  return Object.assign({}, base, {
+    audit: audit,
+    ticket: { pending: ticketPending },
+  });
 }
 
 /* ===========================================================================
@@ -1871,7 +2015,8 @@ async function listDeposits(p) {
   const limit = Math.min(Math.max(Number(p.limit) || 50, 1), 200);
   const offset = Math.max(Number(p.offset) || 0, 0);
 
-  const where = ['1=1'];
+  /* 已取消局不进押金对账列表与存量 KPI */
+  const where = ["f.status <> 'cancelled'"];
   const params = [];
   if (scope) {
     where.push('u.user_type = ?');
@@ -1930,9 +2075,9 @@ async function listDeposits(p) {
     params.concat([limit, offset])
   );
 
-  /* 顶部轻量统计（按 scope，不受 status 筛） */
-  const scopeWhere = scope ? 'u.user_type = ?' : '1=1';
-  const scopeParams = scope ? [scope] : [];
+  /* 顶部统计：永远只算正式用户；内测账号不入账；取消局一律不算。 */
+  const scopeWhere = "u.user_type = 'real' AND f.status <> 'cancelled'";
+  const scopeParams = [];
   const todayIn = await db.queryOne(
     `SELECT COALESCE(SUM(po.amount), 0) AS s
        FROM pay_order po
@@ -1978,6 +2123,46 @@ async function listDeposits(p) {
     scopeParams
   );
 
+  /* 总览参数：存量名义/在持实收/累计退还与扣收、状态分布 */
+  const stock = await db.queryOne(
+    `SELECT
+       COUNT(*) AS flag_n,
+       COALESCE(SUM(f.deposit_amount), 0) AS nominal_sum,
+       COALESCE(SUM(CASE WHEN f.deposit_status IN ('paid','paying','refunding','part_refunded')
+                         THEN f.deposit_paid ELSE 0 END), 0) AS paid_sum,
+       COALESCE(SUM(f.lost_amount), 0) AS lost_sum,
+       COALESCE(SUM(CASE WHEN f.deposit_status = 'none' THEN 1 ELSE 0 END), 0) AS st_none,
+       COALESCE(SUM(CASE WHEN f.deposit_status = 'free' THEN 1 ELSE 0 END), 0) AS st_free,
+       COALESCE(SUM(CASE WHEN f.deposit_status = 'paying' THEN 1 ELSE 0 END), 0) AS st_paying,
+       COALESCE(SUM(CASE WHEN f.deposit_status = 'paid' THEN 1 ELSE 0 END), 0) AS st_paid,
+       COALESCE(SUM(CASE WHEN f.deposit_status = 'refunded' THEN 1 ELSE 0 END), 0) AS st_refunded,
+       COALESCE(SUM(CASE WHEN f.deposit_status = 'part_refunded' THEN 1 ELSE 0 END), 0) AS st_part
+       FROM flag f
+       JOIN \`user\` u ON u.id = f.user_id
+      WHERE ${scopeWhere}`,
+    scopeParams
+  );
+  const refundAll = await db.queryOne(
+    `SELECT COALESCE(SUM(po.refund_amount), 0) AS s
+       FROM pay_order po
+       JOIN flag f ON f.id = po.flag_id
+       JOIN \`user\` u ON u.id = f.user_id
+      WHERE ${scopeWhere}`,
+    scopeParams
+  );
+  const held = await db.queryOne(
+    `SELECT COALESCE(SUM(
+        GREATEST(0, f.deposit_paid - (
+          SELECT COALESCE(SUM(po.refund_amount), 0) FROM pay_order po WHERE po.flag_id = f.id
+        ))
+      ), 0) AS s
+       FROM flag f
+       JOIN \`user\` u ON u.id = f.user_id
+      WHERE ${scopeWhere}
+        AND f.deposit_paid > 0`,
+    scopeParams
+  );
+
   return {
     total: Number(cnt && cnt.c) || 0,
     summary: {
@@ -1985,6 +2170,20 @@ async function listDeposits(p) {
       todayOut: Number(todayOut && todayOut.s) || 0,
       payingCount: Number(payingN && payingN.c) || 0,
       anomalyCount: Number(anomalyN && anomalyN.c) || 0,
+      flagCount: Number(stock && stock.flag_n) || 0,
+      nominalSum: Number(stock && stock.nominal_sum) || 0,
+      paidSum: Number(stock && stock.paid_sum) || 0,
+      heldSum: Number(held && held.s) || 0,
+      refundedSum: Number(refundAll && refundAll.s) || 0,
+      lostSum: Number(stock && stock.lost_sum) || 0,
+      byStatus: {
+        none: Number(stock && stock.st_none) || 0,
+        free: Number(stock && stock.st_free) || 0,
+        paying: Number(stock && stock.st_paying) || 0,
+        paid: Number(stock && stock.st_paid) || 0,
+        refunded: Number(stock && stock.st_refunded) || 0,
+        part_refunded: Number(stock && stock.st_part) || 0,
+      },
     },
     items: (rows || []).map(function (r) {
       const anomaly = depositAnomalyOf(
@@ -2026,6 +2225,197 @@ async function listDeposits(p) {
   };
 }
 
+/* ===========================================================================
+ * 正式用户明细（只读）
+ * ---------------------------------------------------------------------------
+ * 与「内测账号」严格分开：这里不能建局、打卡、改资料、强制结算。
+ * ========================================================================= */
+
+const FLAG_STATUS_TEXT = {
+  prep: '筹备中',
+  running: '进行中',
+  settling: '结算中',
+  success: '成功',
+  failed: '失败',
+  cancelled: '已取消',
+};
+
+/**
+ * GET 正式用户列表（只读）
+ * query: q=  flag=  credit=  sort=  limit=  offset=
+ *   flag: all|running|prep|idle
+ *   credit: all|low|mid|high
+ *   sort: created_desc|created_asc|credit_desc|credit_asc|flags_desc|nick_asc
+ */
+async function listRealUsers(p) {
+  const q = String(p.q || '').trim();
+  const flag = String(p.flag || 'all').trim();
+  const credit = String(p.credit || 'all').trim();
+  const sort = String(p.sort || 'created_desc').trim();
+  const limit = Math.min(Math.max(Number(p.limit) || 50, 1), 200);
+  const offset = Math.max(Number(p.offset) || 0, 0);
+
+  const where = ["u.user_type = 'real'"];
+  const params = [];
+  if (q) {
+    where.push('(u.id LIKE ? OR IFNULL(u.nickname,\'\') LIKE ? OR IFNULL(u.openid,\'\') LIKE ? OR IFNULL(u.bio,\'\') LIKE ?)');
+    const like = '%' + q + '%';
+    params.push(like, like, like, like);
+  }
+  if (credit === 'low') where.push('u.credit_score < 50');
+  else if (credit === 'mid') where.push('u.credit_score >= 50 AND u.credit_score < 80');
+  else if (credit === 'high') where.push('u.credit_score >= 80');
+
+  const activeJoin = `LEFT JOIN flag af ON af.id = (
+         SELECT f.id FROM flag f
+          WHERE f.user_id = u.id AND f.status IN ('prep','running')
+          ORDER BY CASE f.status WHEN 'running' THEN 0 ELSE 1 END, f.created_at DESC
+          LIMIT 1
+       )`;
+
+  if (flag === 'running') where.push("af.status = 'running'");
+  else if (flag === 'prep') where.push("af.status = 'prep'");
+  else if (flag === 'idle') where.push('af.id IS NULL');
+
+  const whereSql = where.join(' AND ');
+  const orderMap = {
+    created_desc: 'u.created_at DESC',
+    created_asc: 'u.created_at ASC',
+    credit_desc: 'u.credit_score DESC, u.created_at DESC',
+    credit_asc: 'u.credit_score ASC, u.created_at DESC',
+    flags_desc: 'flags_total DESC, u.created_at DESC',
+    nick_asc: 'IFNULL(u.nickname,\'\') ASC, u.created_at DESC',
+  };
+  const orderSql = orderMap[sort] || orderMap.created_desc;
+
+  const cnt = await db.queryOne(
+    `SELECT COUNT(*) AS c
+       FROM \`user\` u
+       ${activeJoin}
+      WHERE ${whereSql}`,
+    params
+  );
+
+  const rows = await db.query(
+    `SELECT u.id, u.nickname, u.avatar_url, u.bio, u.credit_score, u.flags_created, u.created_at,
+            COALESCE(fc.cnt, 0) AS flags_total,
+            af.id AS active_flag_id,
+            af.title AS active_flag_title,
+            af.status AS active_flag_status,
+            af.deposit_amount AS active_deposit_amount,
+            af.deposit_paid AS active_deposit_paid,
+            af.deposit_status AS active_deposit_status,
+            (ma.user_id IS NOT NULL) AS is_mp_admin
+       FROM \`user\` u
+       LEFT JOIN (
+         SELECT user_id, COUNT(*) AS cnt FROM flag
+          WHERE status <> 'cancelled'
+          GROUP BY user_id
+       ) fc ON fc.user_id = u.id
+       LEFT JOIN mp_admin ma ON ma.user_id = u.id
+       ${activeJoin}
+      WHERE ${whereSql}
+      ORDER BY ${orderSql}
+      LIMIT ? OFFSET ?`,
+    params.concat([limit, offset])
+  );
+
+  return {
+    total: Number(cnt && cnt.c) || 0,
+    items: (rows || []).map(function (r) {
+      const score = Number(r.credit_score) || 0;
+      return {
+        userId: r.id,
+        nickname: r.nickname || '',
+        avatarUrl: r.avatar_url || '',
+        bio: r.bio || '',
+        creditScore: score,
+        creditTier: R.creditTierOf(score),
+        flagsCreated: Number(r.flags_created) || 0,
+        flagsTotal: Number(r.flags_total) || 0,
+        createdAt: r.created_at,
+        isMpAdmin: !!r.is_mp_admin,
+        activeFlagId: r.active_flag_id || '',
+        activeFlagTitle: r.active_flag_title || '',
+        activeFlagStatus: r.active_flag_status || '',
+        activeFlagStatusText: r.active_flag_status
+          ? (FLAG_STATUS_TEXT[r.active_flag_status] || r.active_flag_status)
+          : '无进行中局',
+        activeDepositAmount: Number(r.active_deposit_amount) || 0,
+        activeDepositPaid: Number(r.active_deposit_paid) || 0,
+        activeDepositStatus: r.active_deposit_status || '',
+        activeDepositStatusText: r.active_deposit_status
+          ? (DEPOSIT_STATUS_TEXT[r.active_deposit_status] || r.active_deposit_status)
+          : '—',
+      };
+    }),
+  };
+}
+
+/**
+ * GET 正式用户详情（只读）—— 基本信息 + 各局摘要
+ */
+async function getRealUserOverview(userId) {
+  if (!userId) throw new BizError(ERR.PARAM, '缺少用户 ID');
+  const u = await db.queryOne(
+    `SELECT id, nickname, avatar_url, bio, credit_score, flags_created, created_at, user_type
+       FROM \`user\` WHERE id = ?`,
+    [userId]
+  );
+  if (!u) throw new BizError(ERR.NOT_FOUND, '用户不存在');
+  if (u.user_type !== 'real') {
+    throw new BizError(ERR.PARAM, '这不是正式用户（请到内测账号页查看）');
+  }
+  const mpAdminRow = await db.queryOne(
+    'SELECT user_id, note FROM mp_admin WHERE user_id = ?',
+    [userId]
+  );
+
+  const flags = await db.query(
+    `SELECT id, title, status, period_days, deposit_amount, deposit_paid, deposit_status,
+            lost_amount, start_date, end_date, settled_at, created_at, result
+       FROM flag
+      WHERE user_id = ?
+        AND status <> 'cancelled'
+      ORDER BY created_at DESC
+      LIMIT 50`,
+    [userId]
+  );
+
+  const score = Number(u.credit_score) || 0;
+  return {
+    userId: u.id,
+    nickname: u.nickname || '',
+    avatarUrl: u.avatar_url || '',
+    bio: u.bio || '',
+    creditScore: score,
+    creditTier: R.creditTierOf(score),
+    flagsCreated: Number(u.flags_created) || 0,
+    createdAt: u.created_at,
+    isMpAdmin: !!(mpAdminRow && mpAdminRow.user_id),
+    mpAdminNote: (mpAdminRow && mpAdminRow.note) || '',
+    flags: (flags || []).map(function (f) {
+      return {
+        flagId: f.id,
+        title: f.title,
+        status: f.status,
+        statusText: FLAG_STATUS_TEXT[f.status] || f.status,
+        periodDays: Number(f.period_days) || 0,
+        depositAmount: Number(f.deposit_amount) || 0,
+        depositPaid: Number(f.deposit_paid) || 0,
+        depositStatus: f.deposit_status,
+        depositStatusText: DEPOSIT_STATUS_TEXT[f.deposit_status] || f.deposit_status,
+        lostAmount: Number(f.lost_amount) || 0,
+        startDate: f.start_date,
+        endDate: f.end_date,
+        settledAt: f.settled_at,
+        createdAt: f.created_at,
+        result: f.result || '',
+      };
+    }),
+  };
+}
+
 module.exports = {
   /* 审核 */
   enqueueAudit,
@@ -2042,6 +2432,7 @@ module.exports = {
   listAccounts,
   updateAccount,
   setAccountAvatar,
+  diversifyTestAvatars,
   createFlag,
   endPrep,
   jumpToLastDay,
@@ -2062,6 +2453,46 @@ module.exports = {
   /* 押金对账 */
   getFlagDeposit,
   listDeposits,
+  listPayErrors,
+  /* 正式用户只读 */
+  listRealUsers,
+  getRealUserOverview,
+  /* 小程序管理员（可切测试号） */
+  listMpAdmins,
+  setMpAdmin,
+  /* 客诉 */
+  listSupportTickets,
+  getSupportTicket,
+  handleSupportTicket,
+  refundSupportTicket,
   /* 其他 */
   stats,
 };
+
+async function listMpAdmins() {
+  return require('../src/services/mpAdmin').listMpAdmins();
+}
+
+async function setMpAdmin(userId, enabled, note) {
+  return require('../src/services/mpAdmin').setMpAdmin(userId, enabled, note);
+}
+
+/* ===========================================================================
+ * 客诉工单（只读列表 + 回复/结案/补退；不改节点）
+ * ========================================================================= */
+async function listSupportTickets(p) {
+  return require('../src/services/supportTicket').listTickets(p || {});
+}
+async function getSupportTicket(id) {
+  return require('../src/services/supportTicket').getTicket(id);
+}
+async function handleSupportTicket(id, p) {
+  return require('../src/services/supportTicket').handleTicket(id, p || {});
+}
+async function refundSupportTicket(id, p) {
+  return require('../src/services/supportTicket').refundTicket(id, p || {});
+}
+
+async function listPayErrors(p) {
+  return require('../src/services/payErrorLog').listPayErrors(p || {});
+}

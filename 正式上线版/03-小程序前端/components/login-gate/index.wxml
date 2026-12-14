@@ -1,0 +1,25 @@
+<!--
+  登录半屏闸门 —— 盖在当前页上，不 navigateTo
+  围观看详情 / 用户主页 OK；立 Flag、留言、点赞等才弹
+-->
+<view class="gate-mask" wx:if="{{visible}}" bindtap="onMask" catchtouchmove="noop">
+  <view class="gate-sheet" catchtap="noop">
+    <view class="gate-handle"></view>
+    <text class="gate-title">登录后继续</text>
+
+    <k-check checked="{{agreed}}" cls="login-check gate-check" bind:change="toggleAgree">
+      <text>我已阅读并同意</text>
+      <text class="em-b" catchtap="goAgreement">《用户协议》</text>
+      <text class="em-b" catchtap="goPrivacy">《隐私政策》</text>
+    </k-check>
+
+    <button class="btn wx block {{agreed ? '' : 'disabled'}}"
+            disabled="{{!agreed || logging}}"
+            bindtap="onLogin">
+      <k-icon name="wechat" color="#FFFFFF" size="36" />
+      <text>{{logging ? '登录中…' : '微信一键登录'}}</text>
+    </button>
+
+    <text class="gate-cancel" bindtap="onClose">先继续围观</text>
+  </view>
+</view>

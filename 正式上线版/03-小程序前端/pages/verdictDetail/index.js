@@ -24,6 +24,7 @@
  *      —— 这里真的调 POST /api/witness/verdict 落库。
  */
 const api = require('../../utils/api');
+const nav = require('../../utils/nav');
 
 Page({
   data: {
@@ -182,19 +183,11 @@ Page({
   },
 
   goPanel() {
-    wx.navigateBack({
-      fail: function () {
-        wx.navigateTo({ url: '/pages/witness/index' });
-      },
-    });
+    nav.safeBack('/pages/witness/index');
   },
 
   onBack() {
-    wx.navigateBack({
-      fail: function () {
-        wx.redirectTo({ url: '/pages/witness/index' });
-      },
-    });
+    nav.safeBack('/pages/witness/index');
   },
 
   noop() {},

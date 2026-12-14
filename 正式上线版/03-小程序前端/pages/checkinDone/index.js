@@ -21,6 +21,7 @@
  */
 const api = require('../../utils/api');
 const { buildFinaleBursts, finaleDurationMs } = require('../../utils/finaleFireworks');
+const nav = require('../../utils/nav');
 
 Page({
   data: {
@@ -137,10 +138,10 @@ Page({
   },
 
   goHome() {
-    wx.switchTab({ url: '/pages/index/index' });
+    nav.goHome();
   },
 
   onBack() {
-    wx.navigateBack();
+    nav.safeBack();
   },
 });

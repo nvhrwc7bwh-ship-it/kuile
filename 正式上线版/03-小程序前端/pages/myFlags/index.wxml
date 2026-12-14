@@ -17,7 +17,7 @@
   <view class="status-bar" style="height:{{statusBarHeight}}px"></view>
 
   <!-- ============ 导航栏：只留返回（2026-12-08：不要「我的记录」标题）============ -->
-  <view class="navbar" style="top:{{statusBarHeight}}px">
+  <view class="navbar" style="top:{{statusBarHeight}}px;height:{{navBarHeight}}px">
     <view class="navbar-back" bindtap="onBack">‹</view>
     <view class="navbar-title"></view>
     <view class="navbar-side" style="margin-right:{{capsuleGap}}px"></view>

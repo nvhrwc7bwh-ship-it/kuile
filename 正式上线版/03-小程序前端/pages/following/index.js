@@ -19,6 +19,7 @@
  *   GET /api/social/following
  */
 const api = require('../../utils/api');
+const nav = require('../../utils/nav');
 
 Page({
   data: {
@@ -94,7 +95,7 @@ Page({
   },
 
   onBack() {
-    wx.navigateBack();
+    nav.safeBack('/pages/square/index');
   },
 });
 

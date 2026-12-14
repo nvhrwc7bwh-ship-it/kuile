@@ -21,14 +21,27 @@
  *   底层红条只作滑动暗示，无删除按钮；过阈值后内容滑出并直接删除。
  * ------------------------------------------------------------------------- */
 
+/* 右侧红条 +「删除」文案（对齐 demo .swipe-del），不要整卡变红 */
 .swipe-under {
   position: absolute;
   top: 0;
   right: 0;
   bottom: 0;
-  left: 0;
+  left: auto;
+  width: 152rpx;
   background: #D9403F;
-  border-radius: 24rpx;
+  border-radius: 0 24rpx 24rpx 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.swipe-under-label {
+  color: #FFFFFF;
+  font-size: 24rpx;
+  font-weight: 650;
+  letter-spacing: 2rpx;
 }
 
 .swipe-content.swipe-out {

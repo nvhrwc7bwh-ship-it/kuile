@@ -1,0 +1,66 @@
+/* 自定义 tabBar：字略大、角标略小，仍压在安全区内 */
+.tab-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 999;
+  display: flex;
+  align-items: flex-start;
+  height: 100rpx;
+  padding-bottom: env(safe-area-inset-bottom);
+  background: #FFFFFF;
+  border-top: 1rpx solid #F0E8E0;
+  box-sizing: content-box;
+}
+
+.tab-item {
+  flex: 1;
+  height: 100rpx;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4rpx;
+  padding-top: 6rpx;
+  box-sizing: border-box;
+}
+
+.tab-icon-wrap {
+  position: relative;
+  width: 52rpx;
+  height: 52rpx;
+}
+
+.tab-icon {
+  width: 52rpx;
+  height: 52rpx;
+  display: block;
+}
+
+.tab-text {
+  font-size: 24rpx;
+  line-height: 1.15;
+  font-weight: 550;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+/* 比原生数字角标更小的红点徽标 */
+.tab-badge {
+  position: absolute;
+  top: -6rpx;
+  right: -14rpx;
+  min-width: 22rpx;
+  height: 22rpx;
+  padding: 0 5rpx;
+  border-radius: 999rpx;
+  background: #FA5151;
+  color: #FFFFFF;
+  font-size: 15rpx;
+  font-weight: 700;
+  line-height: 22rpx;
+  text-align: center;
+  box-sizing: border-box;
+}

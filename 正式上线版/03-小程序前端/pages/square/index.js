@@ -112,6 +112,8 @@ Page({
   },
 
   onShow() {
+    const tabBadge = require('../../utils/tabBadge');
+    tabBadge.syncTabBar(1);
     this.loadList();
     /* 刚在首页发布了招募 → 上面这次重载已经把它拉进来了，清掉标记 */
     const app = getApp();
@@ -288,6 +290,16 @@ Page({
     const key = (e.detail && e.detail.value) ||
       (e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.key);
     if (!key || key === this.data.view) return;
+    const that = this;
+    /* 「关注的人」是登录态内容；游客点它先半屏登录 */
+    if (key === 'follow') {
+      const authGate = require('../../utils/authGate');
+      authGate.requireLogin(function () {
+        that.setData({ view: key, list: [], page: 1, hasMore: true });
+        that.loadList();
+      });
+      return;
+    }
     this.setData({ view: key, list: [], page: 1, hasMore: true });
     this.loadList();
   },
@@ -299,25 +311,28 @@ Page({
     const id = e.currentTarget.dataset.id;
     if (!id) return;
     const that = this;
-    const cur = (this.data.list || []).filter(function (x) { return x.id === id; })[0];
-    if (cur && cur.myLike) {
-      wx.showToast({ title: '已经点过赞了', icon: 'none', duration: 900 });
-      return;
-    }
-    /* 先放一小蓬烟花（反馈靠特效，不再弹 toast） */
-    this.playLikeBurst(e);
-    api.post('/api/social/flags/' + id + '/like', {}).then(function (res) {
-      if (res && res.code === 0) {
-        /* 本地立刻点亮，不必整页重拉 */
-        const list = (that.data.list || []).map(function (item) {
-          if (item.id !== id) return item;
-          return Object.assign({}, item, {
-            myLike: true,
-            likeCount: (Number(item.likeCount) || 0) + 1,
-          });
-        });
-        that.setData({ list: list });
+    const authGate = require('../../utils/authGate');
+    authGate.requireLogin(function () {
+      const cur = (that.data.list || []).filter(function (x) { return x.id === id; })[0];
+      if (cur && cur.myLike) {
+        wx.showToast({ title: '已经点过赞了', icon: 'none', duration: 900 });
+        return;
       }
+      /* 先放一小蓬烟花（反馈靠特效，不再弹 toast） */
+      that.playLikeBurst(e);
+      api.post('/api/social/flags/' + id + '/like', {}).then(function (res) {
+        if (res && res.code === 0) {
+          /* 本地立刻点亮，不必整页重拉 */
+          const list = (that.data.list || []).map(function (item) {
+            if (item.id !== id) return item;
+            return Object.assign({}, item, {
+              myLike: true,
+              likeCount: (Number(item.likeCount) || 0) + 1,
+            });
+          });
+          that.setData({ list: list });
+        }
+      });
     });
   },
 
@@ -351,11 +366,14 @@ Page({
     const id = e.currentTarget.dataset.id;
     if (!id) return;
     const that = this;
-    api.post('/api/social/flags/' + id + '/watch', {}).then(function (res) {
-      if (res && res.code === 0) {
-        wx.showToast({ title: res.msg || '已更新', icon: 'none', duration: 900 });
-        that.loadList();
-      }
+    const authGate = require('../../utils/authGate');
+    authGate.requireLogin(function () {
+      api.post('/api/social/flags/' + id + '/watch', {}).then(function (res) {
+        if (res && res.code === 0) {
+          wx.showToast({ title: res.msg || '已更新', icon: 'none', duration: 900 });
+          that.loadList();
+        }
+      });
     });
   },
 
@@ -365,27 +383,34 @@ Page({
     const rid = e.currentTarget.dataset.rid;
     if (!rid) return;
     const that = this;
-    api.post('/api/witness/recruit/apply', { recruitId: rid }).then(function (res) {
-      if (res && res.code === 0) {
-        wx.showToast({ title: '报名成功', icon: 'none' });
-        that.loadList();
-      }
+    const authGate = require('../../utils/authGate');
+    authGate.requireLogin(function () {
+      api.post('/api/witness/recruit/apply', { recruitId: rid }).then(function (res) {
+        if (res && res.code === 0) {
+          wx.showToast({ title: '报名成功', icon: 'none' });
+          that.loadList();
+        }
+      });
     });
   },
 
   /* ---------------- 跳转 ---------------- */
 
   goFlag(e) {
+    /* 围观可进目标详情；点赞/留言/监督等才要登录 */
     const id = e.currentTarget.dataset.id;
     if (!id) return;
     wx.navigateTo({ url: '/pages/flag/index?id=' + id });
   },
 
   goCreate() {
-    wx.navigateTo({ url: '/pages/create/index' });
+    const authGate = require('../../utils/authGate');
+    authGate.requireLogin(function () {
+      wx.navigateTo({ url: '/pages/create/index' });
+    });
   },
 
-  /** 搜索用户 —— 找 ID / 昵称（海报上印的 ID 就是靠这个入口找到人的） */
+  /** 搜索用户 —— 找 ID / 昵称（浏览，不强制登录） */
   goSearch() {
     wx.navigateTo({ url: '/pages/userSearch/index' });
   },

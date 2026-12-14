@@ -17,26 +17,27 @@
     不要在这一页另起一套（比如 .user-card / .u-avatar），那会让两个页面长得不一样。
 -->
 <page-meta page-style="background-color:{{pageBg}};"></page-meta>
-<view class="page {{themeClass}}">
+<view class="page tab-page {{themeClass}}">
 
   <view class="status-bar" style="height:{{statusBarHeight}}px"></view>
 
   <!-- ============ 导航栏 ============
        ⚠️ 2026-12-07：删掉右上角「管理后台」和「编辑资料」。
           编辑资料改到点头像进入（头像右下角铅笔徽标）。 -->
-  <view class="navbar navbar-big" style="top:{{statusBarHeight}}px">
+  <view class="navbar navbar-big" style="top:{{statusBarHeight}}px;height:{{navBarHeight}}px">
     <text class="navbar-brand">我的</text>
     <view class="navbar-action" style="margin-right:{{capsuleGap}}px"></view>
   </view>
 
   <block wx:if="{{user}}">
 
-    <!-- ============ ① 资料卡 ============ -->
+    <!-- ============ ① 资料卡 ============
+         游客也走同一套版式：狗头 +「围观群众」；改资料等实质操作再半屏登录 -->
     <view class="card me-card">
       <view class="me-top">
-        <!-- 头像：点头像进「编辑资料」
+        <!-- 头像：点头像进「编辑资料」（游客 → 先登录）
              ⚠️ 2026-12-07：右上角铅笔删掉后，入口挪回头像 ——
-                右下角小铅笔徽标提示可点。 -->
+                右下角小铅笔徽标提示可点。游客不显示铅笔。 -->
         <view class="me-ava" bindtap="goEditProfile">
           <!-- 头像：服务器上有头像就显示图，没有就显示原来的首字 -->
           <image wx:if="{{user.avatar}}"
@@ -44,7 +45,7 @@
                  src="{{user.avatar}}"
                  mode="aspectFill" />
           <view wx:else class="avatar avatar-xl avatar-ring">{{user.initial}}</view>
-          <view class="me-ava-cam">
+          <view class="me-ava-cam" wx:if="{{!guest}}">
             <k-icon name="pencil" color="#FFFFFF" size="20" />
           </view>
         </view>
@@ -158,6 +159,38 @@
         <text class="section-title">功能</text>
       </view>
       <view class="list sparse">
+        <!-- 小程序管理员：切测试号 / 切回微信 -->
+        <view class="row tap" wx:if="{{canSwitchTest && !isSwitchedTest}}" bindtap="openSwitchSheet">
+          <view class="row-icon">
+            <k-icon name="users" color="{{themeInk}}" size="28" />
+          </view>
+          <view class="row-main">
+            <text class="row-title">切换测试号</text>
+            <text class="row-sub">用内测账号体验打卡 / 见证等</text>
+          </view>
+          <k-icon name="chevR" color="{{themeInk4}}" size="26" />
+        </view>
+        <view class="row tap" wx:if="{{isSwitchedTest}}" bindtap="switchBackAdmin">
+          <view class="row-icon">
+            <k-icon name="users" color="{{themeInk}}" size="28" />
+          </view>
+          <view class="row-main">
+            <text class="row-title">切回我的微信</text>
+            <text class="row-sub">当前测试号 {{switchedAccountNo || '—'}} · 再点可换号</text>
+          </view>
+          <k-icon name="chevR" color="{{themeInk4}}" size="26" />
+        </view>
+        <view class="row tap" wx:if="{{isSwitchedTest}}" bindtap="openSwitchSheet">
+          <view class="row-icon">
+            <k-icon name="users" color="{{themeInk}}" size="28" />
+          </view>
+          <view class="row-main">
+            <text class="row-title">换一个测试号</text>
+            <text class="row-sub">不停在测试号之间切换</text>
+          </view>
+          <k-icon name="chevR" color="{{themeInk4}}" size="26" />
+        </view>
+
         <view class="row tap" bindtap="goFollowing">
           <view class="row-icon">
             <k-icon name="users" color="{{themeInk}}" size="28" />
@@ -191,26 +224,18 @@
           <k-icon name="chevR" color="{{themeInk4}}" size="26" />
         </view>
 
-        <view class="row tap" bindtap="openThemePicker">
-          <view class="row-icon row-icon-brand">
-            <k-icon name="sparkle" color="{{themeBrand}}" size="28" />
-          </view>
-          <view class="row-main">
-            <text class="row-title">配色风格</text>
-            <text class="row-sub">当前：{{themeLabel}}</text>
-          </view>
-          <k-icon name="chevR" color="{{themeInk4}}" size="26" />
-        </view>
       </view>
 
     </view>
 
-    <!-- ============ ⑤ 法律与安全（默认折叠，点开再看）============ -->
+    <!-- ============ ⑤ 法律与安全（标题同「功能」，默认折叠）============ -->
     <view class="section">
-      <view class="fold {{legalOpen ? 'fold-open' : ''}}">
-        <view class="fold-btn" bindtap="toggleLegal">
-          <text>法律与安全</text>
-          <k-icon name="chevR" color="#B3A79A" size="26" />
+      <view class="fold legal-fold {{legalOpen ? 'fold-open' : ''}}">
+        <view class="section-head legal-fold-head" bindtap="toggleLegal">
+          <text class="section-title">法律与安全</text>
+          <view class="legal-fold-chev {{legalOpen ? 'open' : ''}}">
+            <k-icon name="chevR" color="#B3A79A" size="26" />
+          </view>
         </view>
         <view class="fold-body">
           <view class="fold-inner">
@@ -261,24 +286,23 @@
                 </view>
                 <k-icon name="chevR" color="#B3A79A" size="26" />
               </view>
-              <view class="row tap" bindtap="goLogout">
+              <view class="row tap" wx:if="{{guest}}" bindtap="goLogin">
+                <view class="row-icon">
+                  <k-icon name="wechat" color="#1C1613" size="28" />
+                </view>
+                <view class="row-main">
+                  <text class="row-title">微信一键登录</text>
+                  <text class="row-sub">登录后同步信用与记录</text>
+                </view>
+                <k-icon name="chevR" color="#B3A79A" size="26" />
+              </view>
+              <view class="row tap" wx:else bindtap="goLogout">
                 <view class="row-icon">
                   <k-icon name="logout" color="#1C1613" size="28" />
                 </view>
                 <view class="row-main">
                   <text class="row-title">退出当前账号</text>
                   <text class="row-sub">退出后需要重新登录</text>
-                </view>
-                <k-icon name="chevR" color="#B3A79A" size="26" />
-              </view>
-              <!-- ⚠️ 切换账号（内部工具 · 上线前删掉） -->
-              <view class="row tap" wx:if="{{showSwitchAccount}}" bindtap="goSwitchAccount">
-                <view class="row-icon">
-                  <k-icon name="refresh" color="#1C1613" size="28" />
-                </view>
-                <view class="row-main">
-                  <text class="row-title">切换账号</text>
-                  <text class="row-sub">内测工具 · 快速切换测试账号</text>
                 </view>
                 <k-icon name="chevR" color="#B3A79A" size="26" />
               </view>
@@ -380,4 +404,30 @@
                 delta="{{creditPop.delta}}"
                 delta-text="{{creditPop.deltaText}}"
                 bind:ack="onCreditPopAck" />
+
+  <!-- 选择测试号半屏 -->
+  <k-sheet visible="{{showSwitchSheet}}" title="切换测试号" sub="只签发测试号登录态，不会动正式用户数据"
+           bind:close="closeSwitchSheet" scrollable="1">
+    <view class="loading-text" wx:if="{{testLoading}}">加载中…</view>
+    <view class="list" wx:elif="{{testAccounts.length}}">
+      <view class="row tap" wx:for="{{testAccounts}}" wx:key="accountNo"
+            data-no="{{item.accountNo}}" bindtap="pickTestAccount">
+        <view class="row-icon">
+          <image wx:if="{{item.avatarUrl}}" class="avatar avatar-sm" src="{{item.avatarUrl}}" mode="aspectFill" />
+          <k-icon wx:else name="user" color="#1C1613" size="28" />
+        </view>
+        <view class="row-main">
+          <text class="row-title">{{item.label}}</text>
+          <text class="row-sub">信用 {{item.creditScore}}</text>
+        </view>
+        <k-icon name="chevR" color="#B3A79A" size="26" />
+      </view>
+    </view>
+    <view class="empty-record" wx:else>
+      <text class="empty-t">还没有测试号</text>
+      <text class="empty-s">先到网页后台「明细（内测）」生成测试账号</text>
+    </view>
+  </k-sheet>
+
+  <k-login-gate id="loginGate" />
 </view>

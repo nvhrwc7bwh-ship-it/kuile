@@ -21,7 +21,7 @@
   <view class="status-bar" style="height:{{statusBarHeight}}px"></view>
 
   <!-- 导航（demo: navRow('搜索用户')） -->
-  <view class="navbar" style="top:{{statusBarHeight}}px">
+  <view class="navbar" style="top:{{statusBarHeight}}px;height:{{navBarHeight}}px">
     <view class="navbar-back" bindtap="onBack">‹</view>
     <text class="navbar-title">搜索用户</text>
     <view class="navbar-back"></view>
@@ -69,4 +69,6 @@
   </block>
 
   <view class="loading-text" wx:if="{{loading}}">搜索中…</view>
+
+  <k-login-gate id="loginGate" />
 </view>

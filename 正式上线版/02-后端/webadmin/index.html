@@ -33,38 +33,57 @@
   *{box-sizing:border-box}
   body{margin:0;background:var(--bg);color:var(--txt);
        font:14px/1.6 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif}
-  button{font:inherit;cursor:pointer;border:0;border-radius:6px;padding:8px 14px;
-         background:var(--card2);color:var(--txt)}
-  button:hover{filter:brightness(1.15)}
+  button{font:inherit;cursor:pointer;border:0;border-radius:6px;padding:6px 12px;
+         background:var(--card2);color:var(--txt);line-height:1.4;white-space:nowrap}
+  button:hover{filter:brightness(1.12)}
   button.primary{background:var(--acc);color:#fff}
   button.ok{background:var(--ok);color:#062}
   button.err{background:var(--err);color:#fff}
+  button.warn{background:var(--warn);color:#1a1200}
   button.ghost{background:transparent;border:1px solid var(--line)}
   button:disabled{opacity:.45;cursor:not-allowed}
+  button.sm{padding:4px 10px;font-size:12px;border-radius:5px}
+  button.xs{padding:2px 8px;font-size:12px;border-radius:5px;line-height:1.5}
   input,select,textarea{font:inherit;background:var(--card2);color:var(--txt);
-       border:1px solid var(--line);border-radius:6px;padding:7px 10px;width:100%}
+       border:1px solid var(--line);border-radius:6px;padding:6px 10px;width:100%;line-height:1.4}
   textarea{min-height:60px;resize:vertical}
   label{display:block;font-size:12px;color:var(--dim);margin-bottom:4px}
 
-  .wrap{max-width:1200px;margin:0 auto;padding:16px}
-  header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;
-         padding:12px 16px;background:var(--card);border-bottom:1px solid var(--line);
+  .wrap{max-width:1280px;margin:0 auto;padding:12px 16px 28px}
+  header{display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+         padding:10px 16px;background:var(--card);border-bottom:1px solid var(--line);
          position:sticky;top:0;z-index:10}
-  header h1{font-size:16px;margin:0;font-weight:600}
-  header .sp{flex:1}
-  .pill{font-size:12px;padding:3px 9px;border-radius:99px;background:var(--card2);
-        border:1px solid var(--line);color:var(--dim)}
+  header h1{font-size:15px;margin:0;font-weight:600;letter-spacing:.02em}
+  header .sp{flex:1;min-width:8px}
+  header button{padding:4px 10px;font-size:12px}
+  .pill{font-size:12px;padding:2px 8px;border-radius:99px;background:var(--card2);
+        border:1px solid var(--line);color:var(--dim);line-height:1.5}
   .pill.ok{color:var(--ok);border-color:var(--ok)}
   .pill.err{color:var(--err);border-color:var(--err)}
   .pill.warn{color:var(--warn);border-color:var(--warn)}
 
-  .tabs{display:flex;gap:6px;flex-wrap:wrap;margin:14px 0}
-  .tabs button{background:transparent;border:1px solid var(--line)}
+  .tabs{display:flex;gap:4px;flex-wrap:wrap;margin:10px 0 14px;padding:3px;
+        background:var(--card);border:1px solid var(--line);border-radius:10px}
+  .tabs button{background:transparent;border:1px solid transparent;padding:5px 11px;
+               font-size:13px;border-radius:7px;color:var(--dim)}
+  .tabs button:hover{color:var(--txt);background:var(--card2)}
   .tabs button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+  .tabs button.on:hover{filter:none;color:#fff}
 
   .card{background:var(--card);border:1px solid var(--line);border-radius:10px;
-        padding:16px;margin-bottom:14px}
-  .card h2{margin:0 0 12px;font-size:14px;font-weight:600}
+        padding:14px 16px;margin-bottom:12px}
+  .card h2{margin:0 0 8px;font-size:13px;font-weight:600;letter-spacing:.01em}
+  .card-hd{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+  .card-hd h2{margin:0}
+  .card-hd .hint{margin:0;flex:1;min-width:160px;line-height:1.45}
+  .card-hd .sp{flex:1;min-width:8px}
+  .toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+  .toolbar .sp{flex:1;min-width:8px}
+  .toolbar label{margin:0;white-space:nowrap}
+  .toolbar select,.toolbar input{width:auto}
+  .w-search{width:220px;max-width:100%}
+  .w-sm{width:118px;max-width:100%}
+  .w-md{width:148px;max-width:100%}
   .grid{display:grid;gap:12px}
   .g2{grid-template-columns:repeat(auto-fit,minmax(230px,1fr))}
   .g3{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
@@ -74,22 +93,29 @@
   .stat .t{font-size:12px;color:var(--dim)}
 
   table{width:100%;border-collapse:collapse;font-size:13px}
-  th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
-  th{color:var(--dim);font-weight:600;font-size:12px}
+  th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+  th{color:var(--dim);font-weight:600;font-size:12px;white-space:nowrap}
   tr:hover td{background:rgba(255,255,255,.02)}
   .scroll{overflow-x:auto}
+  .num,.ta-r{text-align:right;font-variant-numeric:tabular-nums}
+  .ta-c{text-align:center}
+  .mono{font-family:ui-monospace,Consolas,monospace;font-size:11px}
 
   .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-  .hint{font-size:12px;color:var(--dim);margin-top:6px}
+  .hint{font-size:12px;color:var(--dim);margin-top:6px;line-height:1.45}
+  .pager{display:flex;align-items:center;justify-content:space-between;gap:10px;
+         flex-wrap:wrap;margin-top:8px;font-size:12px;color:var(--dim)}
   .warnbox{background:rgba(245,166,35,.08);border:1px solid var(--warn);
-           border-radius:8px;padding:10px 12px;font-size:13px;color:#f0c674;margin-bottom:12px}
+           border-radius:8px;padding:8px 12px;font-size:12px;color:#f0c674;margin-bottom:10px}
+  .sec-gap{height:10px}
 
   #login{position:fixed;inset:0;background:var(--bg);display:flex;
          align-items:center;justify-content:center;z-index:100}
-  #login .box{width:340px;background:var(--card);border:1px solid var(--line);
-              border-radius:12px;padding:24px}
-  #login h1{font-size:18px;margin:0 0 6px}
-  #login p{color:var(--dim);font-size:12px;margin:0 0 18px}
+  #login .box{width:min(360px,92vw);background:var(--card);border:1px solid var(--line);
+              border-radius:12px;padding:22px 24px;text-align:center}
+  #login h1{font-size:17px;margin:0 0 6px}
+  #login p{color:var(--dim);font-size:12px;margin:0 0 16px}
+  #login input{text-align:left}
 
   #modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;
          align-items:center;justify-content:center;z-index:90}
@@ -113,23 +139,23 @@
   .photos{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
   .photos img{width:120px;height:120px;object-fit:cover;border-radius:8px;
               border:1px solid var(--line);background:#000;cursor:zoom-in}
-  .empty{color:var(--dim);text-align:center;padding:30px;font-size:13px}
+  .empty{color:var(--dim);text-align:center;padding:28px 16px;font-size:13px}
   .thumb{width:44px;height:44px;object-fit:cover;border-radius:6px;background:#000;
          border:1px solid var(--line);cursor:zoom-in}
 
   /* ===================================================================
    * 总览页：指标卡片
    * =================================================================== */
-  .kpi-grid{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(132px,1fr))}
-  .kpi{background:var(--card2);border:1px solid var(--line);border-radius:10px;
-       padding:12px 14px;position:relative;overflow:hidden}
+  .kpi-grid{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(118px,1fr))}
+  .kpi{background:var(--card2);border:1px solid var(--line);border-radius:8px;
+       padding:10px 12px;position:relative;overflow:hidden}
   .kpi::before{content:'';position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--acc)}
   .kpi.ok::before{background:var(--ok)}
   .kpi.warn::before{background:var(--warn)}
   .kpi.err::before{background:var(--err)}
-  .kpi .n{font-size:24px;font-weight:700;line-height:1.2;font-variant-numeric:tabular-nums}
+  .kpi .n{font-size:20px;font-weight:700;line-height:1.2;font-variant-numeric:tabular-nums}
   .kpi .t{font-size:12px;color:var(--dim);margin-top:2px}
-  .kpi .s{font-size:11px;color:var(--dim);margin-top:2px}
+  .kpi .s{font-size:11px;color:var(--dim);margin-top:2px;opacity:.9}
 
   /* 状态分布条 */
   .dist{display:flex;height:26px;border-radius:6px;overflow:hidden;border:1px solid var(--line);
@@ -202,12 +228,20 @@
    * 打卡列：药丸（已打卡 / 待打卡）+ 一个小按钮（打卡 / 查看详情）
    * 见证列：待见证本身就是个按钮 —— 点一下直接跳快速见证
    * =================================================================== */
-  .cell-act{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-  button.xs{padding:2px 8px;font-size:12px;border-radius:5px;line-height:1.5}
-  button.pill{padding:3px 9px;font-size:12px;border-radius:99px;
+  .cell-act{display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap}
+  button.pill{padding:2px 8px;font-size:12px;border-radius:99px;
              background:var(--card2);border:1px solid var(--line);color:var(--dim)}
   button.pill.warn{color:var(--warn);border-color:var(--warn);background:transparent}
   button.pill.warn:hover{background:rgba(245,166,35,.12)}
+  .tabs button.ghost.on,.toolbar button.ghost.on,.row button.ghost.on{
+    background:var(--acc);border-color:var(--acc);color:#fff}
+  button.btn-flag{min-width:4.6em;padding:4px 8px;font-size:12px;text-align:center}
+  button.btn-flag.done{background:rgba(46,204,113,.16);border:1px solid rgba(46,204,113,.45);
+                       color:#1f9d57}
+  html[data-theme="light"] button.btn-flag.done{background:rgba(31,157,87,.12);
+                       border-color:rgba(31,157,87,.4);color:#1a7a45}
+  code.id-short{cursor:pointer;border-bottom:1px dashed var(--dim)}
+  code.id-short:hover{color:var(--acc);border-bottom-color:var(--acc)}
 
   /* 结果卡 */
   .result-card{background:var(--card2);border:1px solid var(--line);border-radius:10px;
@@ -228,7 +262,7 @@
     <p>内部管理用。请输入后台密码。</p>
     <input id="pwd" type="password" placeholder="后台密码" autocomplete="current-password">
     <div style="height:12px"></div>
-    <button class="primary" id="btnLogin" style="width:100%">进入后台</button>
+    <button class="primary" id="btnLogin" style="width:100%;margin-top:4px">进入后台</button>
     <div class="hint" id="loginErr" style="color:var(--err)"></div>
   </div>
 </div>
@@ -253,123 +287,108 @@
      *      素材库这套「二次转发」没人用。
      -->
     <div class="tabs">
-      <button class="on" data-tab="overviewReal">正式用户总览</button>
-      <button data-tab="overviewTest">内测账户总览</button>
-      <button data-tab="audit">人工审核</button>
-      <button data-tab="accounts">内测账号</button>
-      <button data-tab="history">审核历史</button>
+      <button class="on" data-tab="overviewReal">总览（正式）</button>
+      <button data-tab="overviewTest">总览（内测）</button>
+      <button data-tab="usersReal">明细（正式）</button>
+      <button data-tab="accounts">明细（内测）</button>
       <button data-tab="deposit">押金流水</button>
+      <button data-tab="audit">人工审核</button>
+      <button data-tab="history">审核历史</button>
+      <button data-tab="tickets">客诉</button>
     </div>
 
-    <!-- ================= 模块 0-A：正式用户总览 =================
-     * ⚠️ 2026-12-07：从原来那个「上下两块的总览」里拆出来，变成独立页面。
-     *   数据口径：user_type = 'real'（微信真实用户）。
-     *   —— 正式上线后日常盯的就是这块。
-     * ============================================ -->
+    <!-- ================= 模块 0-A：正式用户总览 ================= -->
     <div id="tab-overviewReal">
       <div class="card">
-        <h2>正式用户</h2>
-        <div class="hint" style="margin-bottom:12px">
-          微信真实用户（user_type = real）—— 正式上线后日常盯的就是这块。
+        <div class="card-hd">
+          <h2>用户与局</h2>
+          <div class="hint">正式用户 · user_type = real</div>
         </div>
         <div class="kpi-grid" id="kpiRealFlags"></div>
       </div>
 
       <div class="card">
-        <h2>今日打卡</h2>
-        <div class="hint" style="margin-bottom:12px">
-          按【局】算：已打卡 + 没打卡 = 进行中的局数。
+        <div class="card-hd">
+          <h2>今日打卡</h2>
+          <div class="hint">按局：已打卡 + 未打卡 = 进行中局数</div>
         </div>
         <div class="kpi-grid" id="kpiRealToday"></div>
       </div>
 
       <div class="card">
-        <h2>失败原因分类</h2>
-        <div class="hint" style="margin-bottom:12px">
-          按结算原因归类，一个局只归一类：异议 &gt; 作弊 &gt; 断卡 &gt; 未达标 &gt; 缺数据 &gt; 其它。
+        <div class="card-hd">
+          <h2>失败原因</h2>
+          <div class="hint">一局一类：异议 &gt; 作弊 &gt; 断卡 &gt; 未达标 &gt; 缺数据 &gt; 其它</div>
         </div>
         <div class="kpi-grid" id="kpiRealFail"></div>
       </div>
     </div>
 
-    <!-- ================= 模块 0-B：内测账户总览 =================
-     * ⚠️ 2026-12-07：同上，独立页面，数据口径 user_type = 'test'。
-     * ============================================ -->
+    <!-- ================= 模块 0-B：内测总览 ================= -->
     <div id="tab-overviewTest" class="hidden">
       <div class="card">
-        <h2>内测账号</h2>
-        <div class="hint" style="margin-bottom:12px">
-          测试账号（user_type = test）—— 内测阶段的假用户，数据不污染正式用户。
+        <div class="card-hd">
+          <h2>用户与局</h2>
+          <div class="hint">内测账号 · user_type = test · 不污染正式数据</div>
         </div>
         <div class="kpi-grid" id="kpiTestFlags"></div>
       </div>
 
       <div class="card">
-        <h2>今日打卡</h2>
-        <div class="hint" style="margin-bottom:12px">
-          按【局】算：已打卡 + 没打卡 = 进行中的局数。
+        <div class="card-hd">
+          <h2>今日打卡</h2>
+          <div class="hint">按局：已打卡 + 未打卡 = 进行中局数</div>
         </div>
         <div class="kpi-grid" id="kpiTestToday"></div>
       </div>
 
       <div class="card">
-        <h2>失败原因分类</h2>
-        <div class="hint" style="margin-bottom:12px">
-          按结算原因归类，一个局只归一类：异议 &gt; 作弊 &gt; 断卡 &gt; 未达标 &gt; 缺数据 &gt; 其它。
+        <div class="card-hd">
+          <h2>失败原因</h2>
+          <div class="hint">一局一类：异议 &gt; 作弊 &gt; 断卡 &gt; 未达标 &gt; 缺数据 &gt; 其它</div>
         </div>
         <div class="kpi-grid" id="kpiTestFail"></div>
       </div>
     </div>
 
-    <!-- ================= 模块 1：人工审核 =================
-     * ⚠️ 2026-12-07 大改：
-     *   ① 展示【全部待审条目】—— 原来默认按类型分开三个按钮，
-     *      现在「全部待审」是默认视图，类型筛选只是可选的过滤器。
-     *   ② 加了【审核原因】列（异议 / 作弊 / 存疑 / AI 判定错误）
-     *   ③ 加了【用户名】【打卡天数】【押金】【信用分】【提交时间】列
-     *   ④ 支持【筛选】和【排序】
-     * ============================================ -->
-    <div id="tab-audit">
+    <!-- ================= 模块 1：人工审核 ================= -->
+    <div id="tab-audit" class="hidden">
       <div class="card">
-        <div class="row">
-          <button class="ghost on" id="btnPendingAll">全部待审</button>
-          <button class="ghost" id="btnPendingObjection">异议</button>
-          <span style="width:12px"></span>
-          <label style="margin:0">审核原因</label>
-          <select id="selAuditReason" style="width:auto;min-width:120px">
+        <div class="toolbar">
+          <button class="ghost sm on" id="btnPendingAll">全部待审</button>
+          <label>原因</label>
+          <select id="selAuditReason" class="w-sm">
             <option value="">全部</option>
             <option value="objection">异议</option>
             <option value="cheat">作弊</option>
             <option value="doubt">存疑</option>
           </select>
-          <label style="margin:0">排序</label>
-          <select id="selAuditSort" style="width:auto;min-width:130px">
+          <label>排序</label>
+          <select id="selAuditSort" class="w-md">
             <option value="oldest">最久未处理</option>
             <option value="newest">最新提交</option>
             <option value="reason">按审核原因</option>
           </select>
-          <span class="sp" style="flex:1"></span>
-          <button class="ghost" id="btnResync" title="把该审但漏入队的记录补进来">补扫待审</button>
         </div>
-        <div class="hint" id="auditHint">审核时机：先发后审。审核单元是「单条打卡」—— 多人对同一条打卡提的异议会聚合成一行，看一次照片、判一次，结果同步给所有异议人。</div>
+        <div class="hint" id="auditHint" style="margin-top:0">自动入队，先发后审；同条打卡多异议合成一行。用「原因 / 排序」筛选即可。</div>
       </div>
 
       <div class="card">
-        <h2>待审列表</h2>
+        <div class="card-hd"><h2>待审列表</h2></div>
         <div class="scroll">
           <table>
             <thead>
               <tr>
-                <th style="width:90px">类型</th>
-                <th style="width:96px">审核原因</th>
-                <th style="width:110px">编号</th>
-                <th>内容摘要</th>
-                <th style="width:110px">用户名</th>
-                <th style="width:88px">打卡天数</th>
-                <th style="width:82px">押金</th>
-                <th style="width:66px">信用分</th>
-                <th style="width:130px">提交时间</th>
-                <th style="width:80px">操作</th>
+                <th style="width:80px">类型</th>
+                <th style="width:80px">原因</th>
+                <th style="width:100px">编号</th>
+                <th>摘要</th>
+                <th style="width:100px">用户</th>
+                <th class="ta-c" style="width:72px">天数</th>
+                <th class="ta-r" style="width:72px">押金</th>
+                <th class="ta-c" style="width:60px">信用</th>
+                <th style="width:120px">提交</th>
+                <th class="ta-c" style="width:64px">操作</th>
               </tr>
             </thead>
             <tbody id="pendingBody"></tbody>
@@ -401,45 +420,72 @@
      * ============================================ -->
     <div id="tab-accounts" class="hidden">
       <!-- ⚠️ 临时测试 · 用完删（整块 + 脚本 TMP_SETTLE + 三条 /flags/:id/jump-* 路由） -->
-      <div class="card" style="margin-bottom:14px;border:2px dashed #FF6B00;background:rgba(255,107,0,.06)">
-        <div class="row" style="align-items:center;gap:10px;flex-wrap:wrap">
-          <b style="color:#FF6B00;font-size:14px">临时 · 结算快进（用完删）</b>
-          <select id="tmpSettleFlag" style="min-width:260px;flex:1"></select>
-          <button class="warn" type="button" id="btnTmpJump">快进末日</button>
-          <button class="primary" type="button" id="btnTmpJumpSettle">一键结算</button>
-          <button class="ghost" type="button" id="btnTmpForceSettle">强制结算</button>
-          <button class="ghost" type="button" id="btnTmpDeposit">查看押金</button>
+      <div class="card" style="border-style:dashed;border-color:#FF6B00;background:rgba(255,107,0,.06)">
+        <div class="toolbar" style="margin-bottom:6px">
+          <b style="color:#FF6B00;font-size:12px">临时 · 结算快进</b>
+          <select id="tmpSettleFlag" style="min-width:200px;flex:1"></select>
+          <button class="warn sm" type="button" id="btnTmpJump">快进末日</button>
+          <button class="primary sm" type="button" id="btnTmpJumpSettle">一键结算</button>
+          <button class="ghost sm" type="button" id="btnTmpForceSettle">强制结算</button>
+          <button class="ghost sm" type="button" id="btnTmpDeposit">押金</button>
         </div>
-        <div class="hint" style="margin-top:8px">
-          打开本页后先「刷新」账号列表，下拉会列出有当前局/筹备局的测试号。
-          一键=补齐历史+末日通过+强制结算。<b>无素材库也能用</b>（自动写占位体重）。正式用户局请勿点。
-        </div>
+        <div class="hint" style="margin:0">先刷新账号列表；一键=补历史+末日通过+强制结算。正式用户局勿点。</div>
       </div>
 
       <div class="card">
-        <div class="row">
-          <h2 style="margin:0">内测账号</h2>
-          <span class="sp" style="flex:1"></span>
+        <div class="toolbar">
+          <h2 style="margin:0">明细（内测）</h2>
+          <div class="hint" style="margin:0;flex:1;min-width:140px">点昵称 / 签名 / 信用 / 头像 / 备注可改</div>
           <span class="kv" id="accCount"></span>
-          <button class="ghost" id="btnRefreshAcc">刷新</button>
+          <button class="ghost sm" id="btnDiversifyAvatars" title="换成风格差异更大的头像">打散头像</button>
+          <button class="ghost sm" id="btnRefreshAcc">刷新</button>
         </div>
-        <div class="hint" style="margin-top:6px;margin-bottom:12px">
-          点<b>昵称</b>、<b>签名</b>、<b>信用分</b>、<b>头像</b>、<b>备注</b>都能直接改 —— 改完自动保存。
-          「立FLAG」给这个号建一局；建好后落在<b>筹备期</b>，点「结束筹备期」让它正式开始。
+        <div class="toolbar">
+          <input id="accQ" class="w-search" placeholder="搜昵称 / 编号 / 备注">
+          <label>局</label>
+          <select id="accFlag" class="w-sm">
+            <option value="all">全部</option>
+            <option value="running">进行中</option>
+            <option value="prep">筹备中</option>
+            <option value="idle">无局</option>
+            <option value="active">已立</option>
+          </select>
+          <label>打卡</label>
+          <select id="accCheckin" class="w-sm">
+            <option value="all">全部</option>
+            <option value="done">已打卡</option>
+            <option value="none">待打卡</option>
+            <option value="pending">打卡待审</option>
+          </select>
+          <label>信用</label>
+          <select id="accCredit" class="w-sm">
+            <option value="all">全部</option>
+            <option value="low">&lt;50</option>
+            <option value="mid">50–79</option>
+            <option value="high">≥80</option>
+          </select>
+          <label>排序</label>
+          <select id="accSort" class="w-md">
+            <option value="no_asc">编号 ↑</option>
+            <option value="credit_desc">信用 ↓</option>
+            <option value="credit_asc">信用 ↑</option>
+            <option value="nick_asc">昵称 A–Z</option>
+            <option value="flags_desc">局数 ↓</option>
+          </select>
         </div>
         <div class="scroll">
           <table>
             <thead>
               <tr>
-                <th style="width:56px">头像</th>
-                <th style="width:120px">昵称</th>
-                <th style="width:150px">签名</th>
-                <th style="width:66px">信用分</th>
-                <th style="width:210px">当前局</th>
-                <th style="width:84px">打卡</th>
-                <th style="width:84px">见证</th>
-                <th style="width:80px">立FLAG</th>
-                <th style="width:160px">备注</th>
+                <th class="ta-c" style="width:52px">头像</th>
+                <th style="width:110px">昵称</th>
+                <th style="width:140px">签名</th>
+                <th class="ta-c" style="width:56px">信用</th>
+                <th style="width:200px">当前局</th>
+                <th class="ta-c" style="width:88px">打卡</th>
+                <th class="ta-c" style="width:72px">见证</th>
+                <th class="ta-c" style="width:72px">立FLAG</th>
+                <th style="width:140px">备注</th>
               </tr>
             </thead>
             <tbody id="accBody"></tbody>
@@ -448,25 +494,74 @@
       </div>
     </div>
 
-    <!-- ================= 审核历史 =================
-     * ⚠️ 2026-12-07：加了【审核人 ID】和【审核人姓名】两列。
-     *   ID 是给排查用的，姓名是给人看的 —— 两个都要。
-     * ============================================ -->
-    <div id="tab-history" class="hidden">
+    <!-- ================= 客诉 ================= -->
+    <div id="tab-tickets" class="hidden">
       <div class="card">
-        <h2>审核历史（可追溯）</h2>
+        <div class="toolbar">
+          <h2 style="margin:0">客诉</h2>
+          <div class="hint" style="margin:0;flex:1;min-width:160px">回复 / 结案；扣错了可补退，不改节点</div>
+          <span class="kv" id="ticketCount"></span>
+          <button class="ghost sm" type="button" id="btnTicketReload">刷新</button>
+        </div>
+        <div class="toolbar">
+          <input id="ticketQ" class="w-search" placeholder="搜昵称 / ID / 内容">
+          <label>状态</label>
+          <select id="ticketStatus" class="w-sm">
+            <option value="">全部</option>
+            <option value="pending" selected>待处理</option>
+            <option value="processing">处理中</option>
+            <option value="closed">已结案</option>
+          </select>
+          <label>类型</label>
+          <select id="ticketCat" class="w-sm">
+            <option value="">全部</option>
+            <option value="verdict">判负异议</option>
+            <option value="deposit">押金扣收</option>
+            <option value="checkin">打卡判定</option>
+            <option value="credit">信用分</option>
+            <option value="other">其他</option>
+          </select>
+        </div>
         <div class="scroll">
           <table>
             <thead>
               <tr>
-                <th style="width:90px">类型</th>
-                <th style="width:110px">编号</th>
-                <th style="width:70px">结论</th>
+                <th style="width:100px">用户</th>
+                <th style="width:88px">用户 ID</th>
+                <th style="width:80px">类型</th>
+                <th>摘要</th>
+                <th style="width:120px">关联局</th>
+                <th class="ta-c" style="width:72px">状态</th>
+                <th style="width:128px">提交</th>
+                <th class="ta-c" style="width:56px">操作</th>
+              </tr>
+            </thead>
+            <tbody id="ticketBody"></tbody>
+          </table>
+        </div>
+        <div class="empty" id="ticketEmpty">暂无客诉</div>
+        <div class="pager" id="ticketPager"></div>
+      </div>
+    </div>
+
+    <!-- ================= 审核历史 ================= -->
+    <div id="tab-history" class="hidden">
+      <div class="card">
+        <div class="card-hd">
+          <h2>审核历史</h2>
+          <div class="hint">编号可点看完整 ID · 结果列看扣/退押金</div>
+        </div>
+        <div class="scroll">
+          <table>
+            <thead>
+              <tr>
+                <th style="width:80px">类型</th>
+                <th style="width:88px">编号</th>
+                <th class="ta-c" style="width:64px">结论</th>
+                <th style="width:180px">审核结果</th>
                 <th>备注</th>
-                <th style="width:100px">审核人 ID</th>
-                <th style="width:100px">审核人姓名</th>
-                <th style="width:140px">审核时间</th>
-                <th style="width:70px">操作</th>
+                <th style="width:128px">时间</th>
+                <th class="ta-c" style="width:56px">操作</th>
               </tr>
             </thead>
             <tbody id="histBody"></tbody>
@@ -476,26 +571,97 @@
       </div>
     </div>
 
-    <!-- ================= 押金流水（只读对账） =================
-     * 不提供后台退款按钮；退款仍走结算自动退。
-     * ============================================ -->
+    <!-- ================= 正式用户明细（只读） ================= -->
+    <div id="tab-usersReal" class="hidden">
+      <div class="card">
+        <div class="toolbar">
+          <h2 style="margin:0">明细（正式）</h2>
+          <div class="hint" style="margin:0;flex:1;min-width:140px">只读 · 前五列与内测一致（头像/昵称/签名/信用/当前局）</div>
+          <span class="kv" id="realUserCount"></span>
+          <button class="primary sm" type="button" id="btnRealUserReload">刷新</button>
+        </div>
+        <div class="toolbar">
+          <input id="realUserQ" class="w-search" placeholder="搜昵称 / 签名 / ID / openid">
+          <label>局</label>
+          <select id="realUserFlag" class="w-sm">
+            <option value="all">全部</option>
+            <option value="running">进行中</option>
+            <option value="prep">筹备中</option>
+            <option value="idle">无局</option>
+          </select>
+          <label>信用</label>
+          <select id="realUserCredit" class="w-sm">
+            <option value="all">全部</option>
+            <option value="low">&lt;50</option>
+            <option value="mid">50–79</option>
+            <option value="high">≥80</option>
+          </select>
+          <label>排序</label>
+          <select id="realUserSort" class="w-md">
+            <option value="created_desc">注册 ↓</option>
+            <option value="created_asc">注册 ↑</option>
+            <option value="credit_desc">信用 ↓</option>
+            <option value="credit_asc">信用 ↑</option>
+            <option value="flags_desc">局数 ↓</option>
+            <option value="nick_asc">昵称 A–Z</option>
+          </select>
+        </div>
+        <div class="scroll">
+          <table>
+            <thead>
+              <tr>
+                <!-- 与内测明细前五列对齐：头像 / 昵称 / 签名 / 信用 / 当前局 -->
+                <th class="ta-c" style="width:52px">头像</th>
+                <th style="width:110px">昵称</th>
+                <th style="width:140px">签名</th>
+                <th class="ta-c" style="width:56px">信用</th>
+                <th style="width:200px">当前局</th>
+                <!-- 正式侧专有列 -->
+                <th class="ta-c" style="width:56px">档位</th>
+                <th class="ta-c" style="width:48px">局数</th>
+                <th class="ta-c" style="width:72px">局状态</th>
+                <th class="ta-r" style="width:64px">名义</th>
+                <th class="ta-r" style="width:64px">实收</th>
+                <th class="ta-c" style="width:72px">押金</th>
+                <th style="width:120px">注册</th>
+                <th class="ta-c" style="width:72px">小程序管理</th>
+                <th class="ta-c" style="width:120px">操作</th>
+              </tr>
+            </thead>
+            <tbody id="realUserBody"></tbody>
+          </table>
+        </div>
+        <div class="empty" id="realUserEmpty">暂无正式用户</div>
+        <div class="pager" id="realUserPager"></div>
+        <div class="hint" style="margin-top:10px">小程序管理员：用该微信登录小程序后，在「我的」可切换到内测测试号。</div>
+      </div>
+    </div>
+
+    <!-- ================= 押金流水（只读对账） ================= -->
     <div id="tab-deposit" class="hidden">
       <div class="card">
-        <h2>押金概览</h2>
-        <div class="hint" style="margin-bottom:12px">
-          只读对账：看名义/实收/退款是否对得上。退款请走业务结算，勿在后台改账。
+        <div class="card-hd">
+          <h2>今日</h2>
+          <div class="hint">只统计正式用户 · 内测不入账 · 退款走业务结算</div>
         </div>
         <div class="kpi-grid" id="kpiDepositSum"></div>
+        <div class="sec-gap"></div>
+        <div class="card-hd" style="margin-bottom:8px">
+          <h2>存量</h2>
+          <div class="hint">名义 / 在持 / 已退 / 扣收 · 及状态分布</div>
+        </div>
+        <div class="kpi-grid" id="kpiDepositStock"></div>
+        <div class="sec-gap"></div>
+        <div class="kpi-grid" id="kpiDepositByStatus"></div>
       </div>
       <div class="card">
-        <h2>押金流水</h2>
-        <div class="row" style="margin-bottom:12px;gap:10px">
-          <select id="depScope" style="width:auto;min-width:120px">
-            <option value="">全部用户</option>
-            <option value="real">正式用户</option>
-            <option value="test">内测账号</option>
+        <div class="toolbar">
+          <h2 style="margin:0">流水</h2>
+          <select id="depScope" class="w-md">
+            <option value="real" selected>正式用户</option>
+            <option value="test">内测（不入统计）</option>
           </select>
-          <select id="depStatus" style="width:auto;min-width:140px">
+          <select id="depStatus" class="w-md">
             <option value="">全部状态</option>
             <option value="none">未支付</option>
             <option value="free">0 元档</option>
@@ -505,30 +671,56 @@
             <option value="part_refunded">部分退</option>
             <option value="anomaly">仅异常</option>
           </select>
-          <input id="depQ" placeholder="搜用户 / 标题 / 局ID / 商户单号" style="max-width:260px">
-          <button class="primary" type="button" id="btnDepReload">刷新</button>
+          <input id="depQ" class="w-search" placeholder="用户 / 标题 / 局ID / 单号">
+          <span class="sp"></span>
+          <button class="primary sm" type="button" id="btnDepReload">刷新</button>
         </div>
         <div class="scroll">
           <table>
             <thead>
               <tr>
-                <th style="width:140px">时间</th>
-                <th style="width:100px">用户</th>
+                <th style="width:128px">时间</th>
+                <th style="width:90px">用户</th>
                 <th>Flag</th>
-                <th style="width:70px">名义</th>
-                <th style="width:70px">实收</th>
-                <th style="width:80px">押金状态</th>
-                <th style="width:80px">订单</th>
-                <th style="width:70px">已退</th>
-                <th style="width:130px">商户单号</th>
-                <th style="width:70px">操作</th>
+                <th class="ta-r" style="width:64px">名义</th>
+                <th class="ta-r" style="width:64px">实收</th>
+                <th class="ta-c" style="width:72px">押金</th>
+                <th class="ta-c" style="width:72px">订单</th>
+                <th class="ta-r" style="width:64px">已退</th>
+                <th style="width:120px">商户单号</th>
+                <th class="ta-c" style="width:56px">操作</th>
               </tr>
             </thead>
             <tbody id="depBody"></tbody>
           </table>
         </div>
         <div class="empty" id="depEmpty">暂无押金记录</div>
-        <div class="hint" id="depPager" style="margin-top:8px"></div>
+        <div class="pager" id="depPager"></div>
+      </div>
+      <div class="card">
+        <div class="toolbar">
+          <h2 style="margin:0">支付异常</h2>
+          <input id="payErrQ" class="w-search" placeholder="用户 / 局ID / 单号 / 错误">
+          <span class="sp"></span>
+          <button class="primary sm" type="button" id="btnPayErrReload">刷新</button>
+        </div>
+        <div class="hint" style="margin:0 0 8px">下单失败 / 调起失败会记在这里；对应局已软作废（不进筹备、不扣信用分）</div>
+        <div class="scroll">
+          <table>
+            <thead>
+              <tr>
+                <th style="width:128px">时间</th>
+                <th style="width:90px">用户</th>
+                <th style="width:72px">阶段</th>
+                <th>错误</th>
+                <th style="width:120px">局 / 单号</th>
+              </tr>
+            </thead>
+            <tbody id="payErrBody"></tbody>
+          </table>
+        </div>
+        <div class="empty" id="payErrEmpty">暂无支付异常</div>
+        <div class="pager" id="payErrPager"></div>
       </div>
     </div>
 
@@ -575,9 +767,15 @@
    * ⚠️ 2026-12-06 删掉了「时间轴」标签。
    * ⚠️ 2026-12-07：总览拆成 overviewReal / overviewTest 两个独立标签，
    *   并删掉了「头像库」（assets）。 */
-  var TABS = ['overviewReal', 'overviewTest', 'audit', 'accounts', 'history', 'deposit'];
+  var TABS = ['overviewReal', 'overviewTest', 'usersReal', 'accounts', 'deposit', 'audit', 'history', 'tickets'];
+  var TICKET_OFFSET = 0;
+  var TICKET_LIMIT = 50;
   var DEP_OFFSET = 0;
   var DEP_LIMIT = 50;
+  var PAY_ERR_OFFSET = 0;
+  var PAY_ERR_LIMIT = 50;
+  var REAL_OFFSET = 0;
+  var REAL_LIMIT = 50;
 
   /* ---------------- API 前缀自动探测 ----------------
    * 后台有两种访问方式，两种都要能用：
@@ -725,10 +923,190 @@
         $('tab-' + t).classList.toggle('hidden', t !== b.dataset.tab);
       });
       if (b.dataset.tab === 'history') loadHistory();
+      if (b.dataset.tab === 'tickets') loadTickets(true);
       if (b.dataset.tab === 'accounts') loadAccounts();
-      if (b.dataset.tab === 'deposit') loadDeposits(true);
+      if (b.dataset.tab === 'deposit') { loadDeposits(true); loadPayErrors(true); }
+      if (b.dataset.tab === 'usersReal') loadRealUsers(true);
       if (b.dataset.tab === 'overviewReal' || b.dataset.tab === 'overviewTest') loadOverview();
     };
+  });
+
+  /* ---------------- 正式用户明细（只读） ---------------- */
+  function loadRealUsers(reset) {
+    if (reset) REAL_OFFSET = 0;
+    var q = ($('realUserQ') && $('realUserQ').value) || '';
+    var flag = ($('realUserFlag') && $('realUserFlag').value) || 'all';
+    var credit = ($('realUserCredit') && $('realUserCredit').value) || 'all';
+    var sort = ($('realUserSort') && $('realUserSort').value) || 'created_desc';
+    var url = '/users/real?limit=' + REAL_LIMIT + '&offset=' + REAL_OFFSET
+      + '&flag=' + encodeURIComponent(flag)
+      + '&credit=' + encodeURIComponent(credit)
+      + '&sort=' + encodeURIComponent(sort)
+      + (q ? '&q=' + encodeURIComponent(q) : '');
+    req(url).then(function (d) {
+      var items = (d && d.items) || [];
+      var total = (d && d.total) || 0;
+      $('realUserCount').textContent = '共 ' + total + ' 人';
+      var body = $('realUserBody');
+      var empty = $('realUserEmpty');
+      if (!items.length) {
+        body.innerHTML = '';
+        empty.style.display = 'block';
+      } else {
+        empty.style.display = 'none';
+        body.innerHTML = items.map(function (it) {
+          var av = it.avatarUrl
+            ? '<img class="thumb" src="' + esc(it.avatarUrl) + '">'
+            : '<div class="thumb" style="display:flex;align-items:center;justify-content:center;color:var(--dim)">?</div>';
+          var bio = it.bio
+            ? esc(it.bio)
+            : '<span style="color:#4a5262">（未设置）</span>';
+          var curFlag = it.activeFlagTitle
+            ? ('<div class="t">' + esc(it.activeFlagTitle) + '</div>'
+              + '<div class="hint">' + esc(it.activeFlagStatusText || '') + '</div>')
+            : '<span class="kv">—</span>';
+          var creditLow = Number(it.creditScore) < 50;
+          return '<tr>'
+            + '<td class="ta-c">' + av + '</td>'
+            + '<td>' + esc(it.nickname || '—')
+            + '<div class="hint"><code class="mono">' + esc(it.userId) + '</code></div></td>'
+            + '<td>' + bio + '</td>'
+            + '<td class="ta-c"' + (creditLow ? ' style="color:var(--err)"' : '') + '>'
+            + esc(it.creditScore) + '</td>'
+            + '<td>' + curFlag + '</td>'
+            + '<td class="ta-c">' + esc(it.creditTier) + '</td>'
+            + '<td class="ta-c">' + esc(it.flagsTotal) + '</td>'
+            + '<td class="ta-c">' + esc(it.activeFlagStatusText) + '</td>'
+            + '<td class="ta-r">¥' + money(it.activeDepositAmount) + '</td>'
+            + '<td class="ta-r">¥' + money(it.activeDepositPaid) + '</td>'
+            + '<td class="ta-c">' + depStatusPill(it.activeDepositStatus, it.activeDepositStatusText, '') + '</td>'
+            + '<td>' + esc(fmtTime(it.createdAt)) + '</td>'
+            + '<td class="ta-c">' + (it.isMpAdmin
+              ? '<span class="pill ok">已开</span>'
+              : '<span class="kv">—</span>') + '</td>'
+            + '<td class="ta-c"><button class="ghost xs" data-ru="' + esc(it.userId) + '">详情</button>'
+            + (it.activeFlagId
+              ? ' <button class="ghost xs" data-rdep="' + esc(it.activeFlagId) + '">押金</button>'
+              : '')
+            + (it.isMpAdmin
+              ? ' <button class="ghost xs" data-mpa="0" data-uid="' + esc(it.userId) + '">取消管理</button>'
+              : ' <button class="primary xs" data-mpa="1" data-uid="' + esc(it.userId) + '">设为管理</button>')
+            + '</td></tr>';
+        }).join('');
+        body.querySelectorAll('[data-ru]').forEach(function (btn) {
+          btn.onclick = function () { openRealUserDetail(btn.getAttribute('data-ru')); };
+        });
+        body.querySelectorAll('[data-rdep]').forEach(function (btn) {
+          btn.onclick = function () { openDepositDetail(btn.getAttribute('data-rdep')); };
+        });
+        body.querySelectorAll('[data-mpa]').forEach(function (btn) {
+          btn.onclick = function () {
+            toggleMpAdmin(btn.getAttribute('data-uid'), btn.getAttribute('data-mpa') === '1');
+          };
+        });
+      }
+      var pager = $('realUserPager');
+      pager.textContent = '共 ' + total + ' 人 · 当前 ' + (total ? (REAL_OFFSET + 1) : 0) + '-'
+        + Math.min(REAL_OFFSET + REAL_LIMIT, total);
+      if (total > REAL_OFFSET + REAL_LIMIT) {
+        pager.innerHTML += ' · <a href="javascript:;" id="realUserMore">下一页</a>';
+        $('realUserMore').onclick = function () {
+          REAL_OFFSET += REAL_LIMIT;
+          loadRealUsers(false);
+        };
+      }
+    }).catch(fail);
+  }
+
+  function toggleMpAdmin(userId, enabled) {
+    if (!userId) return;
+    var tip = enabled
+      ? '设为小程序管理员后，该微信在「我的」可切换到内测测试号。确定？'
+      : '取消后，该微信将不能再切换测试号。确定？';
+    if (!window.confirm(tip)) return;
+    req('/mp-admins', {
+      method: 'POST',
+      body: { userId: userId, enabled: !!enabled },
+    }).then(function () {
+      loadRealUsers(false);
+    }).catch(fail);
+  }
+
+  function openRealUserDetail(userId) {
+    if (!userId) return;
+    openModal('<div class="empty">加载用户详情…</div>');
+    $('modalBox').classList.add('wide');
+    req('/users/' + encodeURIComponent(userId) + '/overview').then(function (u) {
+      var h = '';
+      h += '<h2 style="font-size:15px;margin:0 0 8px">正式用户 · ' + esc(u.nickname || '—') + '</h2>';
+      h += '<div class="hint" style="margin-bottom:12px"><code>' + esc(u.userId) + '</code></div>';
+      h += '<div class="grid g2" style="margin-bottom:12px">'
+        + kv('信用分', u.creditScore + '（' + (u.creditTier || '') + '）')
+        + kv('累计立局', u.flagsCreated)
+        + kv('注册时间', fmtTime(u.createdAt))
+        + kv('简介', u.bio || '—')
+        + kv('小程序管理', u.isMpAdmin ? '已开启（可切测试号）' : '未开启')
+        + '</div>';
+      h += '<div class="warnbox" style="margin-bottom:12px">只读：不能在此修改资料、代打卡或结算。管理员权限仅用于小程序内切测试号。</div>';
+      h += '<h2 style="font-size:13px;margin:12px 0 6px">名下 Flag</h2>';
+      if ((u.flags || []).length) {
+        h += '<div class="scroll"><table><thead><tr>'
+          + '<th>标题</th><th>状态</th><th>周期</th><th>名义</th><th>实收</th><th>押金</th><th>扣收</th><th></th>'
+          + '</tr></thead><tbody>';
+        u.flags.forEach(function (f) {
+          h += '<tr><td>' + esc(f.title) + '<div class="hint"><code style="font-size:10px">'
+            + esc(f.flagId) + '</code></div></td>'
+            + '<td>' + esc(f.statusText) + '</td>'
+            + '<td>' + esc(f.periodDays) + ' 天</td>'
+            + '<td>¥' + money(f.depositAmount) + '</td>'
+            + '<td>¥' + money(f.depositPaid) + '</td>'
+            + '<td>' + esc(f.depositStatusText) + '</td>'
+            + '<td>¥' + money(f.lostAmount) + '</td>'
+            + '<td><button class="ghost xs" type="button" data-udp="' + esc(f.flagId) + '">押金</button></td></tr>';
+        });
+        h += '</tbody></table></div>';
+      } else {
+        h += '<div class="hint">还没有 Flag</div>';
+      }
+      h += '<div style="height:14px"></div><div class="row">'
+        + (u.isMpAdmin
+          ? '<button class="ghost" id="btnMpAdminOff">取消小程序管理员</button>'
+          : '<button class="primary" id="btnMpAdminOn">设为小程序管理员</button>')
+        + '<button class="ghost" id="btnCloseRealUser">关闭</button></div>';
+      openModal(h);
+      $('modalBox').classList.add('wide');
+      if ($('btnCloseRealUser')) $('btnCloseRealUser').onclick = closeModal;
+      if ($('btnMpAdminOn')) {
+        $('btnMpAdminOn').onclick = function () {
+          closeModal();
+          toggleMpAdmin(u.userId, true);
+        };
+      }
+      if ($('btnMpAdminOff')) {
+        $('btnMpAdminOff').onclick = function () {
+          closeModal();
+          toggleMpAdmin(u.userId, false);
+        };
+      }
+      document.querySelectorAll('[data-udp]').forEach(function (btn) {
+        btn.onclick = function () { openDepositDetail(btn.getAttribute('data-udp')); };
+      });
+    }).catch(function (e) {
+      closeModal();
+      fail(e);
+    });
+  }
+
+  if ($('btnRealUserReload')) {
+    $('btnRealUserReload').onclick = function () { loadRealUsers(true); };
+  }
+  if ($('realUserQ')) {
+    $('realUserQ').onkeydown = function (e) {
+      if (e.key === 'Enter') loadRealUsers(true);
+    };
+  }
+  ['realUserFlag', 'realUserCredit', 'realUserSort'].forEach(function (id) {
+    if ($(id)) $(id).onchange = function () { loadRealUsers(true); };
   });
 
   /* ---------------- 押金流水 Tab ---------------- */
@@ -743,21 +1121,42 @@
 
   function loadDeposits(reset) {
     if (reset) DEP_OFFSET = 0;
-    var scope = ($('depScope') && $('depScope').value) || '';
+    var scope = ($('depScope') && $('depScope').value) || 'real';
     var status = ($('depStatus') && $('depStatus').value) || '';
     var q = ($('depQ') && $('depQ').value) || '';
     var url = '/deposits?limit=' + DEP_LIMIT + '&offset=' + DEP_OFFSET
-      + (scope ? '&scope=' + encodeURIComponent(scope) : '')
+      + '&scope=' + encodeURIComponent(scope)
       + (status ? '&status=' + encodeURIComponent(status) : '')
       + (q ? '&q=' + encodeURIComponent(q) : '');
     req(url).then(function (d) {
       var sum = (d && d.summary) || {};
+      var by = sum.byStatus || {};
       kpi($('kpiDepositSum'), [
         { n: '¥' + money(sum.todayIn), t: '今日实收', k: 'ok', p: '' },
         { n: '¥' + money(sum.todayOut), t: '今日已退', k: '', p: '' },
         { n: sum.payingCount || 0, t: '支付中', k: sum.payingCount ? 'warn' : '', p: '' },
         { n: sum.anomalyCount || 0, t: '异常', k: sum.anomalyCount ? 'err' : '', p: '' },
       ]);
+      if ($('kpiDepositStock')) {
+        kpi($('kpiDepositStock'), [
+          { n: sum.flagCount || 0, t: '关联局数', k: '', p: '' },
+          { n: '¥' + money(sum.nominalSum), t: '名义合计', k: '', p: '' },
+          { n: '¥' + money(sum.paidSum), t: '在途/在持实收', k: 'ok', p: '' },
+          { n: '¥' + money(sum.heldSum), t: '在持余额', k: 'ok', p: '实收 − 已退' },
+          { n: '¥' + money(sum.refundedSum), t: '累计已退', k: '', p: '' },
+          { n: '¥' + money(sum.lostSum), t: '累计扣收', k: sum.lostSum ? 'warn' : '', p: '' },
+        ]);
+      }
+      if ($('kpiDepositByStatus')) {
+        kpi($('kpiDepositByStatus'), [
+          { n: by.none || 0, t: '未开启', k: '', p: '' },
+          { n: by.free || 0, t: '免收', k: 'ok', p: '' },
+          { n: by.paying || 0, t: '支付中', k: by.paying ? 'warn' : '', p: '' },
+          { n: by.paid || 0, t: '已收', k: 'ok', p: '' },
+          { n: by.part_refunded || 0, t: '部分退', k: by.part_refunded ? 'warn' : '', p: '' },
+          { n: by.refunded || 0, t: '已退完', k: '', p: '' },
+        ]);
+      }
       var body = $('depBody');
       var empty = $('depEmpty');
       var items = (d && d.items) || [];
@@ -774,13 +1173,13 @@
             + '<td>' + esc(it.title || '—')
             + (it.anomalyText ? '<div class="hint" style="color:var(--warn)">' + esc(it.anomalyText) + '</div>' : '')
             + '</td>'
-            + '<td>¥' + money(it.depositAmount) + '</td>'
-            + '<td>¥' + money(it.depositPaid) + '</td>'
-            + '<td>' + depStatusPill(it.depositStatus, it.depositStatusText, it.anomaly) + '</td>'
-            + '<td>' + esc(it.orderStatusText || '—') + '</td>'
-            + '<td>¥' + money(it.refundedSum) + '</td>'
-            + '<td><code style="font-size:11px">' + esc(it.outTradeNo || '—') + '</code></td>'
-            + '<td><button class="ghost xs" data-dep="' + esc(it.flagId) + '">详情</button></td>'
+            + '<td class="ta-r">¥' + money(it.depositAmount) + '</td>'
+            + '<td class="ta-r">¥' + money(it.depositPaid) + '</td>'
+            + '<td class="ta-c">' + depStatusPill(it.depositStatus, it.depositStatusText, it.anomaly) + '</td>'
+            + '<td class="ta-c">' + esc(it.orderStatusText || '—') + '</td>'
+            + '<td class="ta-r">¥' + money(it.refundedSum) + '</td>'
+            + '<td><code class="mono">' + esc(it.outTradeNo || '—') + '</code></td>'
+            + '<td class="ta-c"><button class="ghost xs" data-dep="' + esc(it.flagId) + '">详情</button></td>'
             + '</tr>';
         }).join('');
         body.querySelectorAll('[data-dep]').forEach(function (btn) {
@@ -887,7 +1286,7 @@
   }
 
   if ($('btnDepReload')) {
-    $('btnDepReload').onclick = function () { loadDeposits(true); };
+    $('btnDepReload').onclick = function () { loadDeposits(true); loadPayErrors(true); };
   }
   ['depScope', 'depStatus'].forEach(function (id) {
     if ($(id)) $(id).onchange = function () { loadDeposits(true); };
@@ -895,6 +1294,65 @@
   if ($('depQ')) {
     $('depQ').onkeydown = function (e) {
       if (e.key === 'Enter') loadDeposits(true);
+    };
+  }
+
+  /* ---------------- 支付异常日志 ---------------- */
+  function loadPayErrors(reset) {
+    if (reset) PAY_ERR_OFFSET = 0;
+    if (!$('payErrBody')) return;
+    var q = ($('payErrQ') && $('payErrQ').value) || '';
+    var url = '/pay-errors?limit=' + PAY_ERR_LIMIT + '&offset=' + PAY_ERR_OFFSET
+      + (q ? '&q=' + encodeURIComponent(q) : '');
+    req(url).then(function (d) {
+      var items = (d && d.items) || [];
+      var total = (d && d.total) || 0;
+      var body = $('payErrBody');
+      var empty = $('payErrEmpty');
+      if (!items.length) {
+        body.innerHTML = '';
+        if (empty) empty.style.display = 'block';
+      } else {
+        if (empty) empty.style.display = 'none';
+        body.innerHTML = items.map(function (it) {
+          return '<tr>'
+            + '<td>' + esc(fmtTime(it.createdAt)) + '</td>'
+            + '<td>' + esc(it.nickname || '—')
+            + '<div class="hint"><code class="mono">' + esc(it.userId) + '</code></div></td>'
+            + '<td class="ta-c">' + esc(it.stage) + '</td>'
+            + '<td>' + esc(it.errMsg || '—')
+            + (it.errDetail
+              ? '<div class="hint" style="max-width:360px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'
+                + esc(it.errDetail) + '</div>'
+              : '')
+            + '</td>'
+            + '<td><code class="mono" style="font-size:10px">' + esc(it.flagId || '—') + '</code>'
+            + (it.outTradeNo
+              ? '<div class="hint"><code class="mono" style="font-size:10px">' + esc(it.outTradeNo) + '</code></div>'
+              : '')
+            + '</td></tr>';
+        }).join('');
+      }
+      var pager = $('payErrPager');
+      if (pager) {
+        pager.textContent = '共 ' + total + ' 条 · 当前 ' + (total ? (PAY_ERR_OFFSET + 1) : 0) + '-'
+          + Math.min(PAY_ERR_OFFSET + PAY_ERR_LIMIT, total);
+        if (total > PAY_ERR_OFFSET + PAY_ERR_LIMIT) {
+          pager.innerHTML += ' · <a href="javascript:;" id="payErrMore">下一页</a>';
+          $('payErrMore').onclick = function () {
+            PAY_ERR_OFFSET += PAY_ERR_LIMIT;
+            loadPayErrors(false);
+          };
+        }
+      }
+    }).catch(fail);
+  }
+  if ($('btnPayErrReload')) {
+    $('btnPayErrReload').onclick = function () { loadPayErrors(true); };
+  }
+  if ($('payErrQ')) {
+    $('payErrQ').onkeydown = function (e) {
+      if (e.key === 'Enter') loadPayErrors(true);
     };
   }
 
@@ -923,9 +1381,10 @@
    *   —— 所以用一个通用函数 renderScope() 渲染两遍。
    *
    * 【布局（两页统一）】
-   *   ① Flag 状态：总数 / 筹备中 / 进行中 / 成功 / 失败 / 已取消
+   *   ① Flag 状态：总数 / 筹备中 / 进行中 / 成功 / 失败
    *      每个数字下面带百分比下标
    *      （2026-12-07 删掉了「结算中」—— 那只是个瞬时状态）
+   *      （已取消不进统计，也不展示）
    *   ② 今日打卡：已打卡 / 没打卡（不打勾、不打感叹号、不打问号）
    *      按【局】算 —— 已打卡 + 没打卡 = 进行中的局数
    *   ③ 失败原因分类：异议 / 作弊 / 断卡 / 未达标 / 缺数据 / 其它
@@ -942,11 +1401,13 @@
       var a = s.audit || {};
 
       /* ---- 右上角药丸 ---- */
+      var tk = (s.ticket && s.ticket.pending) || 0;
       var txt = '待审 ' + (a.pending || 0);
       if (a.pendingObjection) txt += ' · 异议 ' + a.pendingObjection;
+      if (tk) txt += ' · 客诉 ' + tk;
       var pill = $('pillAudit');
       pill.textContent = txt;
-      pill.className = 'pill ' + (a.pending ? 'warn' : 'ok');
+      pill.className = 'pill ' + ((a.pending || tk) ? 'warn' : 'ok');
 
       /* ⚠️ 兼容：后端如果还是旧版（没有 real/test 字段），退回用平铺字段 */
       var real = s.real || s;
@@ -975,12 +1436,12 @@
      *      在总览里几乎永远是 0，占一格没意义。 */
     var total = Number(d.flags) || 0;
     kpi($('kpi' + pfx + 'Flags'), [
+      { n: d.users, t: '注册人数', k: 'ok', p: '' },
       { n: d.flags, t: 'Flag 总数', k: '', p: '' },
       { n: d.flagPrep, t: '筹备中', k: '', p: pct(d.flagPrep, total) },
       { n: d.flagRunning, t: '进行中', k: 'ok', p: pct(d.flagRunning, total) },
       { n: d.flagSuccess, t: '成功', k: 'ok', p: pct(d.flagSuccess, total) },
       { n: d.flagFailed, t: '失败', k: d.flagFailed ? 'err' : '', p: pct(d.flagFailed, total) },
-      { n: d.flagCancelled, t: '已取消', k: '', p: pct(d.flagCancelled, total) },
     ]);
 
     /* ---- 今日打卡 ----
@@ -1138,33 +1599,49 @@
         tr.innerHTML =
           '<td>' + esc(typeText) + '</td>'
           + '<td>' + esc(it.reasonText || '—') + '</td>'
-          + '<td><code>' + esc(it.bizId) + '</code></td>'
+          + '<td>' + shortIdHtml(it.bizId) + '</td>'
           + '<td>' + summary + '</td>'
           + '<td>' + esc(s.userName || '—') + '</td>'
-          + '<td>' + esc(s.checkedDays || 0) + (s.periodDays ? ' / ' + esc(s.periodDays) : '') + ' 天</td>'
-          + '<td>' + (Number(s.depositAmount) ? '￥' + esc(money(s.depositAmount)) : '—') + '</td>'
-          + '<td>' + esc(s.creditScore || 0) + '</td>'
+          + '<td class="ta-c">' + esc(s.checkedDays || 0) + (s.periodDays ? ' / ' + esc(s.periodDays) : '') + '</td>'
+          + '<td class="ta-r">' + (Number(s.depositAmount) ? '¥' + esc(money(s.depositAmount)) : '—') + '</td>'
+          + '<td class="ta-c">' + esc(s.creditScore || 0) + '</td>'
           + '<td>' + esc(fmtTime(it.createdAt)) + '</td>'
-          + '<td><button class="primary" data-open="' + esc(it.id) + '">审核</button></td>';
+          + '<td class="ta-c"><button class="primary sm" data-open="' + esc(it.id) + '">审核</button></td>';
         body.appendChild(tr);
       });
 
       body.querySelectorAll('button[data-open]').forEach(function (b) {
         b.onclick = function () { openDetail(b.dataset.open); };
       });
+      bindCopyIds(body);
     }).catch(fail);
   }
 
-  /* ---- 类型筛选按钮（高亮当前选中的那个）---- */
-  function markPendingTypeBtn(type) {
-    var map = { btnPendingAll: '', btnPendingObjection: 'objection' };
-    Object.keys(map).forEach(function (id) {
-      $(id).classList.toggle('on', map[id] === type);
+  function bindCopyIds(root) {
+    (root || document).querySelectorAll('[data-copy]').forEach(function (el) {
+      el.onclick = function (e) {
+        e.stopPropagation();
+        var v = el.getAttribute('data-copy') || '';
+        if (!v) return;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(v).then(function () {
+            toast('已复制完整编号', 'ok');
+          }).catch(function () {
+            toast(v, 'ok');
+          });
+        } else {
+          toast(v, 'ok');
+        }
+      };
     });
   }
 
+  /* ---- 类型筛选（仅「全部待审」入口；细筛用原因下拉）---- */
+  function markPendingTypeBtn(type) {
+    if ($('btnPendingAll')) $('btnPendingAll').classList.toggle('on', !type);
+  }
+
   $('btnPendingAll').onclick = function () { markPendingTypeBtn(''); loadPending(''); };
-  $('btnPendingObjection').onclick = function () { markPendingTypeBtn('objection'); loadPending('objection'); };
 
   /* ---- 审核原因筛选 + 排序 ---- */
   $('selAuditReason').onchange = function () {
@@ -1174,15 +1651,6 @@
   $('selAuditSort').onchange = function () {
     PENDING_SORT = this.value;
     loadPending(PENDING_TYPE);
-  };
-
-  $('btnResync').onclick = function () {
-    req('/audit/resync', { method: 'POST', body: { limit: 200 } })
-      .then(function (r) {
-        toast('补入 ' + (r.checkinAdded + r.objectionAdded) + ' 条待审', 'ok');
-        loadOverview();
-        loadPending(PENDING_TYPE);
-      }).catch(fail);
   };
 
   /* ---------------- 审核详情 ----------------
@@ -1386,55 +1854,122 @@
    *   ② 加了「结束筹备期」按钮（筹备中的局才显示）
    */
   $('btnRefreshAcc').onclick = loadAccounts;
+  if ($('btnDiversifyAvatars')) {
+    $('btnDiversifyAvatars').onclick = function () {
+      if (!window.confirm('把内测账号头像换成风格更杂的一批（人/景/动物/静物）？原头像会被覆盖。')) return;
+      var btn = $('btnDiversifyAvatars');
+      btn.disabled = true;
+      toast('正在打散头像，稍等…', 'ok');
+      req('/accounts/diversify-avatars', { method: 'POST', body: {} })
+        .then(function (r) {
+          toast('已更新 ' + (r.ok || 0) + ' 个' + (r.fail ? '，失败 ' + r.fail : ''), r.fail ? 'warn' : 'ok');
+          loadAccounts();
+        })
+        .catch(fail)
+        .then(function () { btn.disabled = false; });
+    };
+  }
 
   function loadAccounts() {
     req('/accounts').then(function (list) {
-      var body = $('accBody');
-      body.innerHTML = '';
       ACCOUNTS = list || [];
-      var wpTodo = ACCOUNTS.filter(function (a) { return Number(a.witnessBadge) > 0; }).length;
-      $('accCount').textContent = '共 ' + ACCOUNTS.length + ' 个账号'
-        + (wpTodo ? ' · ' + wpTodo + ' 个账号有见证待处理' : '');
-      ACCOUNTS.forEach(function (a) {
-        var tr = document.createElement('tr');
-        tr.innerHTML =
-          '<td>' + avatarHtml(a) + '</td>' +
-          '<td>' + editableText(a, 'nickname', a.nickname, '昵称') + '</td>' +
-          '<td>' + editableText(a, 'bio', a.bio, '签名') + '</td>' +
-          '<td>' + editableCredit(a) + '</td>' +
-          '<td>' + curFlagHtml(a) + '</td>' +
-          '<td>' + checkinStatusHtml(a) + '</td>' +
-          '<td>' + witnessStatusHtml(a) + '</td>' +
-          /* 2026-12-07：已经有「还挡着新局」的局 → 按钮显示「已立 FLAG」（点开看那一局）；
-           *   最后一天已通过（待结算）的局不算，那种号可以立新的 */
-          '<td><button class="ghost" data-no="' + esc(a.accountNo) + '">'
-            + (a.hasActiveFlag ? '已立 FLAG' : '立FLAG') + '</button></td>' +
-          '<td>' + editableText(a, 'remark', a.remark, '备注') + '</td>';
-        body.appendChild(tr);
-      });
-      body.querySelectorAll('button[data-no]').forEach(function (b) {
-        b.onclick = function () { openAccountMenu(b.dataset.no); };
-      });
       fillTmpSettleFlags();
-      /* ---- 点「结束筹备期」提前让这一局开始 ---- */
-      body.querySelectorAll('button[data-ep]').forEach(function (b) {
-        b.onclick = function () { endPrepNow(b.dataset.ep); };
-      });
-      /* ---- 点「待见证」跳快速见证操作 ---- */
-      body.querySelectorAll('button[data-witness]').forEach(function (b) {
-        b.onclick = function () { openWitnessPanel(b.dataset.wno); };
-      });
-      /* ---- 点「打卡」开打卡弹窗 ---- */
-      body.querySelectorAll('button[data-checkin]').forEach(function (b) {
-        b.onclick = function () { openCheckinDialog(b.dataset.checkin); };
-      });
-      /* ---- 点「查看详情」看今天的打卡记录 ---- */
-      body.querySelectorAll('button[data-detail]').forEach(function (b) {
-        b.onclick = function () { openCheckinDetail(b.dataset.detail); };
-      });
-      bindEditable(body);
-      bindAvatarPick(body);
+      renderAccountsList();
     }).catch(fail);
+  }
+
+  function filteredAccounts() {
+    var q = (($('accQ') && $('accQ').value) || '').trim().toLowerCase();
+    var flag = ($('accFlag') && $('accFlag').value) || 'all';
+    var checkin = ($('accCheckin') && $('accCheckin').value) || 'all';
+    var credit = ($('accCredit') && $('accCredit').value) || 'all';
+    var sort = ($('accSort') && $('accSort').value) || 'no_asc';
+    var list = (ACCOUNTS || []).slice();
+
+    list = list.filter(function (a) {
+      if (q) {
+        var hay = [a.nickname, a.accountNo, a.remark, a.bio, a.userId].join(' ').toLowerCase();
+        if (hay.indexOf(q) < 0) return false;
+      }
+      if (flag === 'running' && !(a.currentFlag && a.currentFlag.status === 'running')) return false;
+      if (flag === 'prep' && !a.prepFlagId) return false;
+      if (flag === 'idle' && (a.currentFlag || a.prepFlagId || a.hasActiveFlag)) return false;
+      if (flag === 'active' && !a.hasActiveFlag) return false;
+      if (checkin === 'done' && !(a.todayCheckin === 'done' || a.todayCheckin === 'pending')) return false;
+      if (checkin === 'none' && a.todayCheckin !== 'none') return false;
+      if (checkin === 'pending' && a.todayCheckin !== 'pending') return false;
+      var sc = Number(a.liveCredit) || 0;
+      if (credit === 'low' && !(sc < 50)) return false;
+      if (credit === 'mid' && !(sc >= 50 && sc < 80)) return false;
+      if (credit === 'high' && !(sc >= 80)) return false;
+      return true;
+    });
+
+    list.sort(function (a, b) {
+      if (sort === 'credit_desc') return (Number(b.liveCredit) || 0) - (Number(a.liveCredit) || 0);
+      if (sort === 'credit_asc') return (Number(a.liveCredit) || 0) - (Number(b.liveCredit) || 0);
+      if (sort === 'nick_asc') return String(a.nickname || '').localeCompare(String(b.nickname || ''), 'zh');
+      if (sort === 'flags_desc') return (Number(b.flagCount) || 0) - (Number(a.flagCount) || 0);
+      return String(a.accountNo || '').localeCompare(String(b.accountNo || ''), 'zh', { numeric: true });
+    });
+    return list;
+  }
+
+  function renderAccountsList() {
+    var body = $('accBody');
+    body.innerHTML = '';
+    var list = filteredAccounts();
+    var wpTodo = (ACCOUNTS || []).filter(function (a) { return Number(a.witnessBadge) > 0; }).length;
+    $('accCount').textContent = '显示 ' + list.length + ' / ' + (ACCOUNTS || []).length
+      + (wpTodo ? ' · ' + wpTodo + ' 个有见证待处理' : '');
+
+    list.forEach(function (a) {
+      var tr = document.createElement('tr');
+      var flagBtn = a.hasActiveFlag
+        ? '<button class="btn-flag done" data-no="' + esc(a.accountNo) + '">已立</button>'
+        : '<button class="ghost btn-flag" data-no="' + esc(a.accountNo) + '">立FLAG</button>';
+      tr.innerHTML =
+        '<td class="ta-c">' + avatarHtml(a) + '</td>' +
+        '<td>' + editableText(a, 'nickname', a.nickname, '昵称') + '</td>' +
+        '<td>' + editableText(a, 'bio', a.bio, '签名') + '</td>' +
+        '<td class="ta-c">' + editableCredit(a) + '</td>' +
+        '<td>' + curFlagHtml(a) + '</td>' +
+        '<td class="ta-c">' + checkinStatusHtml(a) + '</td>' +
+        '<td class="ta-c">' + witnessStatusHtml(a) + '</td>' +
+        '<td class="ta-c">' + flagBtn + '</td>' +
+        '<td>' + editableText(a, 'remark', a.remark, '备注') + '</td>';
+      body.appendChild(tr);
+    });
+    body.querySelectorAll('button[data-no]').forEach(function (b) {
+      b.onclick = function () { openAccountMenu(b.dataset.no); };
+    });
+    body.querySelectorAll('button[data-ep]').forEach(function (b) {
+      b.onclick = function () { endPrepNow(b.dataset.ep); };
+    });
+    body.querySelectorAll('button[data-witness]').forEach(function (b) {
+      b.onclick = function () { openWitnessPanel(b.dataset.wno); };
+    });
+    body.querySelectorAll('button[data-checkin]').forEach(function (b) {
+      b.onclick = function () { openCheckinDialog(b.dataset.checkin); };
+    });
+    body.querySelectorAll('button[data-detail]').forEach(function (b) {
+      b.onclick = function () { openCheckinDetail(b.dataset.detail); };
+    });
+    bindEditable(body);
+    bindAvatarPick(body);
+  }
+
+  ['accFlag', 'accCheckin', 'accCredit', 'accSort'].forEach(function (id) {
+    if ($(id)) $(id).onchange = function () { renderAccountsList(); };
+  });
+  if ($('accQ')) {
+    $('accQ').onkeydown = function (e) {
+      if (e.key === 'Enter') renderAccountsList();
+    };
+    $('accQ').oninput = function () {
+      if (window._accQTimer) clearTimeout(window._accQTimer);
+      window._accQTimer = setTimeout(renderAccountsList, 200);
+    };
   }
 
   /** 头像单元格（点一下换头像） */
@@ -1459,8 +1994,21 @@
     var low = a.liveCredit < 50;
     return '<div class="cell-edit" data-edit="creditScore" data-id="' + esc(a.id) + '" '
       + 'data-label="信用分" title="点击修改信用分" '
-      + 'style="font-variant-numeric:tabular-nums' + (low ? ';color:var(--err)' : '') + '">'
+      + 'style="text-align:center;font-variant-numeric:tabular-nums'
+      + (low ? ';color:var(--err)' : '') + '">'
       + esc(a.liveCredit) + '</div>';
+  }
+
+  function shortId(id) {
+    id = String(id || '');
+    if (id.length <= 10) return id;
+    return id.slice(0, 4) + '…' + id.slice(-4);
+  }
+
+  function shortIdHtml(id) {
+    var full = String(id || '');
+    return '<code class="mono id-short" title="点击复制完整编号：' + esc(full) + '" data-copy="'
+      + esc(full) + '">' + esc(shortId(full)) + '</code>';
   }
 
   /**
@@ -2745,9 +3293,185 @@
     }).catch(fail);
   }
 
-  /* ---------------- 审核历史 ----------------
-   * ⚠️ 2026-12-07：加了两列 —— 审核人 ID + 审核人姓名。
-   *   ID 给排查用（对应 audit.reviewer），姓名给人看（audit.reviewer_name）。 */
+  /* ---------------- 客诉 ---------------- */
+  function loadTickets(reset) {
+    if (reset) TICKET_OFFSET = 0;
+    var q = ($('ticketQ') && $('ticketQ').value) || '';
+    var status = ($('ticketStatus') && $('ticketStatus').value) || '';
+    var cat = ($('ticketCat') && $('ticketCat').value) || '';
+    var url = '/tickets?limit=' + TICKET_LIMIT + '&offset=' + TICKET_OFFSET
+      + (status ? '&status=' + encodeURIComponent(status) : '')
+      + (cat ? '&category=' + encodeURIComponent(cat) : '')
+      + (q ? '&q=' + encodeURIComponent(q) : '');
+    req(url).then(function (d) {
+      var items = (d && d.items) || [];
+      var total = (d && d.total) || 0;
+      $('ticketCount').textContent = '共 ' + total + ' · 待办 ' + ((d && d.pendingCount) || 0);
+      var body = $('ticketBody');
+      var empty = $('ticketEmpty');
+      if (!items.length) {
+        body.innerHTML = '';
+        empty.style.display = 'block';
+      } else {
+        empty.style.display = 'none';
+        body.innerHTML = items.map(function (it) {
+          var summary = String(it.content || '').slice(0, 36);
+          if ((it.content || '').length > 36) summary += '…';
+          return '<tr>'
+            + '<td>' + esc(it.nickname || '—') + '</td>'
+            + '<td>' + shortIdHtml(it.userId) + '</td>'
+            + '<td>' + esc(it.categoryText) + '</td>'
+            + '<td>' + esc(summary || '—') + '</td>'
+            + '<td>' + esc(it.flagTitle || '—') + '</td>'
+            + '<td class="ta-c"><span class="pill'
+            + (it.status === 'closed' ? ' ok' : ' warn') + '">'
+            + esc(it.statusText) + '</span></td>'
+            + '<td>' + esc(fmtTime(it.createdAt)) + '</td>'
+            + '<td class="ta-c"><button class="primary sm" data-tk="'
+            + esc(it.id) + '">处理</button></td></tr>';
+        }).join('');
+        body.querySelectorAll('[data-tk]').forEach(function (btn) {
+          btn.onclick = function () { openTicketDetail(btn.getAttribute('data-tk')); };
+        });
+        bindCopyIds(body);
+      }
+      var pager = $('ticketPager');
+      pager.textContent = '共 ' + total + ' · 当前 ' + (total ? (TICKET_OFFSET + 1) : 0) + '-'
+        + Math.min(TICKET_OFFSET + TICKET_LIMIT, total);
+      if (total > TICKET_OFFSET + TICKET_LIMIT) {
+        pager.innerHTML += ' · <a href="javascript:;" id="ticketMore">下一页</a>';
+        $('ticketMore').onclick = function () {
+          TICKET_OFFSET += TICKET_LIMIT;
+          loadTickets(false);
+        };
+      }
+    }).catch(fail);
+  }
+
+  function openTicketDetail(id) {
+    if (!id) return;
+    openModal('<div class="empty">加载客诉详情…</div>');
+    $('modalBox').classList.add('wide');
+    req('/tickets/' + encodeURIComponent(id)).then(function (t) {
+      var h = '';
+      h += '<h2 style="font-size:15px;margin:0 0 8px">客诉 · ' + esc(t.categoryText) + '</h2>';
+      h += '<div class="hint" style="margin-bottom:12px"><code>' + esc(t.id) + '</code>'
+        + ' · ' + esc(t.statusText) + '</div>';
+      h += '<div class="grid g2" style="margin-bottom:12px">'
+        + kv('用户', t.nickname || '—')
+        + kv('用户 ID', t.userId)
+        + kv('信用分', t.creditScore)
+        + kv('提交时间', fmtTime(t.createdAt))
+        + kv('关联局', t.flagTitle || '—')
+        + kv('局状态', t.flagStatus || '—')
+        + kv('名义 / 实收', '¥' + money(t.depositAmount) + ' / ¥' + money(t.depositPaid))
+        + kv('已扣 / 可退', '¥' + money(t.lostAmount) + ' / ¥' + money(t.refundable))
+        + kv('本单已补退', Number(t.refundAmount) ? ('¥' + money(t.refundAmount)) : '—')
+        + kv('处理人', t.handledBy || '—')
+        + '</div>';
+      h += '<div class="warnbox" style="margin-bottom:10px">节点默认不改。仅在扣错时补退押金。</div>';
+      h += '<div class="kv" style="margin-bottom:4px">用户说明</div>';
+      h += '<div style="margin-bottom:12px;white-space:pre-wrap">' + esc(t.content || '—') + '</div>';
+      if ((t.photos || []).length) {
+        h += '<div class="photos">';
+        t.photos.forEach(function (u) {
+          h += '<img src="' + esc(u) + '" onclick="zoom(this.src)">';
+        });
+        h += '</div>';
+      }
+      if (t.reply) {
+        h += '<div class="kv" style="margin:12px 0 4px">已有回复</div>';
+        h += '<div style="margin-bottom:12px;white-space:pre-wrap">' + esc(t.reply) + '</div>';
+      }
+      h += '<label>回复用户</label>';
+      h += '<textarea id="tkReply" placeholder="给用户的说明">' + esc(t.reply || '') + '</textarea>';
+      if (t.flagId && Number(t.refundable) > 0) {
+        h += '<div style="height:10px"></div><label>补退金额（元，可退上限 ¥'
+          + money(t.refundable) + '）</label>';
+        h += '<input id="tkRefundAmt" type="number" min="0.01" step="0.01" placeholder="例如 '
+          + money(Math.min(t.lostAmount || t.refundable, t.refundable)) + '">';
+        h += '<div class="hint">补退走微信原路退；不改局成败与打卡节点。</div>';
+      }
+      h += '<div style="height:14px"></div><div class="row">';
+      if (t.status !== 'closed') {
+        h += '<button class="primary" id="btnTkReply">回复</button>';
+        h += '<button class="ok" id="btnTkClose">结案</button>';
+      }
+      if (t.flagId && Number(t.refundable) > 0) {
+        h += '<button class="warn" id="btnTkRefund">补退</button>';
+      }
+      if (t.flagId) {
+        h += '<button class="ghost" id="btnTkDep">押金详情</button>';
+      }
+      h += '<span class="sp" style="flex:1"></span>';
+      h += '<button class="ghost" id="btnTkCloseModal">关闭</button></div>';
+      openModal(h);
+      $('modalBox').classList.add('wide');
+      if ($('btnTkCloseModal')) $('btnTkCloseModal').onclick = closeModal;
+      if ($('btnTkReply')) {
+        $('btnTkReply').onclick = function () {
+          var reply = ($('tkReply') && $('tkReply').value) || '';
+          if (!reply.trim()) { toast('请填写回复', 'warn'); return; }
+          req('/tickets/' + encodeURIComponent(id) + '/handle', {
+            method: 'POST', body: { action: 'reply', reply: reply },
+          }).then(function () {
+            toast('已回复', 'ok');
+            openTicketDetail(id);
+            loadTickets(false);
+            loadOverview();
+          }).catch(fail);
+        };
+      }
+      if ($('btnTkClose')) {
+        $('btnTkClose').onclick = function () {
+          var reply = ($('tkReply') && $('tkReply').value) || '';
+          req('/tickets/' + encodeURIComponent(id) + '/handle', {
+            method: 'POST', body: { action: 'close', reply: reply },
+          }).then(function () {
+            toast('已结案', 'ok');
+            closeModal();
+            loadTickets(true);
+            loadOverview();
+          }).catch(fail);
+        };
+      }
+      if ($('btnTkRefund')) {
+        $('btnTkRefund').onclick = function () {
+          var amt = Number(($('tkRefundAmt') && $('tkRefundAmt').value) || 0);
+          if (!(amt > 0)) { toast('请填写补退金额', 'warn'); return; }
+          if (!window.confirm('确认补退 ¥' + money(amt) + '？\n原路退回微信，不改局节点。')) return;
+          req('/tickets/' + encodeURIComponent(id) + '/refund', {
+            method: 'POST',
+            body: { amount: amt, note: (($('tkReply') && $('tkReply').value) || '').trim() },
+          }).then(function () {
+            toast('补退已发起', 'ok');
+            openTicketDetail(id);
+            loadTickets(false);
+          }).catch(fail);
+        };
+      }
+      if ($('btnTkDep') && t.flagId) {
+        $('btnTkDep').onclick = function () { openDepositDetail(t.flagId); };
+      }
+    }).catch(function (e) {
+      closeModal();
+      fail(e);
+    });
+  }
+
+  if ($('btnTicketReload')) {
+    $('btnTicketReload').onclick = function () { loadTickets(true); };
+  }
+  ['ticketStatus', 'ticketCat'].forEach(function (id) {
+    if ($(id)) $(id).onchange = function () { loadTickets(true); };
+  });
+  if ($('ticketQ')) {
+    $('ticketQ').onkeydown = function (e) {
+      if (e.key === 'Enter') loadTickets(true);
+    };
+  }
+
+  /* ---------------- 审核历史 ---------------- */
   function loadHistory() {
     req('/audit/history?limit=100').then(function (r) {
       var body = $('histBody');
@@ -2758,18 +3482,18 @@
         var tr = document.createElement('tr');
         tr.innerHTML =
           '<td>' + esc(it.bizTypeText) + '</td>' +
-          '<td><code>' + esc(it.bizId) + '</code></td>' +
-          '<td>' + esc(it.statusText) + '</td>' +
+          '<td>' + shortIdHtml(it.bizId) + '</td>' +
+          '<td class="ta-c">' + esc(it.statusText) + '</td>' +
+          '<td>' + esc(it.resultText || '—') + '</td>' +
           '<td>' + esc(it.reviewNote || '—') + '</td>' +
-          '<td><code>' + esc(it.reviewer || '—') + '</code></td>' +
-          '<td>' + esc(it.reviewerName || '—') + '</td>' +
           '<td>' + esc(fmtTime(it.reviewedAt)) + '</td>' +
-          '<td><button class="ghost" data-open="' + esc(it.id) + '">详情</button></td>';
+          '<td class="ta-c"><button class="ghost sm" data-open="' + esc(it.id) + '">详情</button></td>';
         body.appendChild(tr);
       });
       body.querySelectorAll('button[data-open]').forEach(function (b) {
         b.onclick = function () { openDetail(b.dataset.open); };
       });
+      bindCopyIds(body);
     }).catch(fail);
   }
 

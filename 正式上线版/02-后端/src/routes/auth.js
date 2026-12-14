@@ -153,6 +153,10 @@ router.get('/profile', requireAuth, async (req, res, next) => {
     const stat = await db.queryOne('SELECT * FROM user_stat WHERE user_id = ?', [req.userId]);
     /* 资料卡（demo: .me-card）—— 与「Ta 的主页」共用同一套字段 */
     const card = await profileService.buildProfileCard(u, { isMe: true });
+    const mpAdmin = require('../services/mpAdmin');
+    const token = mpAdmin.tokenFromReq(req);
+    const sw = await mpAdmin.getSwitchMeta(token);
+    const canSwitch = await mpAdmin.canSwitchTest(req.userId, token);
     res.json(ok(Object.assign({}, card, {
       nickname: u.nickname,
       avatarUrl: u.avatar_url,
@@ -166,7 +170,55 @@ router.get('/profile', requireAuth, async (req, res, next) => {
       witnessRate: stat ? Number(stat.witness_rate) : 1,
       /* 加入时间（编辑资料页要显示，只读不可改） */
       joinedAt: u.created_at ? String(u.created_at).slice(0, 10) : '',
+      /* 小程序管理员 · 切测试号 */
+      canSwitchTest: canSwitch,
+      isTestUser: u.user_type === 'test',
+      switchedAccountNo: (sw && sw.account_no) || '',
+      isSwitchedTest: !!(sw && sw.admin_user_id),
     })));
+  } catch (e) {
+    next(e);
+  }
+});
+
+/**
+ * GET /api/auth/test-accounts —— 可切换的测试号列表（仅小程序管理员）
+ */
+router.get('/test-accounts', requireAuth, async (req, res, next) => {
+  try {
+    const mpAdmin = require('../services/mpAdmin');
+    const token = mpAdmin.tokenFromReq(req);
+    if (!(await mpAdmin.canSwitchTest(req.userId, token))) {
+      throw new BizError(ERR.FORBIDDEN, '你不是小程序管理员');
+    }
+    res.json(ok({ list: await mpAdmin.listSwitchableAccounts() }));
+  } catch (e) {
+    next(e);
+  }
+});
+
+/**
+ * POST /api/auth/switch-test —— 切到测试号
+ * body: { accountNo }
+ */
+router.post('/switch-test', requireAuth, async (req, res, next) => {
+  try {
+    const mpAdmin = require('../services/mpAdmin');
+    const data = await mpAdmin.switchToTest(req, (req.body || {}).accountNo);
+    res.json(ok(data, '已切换到测试号 ' + data.accountNo));
+  } catch (e) {
+    next(e);
+  }
+});
+
+/**
+ * POST /api/auth/switch-back —— 从测试号切回管理员微信
+ */
+router.post('/switch-back', requireAuth, async (req, res, next) => {
+  try {
+    const mpAdmin = require('../services/mpAdmin');
+    const data = await mpAdmin.switchBack(req);
+    res.json(ok(data, '已切回我的微信'));
   } catch (e) {
     next(e);
   }

@@ -1,0 +1,43 @@
+/* 亏了 · 立据凭证页（进行中）—— 布局对齐 created */
+
+.page > .pad {
+  margin-top: 28rpx;
+}
+
+.page > .pad:first-of-type {
+  margin-top: 8rpx;
+}
+
+.page .btn,
+.page .btn-block {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14rpx;
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0;
+  text-align: center;
+}
+
+.page > .pad.created-acts .btn-ghost {
+  margin-bottom: 20rpx;
+}
+
+.v-qr-ph {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #F5F0EA;
+  box-sizing: border-box;
+}
+
+.v-qr-ph-t {
+  font-size: 22rpx;
+  color: #B3A79A;
+}
+
+.voucher::before,
+.voucher::after {
+  display: none;
+}

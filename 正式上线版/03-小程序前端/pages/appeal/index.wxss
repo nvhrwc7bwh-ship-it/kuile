@@ -2,7 +2,6 @@
  * 亏了 · 客服 / 申诉页 · 本页专属样式
  * ========================================================================== */
 
-/* 「我要申诉」那个标题 */
 .appeal-head {
   display: block;
   margin-bottom: 22rpx;
@@ -10,14 +9,6 @@
   font-weight: 680;
 }
 
-/* 入口列表 —— demo 是 list 嵌在 card 里，边框自己画 */
-.appeal-list {
-  box-shadow: none;
-  border: 2rpx solid #F0E8E0;
-  border-radius: 24rpx;
-}
-
-/* .mini 的第三行（补充说明） */
 .mini-extra {
   width: 100%;
   margin-top: 4rpx;
@@ -25,14 +16,132 @@
   color: #B3A79A;
 }
 
-/* --------------------------------------------------------------------------
- * 页面最外层左右留白（36rpx，全站统一）
- *   本页的「我提的异议 / 已结案」两个 .section 直接挂在 .page 下，
- *   标题会贴着屏幕左右边缘 —— 这里给顶层 .section 补上留白。
- *   ⚠️ 用 .page > .section 限定：只影响顶层的，
- *      已经被 .pad 包住的内容不受影响（否则会缩成 72rpx）。
- * --------------------------------------------------------------------- */
 .page > .section {
   padding-left: 36rpx;
   padding-right: 36rpx;
+}
+
+.field-label {
+  display: block;
+  margin: 18rpx 0 10rpx;
+  font-size: 24rpx;
+  color: #8A7F72;
+}
+
+.chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12rpx;
+}
+
+.chip {
+  padding: 10rpx 20rpx;
+  border-radius: 999rpx;
+  border: 2rpx solid #E8DFD4;
+  font-size: 24rpx;
+  color: #5C5348;
+  background: #FBF8F4;
+}
+
+.chip.on {
+  border-color: #0B7C4B;
+  color: #0B7C4B;
+  background: rgba(11, 124, 75, 0.08);
+  font-weight: 600;
+}
+
+.field-area {
+  width: 100%;
+  min-height: 180rpx;
+  box-sizing: border-box;
+  padding: 18rpx 20rpx;
+  border-radius: 20rpx;
+  border: 2rpx solid #F0E8E0;
+  background: #FFFCFA;
+  font-size: 28rpx;
+  line-height: 1.5;
+}
+
+.field-picker {
+  padding: 18rpx 20rpx;
+  border-radius: 20rpx;
+  border: 2rpx solid #F0E8E0;
+  background: #FFFCFA;
+  font-size: 28rpx;
+  color: #2A241C;
+}
+
+.photo-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14rpx;
+}
+
+.photo-item {
+  position: relative;
+  width: 140rpx;
+  height: 140rpx;
+}
+
+.photo-img {
+  width: 140rpx;
+  height: 140rpx;
+  border-radius: 16rpx;
+  background: #EEE;
+}
+
+.photo-x {
+  position: absolute;
+  top: -8rpx;
+  right: -8rpx;
+  width: 36rpx;
+  height: 36rpx;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 24rpx;
+  line-height: 36rpx;
+  text-align: center;
+}
+
+.photo-add {
+  width: 140rpx;
+  height: 140rpx;
+  border-radius: 16rpx;
+  border: 2rpx dashed #D8CFC4;
+  color: #B3A79A;
+  font-size: 48rpx;
+  line-height: 136rpx;
+  text-align: center;
+}
+
+.submit-wrap {
+  display: flex;
+  justify-content: center;
+  margin-top: 28rpx;
+}
+
+.submit-btn {
+  margin: 0;
+  padding-left: 72rpx;
+  padding-right: 72rpx;
+  width: auto;
+  display: inline-flex;
+}
+
+.submit-btn::after {
+  border: none;
+}
+
+.note.soft {
+  margin-top: 16rpx;
+  font-size: 22rpx;
+  color: #B3A79A;
+  line-height: 1.5;
+}
+
+.st-r.reply {
+  display: block;
+  margin-top: 8rpx;
+  color: #0B7C4B;
 }

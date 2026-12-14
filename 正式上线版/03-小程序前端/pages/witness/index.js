@@ -22,6 +22,7 @@
  * ===========================================================================
  */
 const api = require('../../utils/api');
+const nav = require('../../utils/nav');
 
 Page({
   data: {
@@ -446,7 +447,7 @@ Page({
 
   /** 返回上一页 */
   onBack() {
-    wx.navigateBack();
+    nav.safeBack();
   },
 
   /** 空函数 —— 用于阻止弹层内点击冒泡 */

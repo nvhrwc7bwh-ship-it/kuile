@@ -28,6 +28,9 @@
  *   backText 返回按钮文案（默认「返回」）
  * ===========================================================================
  */
+const statusBar = require('../../utils/statusBar');
+const layout = statusBar.getLayout();
+
 Component({
   options: {
     styleIsolation: 'apply-shared',
@@ -39,15 +42,15 @@ Component({
     backText: { type: String, value: '返回' },
   },
 
+  data: {
+    statusBarHeight: layout.statusBarHeight,
+    navBarHeight: layout.navBarHeight,
+  },
+
   methods: {
     onBack() {
-      /* 有上一页就退回去，没有就直接去首页 */
-      const pages = getCurrentPages();
-      if (pages.length > 1) {
-        wx.navigateBack();
-        return;
-      }
-      wx.reLaunch({ url: '/pages/index/index' });
+      const nav = require('../../utils/nav');
+      nav.safeBack();
     },
   },
 });

@@ -17,6 +17,7 @@
  *   GET /api/social/subscribed
  */
 const api = require('../../utils/api');
+const nav = require('../../utils/nav');
 
 /* 状态 → { 文案, 徽标类, 进度条类 }（demo 的 statusPill） */
 const STATUS_MAP = {
@@ -160,7 +161,7 @@ Page({
   },
 
   onBack() {
-    wx.navigateBack();
+    nav.safeBack('/pages/square/index');
   },
 });
 

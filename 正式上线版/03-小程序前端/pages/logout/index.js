@@ -73,9 +73,6 @@ Page({
         /* ① 清本机存的登录身份 */
         store.remove(store.TOKEN_KEY);
         store.remove(store.USER_KEY);
-        /* 测试账号编号也要清 —— 不然下次请求还会带上它，
-         *   后端 testAuth 会把身份覆盖成那个测试号。 */
-        store.remove(store.TEST_USER_KEY);
 
         /* ② 清全局数据 */
         const app = getApp();
@@ -95,6 +92,7 @@ Page({
    * 取消退出 —— 回上一页
    */
   onCancel() {
-    wx.navigateBack();
+    const nav = require('../../utils/nav');
+    nav.safeBack('/pages/me/index');
   },
 });

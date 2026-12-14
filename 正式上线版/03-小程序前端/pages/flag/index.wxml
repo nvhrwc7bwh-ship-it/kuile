@@ -3,7 +3,7 @@
      不展示照片 / 留言 / 监督 / 点赞 /「先看看详情」。 -->
 <view class="page {{themeClass}} page-invite" wx:if="{{inviteLanding && flag}}">
   <view class="status-bar" style="height:{{statusBarHeight}}px"></view>
-  <view class="navbar" style="top:{{statusBarHeight}}px">
+  <view class="navbar" style="top:{{statusBarHeight}}px;height:{{navBarHeight}}px">
     <view class="navbar-back" bindtap="onBack">‹</view>
     <view class="navbar-title"></view>
   </view>
@@ -54,12 +54,12 @@
        围观者：返回键右边是身份条（头像 + 名字），最右边是「押金 ¥X · T档」
        ⚠️ 2026-12-07：右侧必须 margin-right:{{capsuleGap}}px，
           否则会被微信胶囊（··· / ◉）盖住。 -->
-  <view class="navbar" style="top:{{statusBarHeight}}px">
+  <view class="navbar" style="top:{{statusBarHeight}}px;height:{{navBarHeight}}px">
     <view class="navbar-back" bindtap="onBack">‹</view>
     <block wx:if="{{flag.isMine}}">
       <!-- 2026-12-08：本人视角导航不再写「目标详情」，中间留空 -->
       <view class="navbar-title"></view>
-      <view class="navbar-action" style="margin-right:{{capsuleGap}}px" bindtap="shareFlag">⋯</view>
+      <view class="navbar-action flag-menu-dots" style="margin-right:{{capsuleGap}}px" bindtap="goFlagMenu">•••</view>
     </block>
     <block wx:else>
       <view class="navbar-title navbar-title-left">
@@ -637,6 +637,8 @@
       <view class="fw-core" style="animation-delay:{{item.delay}}ms;"></view>
     </view>
   </view>
+
+  <k-login-gate id="loginGate" />
 </view>
 
 <view class="empty" wx:if="{{loading}}">加载中…</view>

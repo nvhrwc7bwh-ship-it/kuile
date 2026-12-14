@@ -30,7 +30,7 @@
   <!-- ⚠️ 2026-12-07【标题 + 排序条冻结】
        导航栏 /「推荐给你」/ 排序分段合进同一个吸顶容器，
        列表往下滚时这块不动；标题和分段控件之间留出间距。 -->
-  <view class="pool-head" style="top:{{statusBarHeight}}px">
+  <view class="pool-head" style="top:{{statusBarHeight}}px;height:{{navBarHeight}}px">
     <view class="navbar pool-nav">
       <view class="navbar-back" bindtap="onBack">‹</view>
       <text class="navbar-title">见证席候选池</text>

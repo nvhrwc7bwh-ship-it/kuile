@@ -58,6 +58,12 @@ swiper-item {
   padding-bottom: 40rpx;
 }
 
+/* 自定义 tabBar 是 fixed，盖在内容上 —— 四个 tab 页要额外让出栏高 + 安全区
+ * （原生 tabBar 会自动占位；改成 custom 后占位不够/不稳定，所以手写。） */
+.page.tab-page {
+  padding-bottom: calc(100rpx + env(safe-area-inset-bottom) + 48rpx);
+}
+
 /* 内容区左右留白（demo 是 18px → 36rpx） */
 .pad {
   padding: 0 36rpx;
@@ -114,7 +120,9 @@ swiper-item {
  * ------------------------------------------------------------------------- */
 
 .navbar {
-  height: 104rpx;
+  /* 高度兜底；真机用行内 height:{{navBarHeight}}px 与胶囊垂直对齐 */
+  height: 44px;
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   padding: 0 36rpx;
@@ -125,7 +133,7 @@ swiper-item {
    *   那正是状态栏和微信胶囊按钮所在的地方，
    *   一滚动，右上角的问号就被胶囊盖住一半。
    *   自定义导航栏要粘在【状态栏下面】。
-   *   —— 真实高度由 app.js 注入（行内 style top 覆盖这里）。 */
+   *   —— 真实高度由 app.js 注入（行内 style top / height 覆盖这里）。 */
   top: env(safe-area-inset-top);
   z-index: 10;
 }
@@ -203,17 +211,18 @@ swiper-item {
  * ------------------------------------------------------------------------- */
 
 .navbar-big {
-  height: 116rpx;
+  /* 高度跟普通导航一样走 navBarHeight，保证右侧按钮与胶囊平齐 */
   align-items: center;
 }
 
 .navbar-brand {
   flex: 1;
-  font-size: 58rpx;
+  /* 导航栏高度已对齐胶囊（约 44px），字号略收，避免裁切 */
+  font-size: 44rpx;
   font-weight: 760;
   letter-spacing: -1.4rpx;
   color: #1C1613;
-  line-height: 1.2;
+  line-height: 1.15;
 }
 
 /* 圆形图标按钮（问号 / 筛选）——
@@ -1351,148 +1360,3 @@ image.avatar.avatar-xs {
  *   改它反而会弄坏居中效果。
  * --------------------------------------------------------------------- */
 
-/* --------------------------------------------------------------------------
- * 十二、登录页 · 测试账号面板（内测用）
- * --------------------------------------------------------------------------
- * 【为什么单独开一块】
- *   这套样式 demo 里完全没有（demo 没有测试账号这回事），
- *   所以只能手写在小程序适配层。
- *   ⚠️ 千万别去改 tools/build-wxss.js 的白名单 ——
- *      demo 里没有这些类，加进白名单会触发 check-styles.js 的
- *      「WXML 用了但没有样式」或「tokens 和 adapter 重复定义」报警。
- *
- * 【视觉口径】
- *   刻意做得很轻（浅底 + 小字 + 虚线感），
- *   让它看起来像「开发时的小开关」而不是产品功能。
- *   —— 需求原话：「额外增加一个小小的测试账号切换按钮/下拉面板」。
- *
- * 【上线前删除】
- *   删掉本段全部 .test-* 样式。
- * --------------------------------------------------------------------- */
-
-/* 面板外框 */
-.test-box {
-  /* ⚠️ 必须 position:relative + z-index:1 ——
-   *   .login-deco 是 position:absolute + top/right/bottom/left:0 + z-index:0，
-   *   铺满整个登录页。它自己透明（只有渐变和几个圆弧），但会【吃掉所有点击】——
-   *   导致「测试账号」下拉框点不动，只能选到默认的第 1 个。
-   *   .login-top / .login-card / .guest-link / .login-foot 都带 z-index:1，
-   *   只有 .test-box 漏了 —— 这里补上。 */
-  position: relative;
-  z-index: 1;
-  margin: 32rpx 36rpx 0;
-  padding: 24rpx 26rpx;
-  border-radius: 24rpx;
-  background: #F7F2ED;
-  border: 2rpx dashed #E4D9CF;
-}
-
-/* 面板标题行 */
-.test-head {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 12rpx;
-}
-
-/* 「内测」小徽标 */
-.test-tag {
-  display: inline-block;
-  padding: 4rpx 12rpx;
-  border-radius: 8rpx;
-  background: #FF6B00;
-  color: #FFFFFF;
-  font-size: 19rpx;
-  font-weight: 700;
-  line-height: 1.4;
-}
-
-.test-title {
-  font-size: 25rpx;
-  font-weight: 650;
-  color: #4A423B;
-}
-
-.test-hint {
-  flex: 1;
-  min-width: 0;
-  font-size: 21rpx;
-  color: #B3A79A;
-}
-
-/* 下拉选择框 */
-.test-picker {
-  display: block;
-  margin-top: 18rpx;
-}
-
-.test-select {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12rpx;
-  height: 72rpx;
-  padding: 0 20rpx;
-  border-radius: 16rpx;
-  background: #FFFFFF;
-  border: 2rpx solid #EDE4DA;
-}
-
-.test-select-text {
-  flex: 1;
-  min-width: 0;
-  font-size: 26rpx;
-  color: #1C1613;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  /* ⚠️【2026-12-05】跟 k-picker 的 .k-picker-text 是同一个问题：
-   *   不显式写死 line-height 的话，文字会继承 page 的 line-height: 1.5，
-   *   文字盒高度 = 字号 × 1.5（比字号高出一截），
-   *   flex 的 align-items:center 是按这个盒子居中的 —— 视觉上就偏一点点。
-   *   这里单行文字，line-height: 1 是安全的。 */
-  line-height: 1;
-}
-
-/* 没选时的占位文字 —— 灰一点 */
-.test-ph {
-  color: #B3A79A;
-}
-
-/* 选中后的详情区 */
-.test-detail {
-  margin-top: 20rpx;
-}
-
-.test-info {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 8rpx 16rpx;
-}
-
-.test-info-name {
-  font-size: 25rpx;
-  font-weight: 650;
-  color: #1C1613;
-}
-
-.test-info-meta {
-  font-size: 22rpx;
-  color: #857A6F;
-}
-
-/* 操作按钮行 */
-.test-acts {
-  display: flex;
-  gap: 16rpx;
-  margin-top: 20rpx;
-}
-
-.test-btn {
-  flex: 1;
-}
-
-/* ⚠️ .btn-sm / .btn-primary / .btn-ghost 本体都在 tokens.wxss 里
- *   （从 demo 的 .btn / .btn.primary / .btn.ghost 转换而来），
- *   这里不重复定义，避免 check-styles.js 判为「打架」。 */

@@ -13,6 +13,7 @@
  *   GET /api/me/supervisor-card
  */
 const api = require('../../utils/api');
+const nav = require('../../utils/nav');
 
 Page({
   data: {
@@ -75,6 +76,6 @@ Page({
   },
 
   onBack() {
-    wx.navigateBack();
+    nav.safeBack();
   },
 });

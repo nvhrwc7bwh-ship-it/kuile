@@ -3,7 +3,9 @@
  * ---------------------------------------------------------------------------
  * 【接口说明】
  *   GET /api/me/credit-logs       我的信用分明细
- *   GET /api/me/appeals           我的申诉（押金被扣后的申诉进度）
+ *   GET /api/me/appeals           我的申诉（异议进度，兼容旧页）
+ *   GET /api/me/tickets           我的客诉工单
+ *   POST /api/me/tickets          提交客诉
  *   GET /api/me/witness-earnings  我的见证席收益（判定记录 + 成立率）
  *   GET /api/me/supervisor-card    我的监督席记录卡（围观数据）
  *   GET /api/me/credit-pop        待展示的见证信用到账卡（进 App 弹一次）
@@ -16,6 +18,7 @@ const db = require('../db');
 const { requireAuth } = require('../middleware/auth');
 const { ok, BizError, ERR } = require('../utils');
 const witnessCredit = require('../services/witnessCredit');
+const supportTicket = require('../services/supportTicket');
 
 const router = express.Router();
 
@@ -85,6 +88,30 @@ router.get('/credit-logs', requireAuth, async (req, res, next) => {
  *      ② credit_log 里 event 含 'appeal' 的流水
  *   —— 这里把两者合成一条进度记录，前端按步骤条渲染。
  * ------------------------------------------------------------------------ */
+/**
+ * GET /api/me/tickets —— 我的客诉
+ */
+router.get('/tickets', requireAuth, async (req, res, next) => {
+  try {
+    res.json(ok(await supportTicket.listMine(req.userId)));
+  } catch (e) {
+    next(e);
+  }
+});
+
+/**
+ * POST /api/me/tickets —— 提交客诉
+ * body: { category, content, flagId?, photos? }
+ */
+router.post('/tickets', requireAuth, async (req, res, next) => {
+  try {
+    const r = await supportTicket.createTicket(req.userId, req.body || {});
+    res.json(ok(r, '已提交，我们会尽快处理'));
+  } catch (e) {
+    next(e);
+  }
+});
+
 router.get('/appeals', requireAuth, async (req, res, next) => {
   try {
     const rows = await db.query(

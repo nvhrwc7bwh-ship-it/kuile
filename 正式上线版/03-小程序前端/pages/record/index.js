@@ -15,6 +15,7 @@
  *   ④ 2026-12-08：挣了拽一点；亏了不写「亏了 X 元」，主打「做到了 XX」。
  */
 const api = require('../../utils/api');
+const nav = require('../../utils/nav');
 
 Page({
   data: {
@@ -85,7 +86,7 @@ Page({
 
   /** 返回上一页 */
   onBack() {
-    wx.navigateBack();
+    nav.safeBack();
   },
 
   onShareAppMessage() {

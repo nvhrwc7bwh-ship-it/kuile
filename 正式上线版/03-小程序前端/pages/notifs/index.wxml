@@ -19,12 +19,12 @@
        整体在一条水平中线上（不是 baseline 对齐）。
 -->
 <page-meta page-style="background-color:{{pageBg}};"></page-meta>
-<view class="page {{themeClass}}">
+<view class="page tab-page {{themeClass}}">
 
   <view class="status-bar" style="height:{{statusBarHeight}}px"></view>
 
   <!-- ============ 导航栏 ============ -->
-  <view class="navbar navbar-big" style="top:{{statusBarHeight}}px">
+  <view class="navbar navbar-big" style="top:{{statusBarHeight}}px;height:{{navBarHeight}}px">
     <text class="navbar-brand">通知</text>
     <view class="navbar-action" style="margin-right:{{capsuleGap}}px">
       <text class="read-all" wx:if="{{unreadCount > 0}}" bindtap="readAll">全部已读</text>
@@ -51,7 +51,9 @@
           bindtouchmove="onSwipeMove"
           bindtouchend="onSwipeEnd"
           bindtouchcancel="onSwipeEnd">
-      <view class="swipe-under"></view>
+      <view class="swipe-under">
+        <text class="swipe-under-label">删除</text>
+      </view>
       <view class="swipe-content {{item.swipeDrag ? 'dragging' : ''}} {{item.swipeOut ? 'swipe-out' : ''}}"
             style="transform: translateX({{item.swipeX}}px);">
         <view class="notif-row {{item.unread ? 'unread' : ''}} {{item.done ? 'done' : ''}}"
@@ -84,13 +86,20 @@
   <!-- ============ 空态 ============ -->
   <view class="empty-hero" wx:elif="{{!loading}}">
     <view class="empty-ico">
-      <k-icon name="{{tab === 'action' ? 'checkCircle' : 'bell'}}" color="#FFFFFF" size="56" />
+      <k-icon name="{{guest ? 'bell' : (tab === 'action' ? 'checkCircle' : 'bell')}}" color="#FFFFFF" size="56" />
     </view>
-    <text class="empty-t">{{tab === 'action' ? '没有要你处理的事' : '还没有通知'}}</text>
-    <text class="empty-s" wx:if="{{tab === 'action'}}">待判定的节点、见证席邀请、异议进展</text>
-    <text class="empty-s" wx:else>断卡提醒、见证席判定、结局通知</text>
-    <text class="empty-s">都会出现在这里</text>
-    <button class="btn block empty-cta" bindtap="goSquare">去广场看看别人的 Flag</button>
+    <block wx:if="{{guest}}">
+      <text class="empty-t">登录后查看通知</text>
+      <text class="empty-s">围观看详情不用登录；通知是你的私人进展</text>
+      <button class="btn wx block empty-cta" bindtap="goLogin">微信一键登录</button>
+    </block>
+    <block wx:else>
+      <text class="empty-t">{{tab === 'action' ? '没有要你处理的事' : '还没有通知'}}</text>
+      <text class="empty-s" wx:if="{{tab === 'action'}}">待判定的节点、见证席邀请、异议进展</text>
+      <text class="empty-s" wx:else>断卡提醒、见证席判定、结局通知</text>
+      <text class="empty-s">都会出现在这里</text>
+      <button class="btn block empty-cta" bindtap="goSquare">去广场看看别人的 Flag</button>
+    </block>
   </view>
 
   <!-- ============ 我提的异议（只在「进展」栏）============ -->
@@ -132,4 +141,6 @@
       </view>
     </view>
   </view>
+
+  <k-login-gate id="loginGate" />
 </view>

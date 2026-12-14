@@ -17,42 +17,6 @@ const store = require('./store');
 const { BASE_URL, TIMEOUT } = require('../config/index');
 
 /* ---------------------------------------------------------------------------
-    20| * 测试账号编号（内测用）
-    * ---------------------------------------------------------------------------
-    * 【这是什么】
-    *   内测期间用来全真测试整套业务流程的一个参数。
-    *   登录页选了某个测试账号之后，它的值存在 store 里，
-    *   这里的 request() 会把它【自动拼到每一个请求的网址后面】：
-    *     /api/flags?测试账号编号=usr_test_01
-    *
-    * 【为什么放在这里统一拼】
-    *   因为要保证「所有」后端接口都能拿到这个参数 ——
-    *   广场、我的、创建打卡、押金支付、打卡上传，一个都不落。
-    *   逐个页面去改既漏又难维护，在这里拼一次就够。
-    *
-    * 【对正常用户有没有影响】
-    *   没有 —— 没选测试账号时 store 里是空值，这个参数根本不会出现。
-    *
-    * 【上线前删除】
-    *   删掉本段 + utils/store.js 里的 TEST_USER_KEY 常量。
-    * ------------------------------------------------------------------------- */
-const TEST_PARAM = '测试账号编号';
-
-/**
- * 把测试账号编号拼到网址后面
- * @param {string} url 接口路径
- * @returns {string} 拼好的完整路径
- */
-function withTestParam(url) {
-  const testId = store.get(store.TEST_USER_KEY);
-  if (!testId) return url;
-
-  const param = encodeURIComponent(TEST_PARAM) + '=' + encodeURIComponent(testId);
-  /* 原来就有 ? 就用 & 接上，没有就用 ? 起头 */
-  return url + (url.indexOf('?') >= 0 ? '&' : '?') + param;
-}
-
-/* ---------------------------------------------------------------------------
  * 剔除 undefined 参数
  * ---------------------------------------------------------------------------
  * 【为什么必须有】
@@ -152,12 +116,11 @@ function request(url, method, data, opt) {
       if (token) header.Authorization = 'Bearer ' + token;
     }
 
-    const fullUrl = withTestParam(url);
     const isLocal = BASE_URL === LOCAL_BASE;
 
     /* 第一轮：正常地址 */
     wx.request({
-      url: BASE_URL + fullUrl,
+      url: BASE_URL + url,
       method: method || 'GET',
       data: cleanUndefined(data) || {},
       header: header,
@@ -207,7 +170,7 @@ function request(url, method, data, opt) {
 function retryOnline(url, method, data, o, header) {
   return new Promise(function (resolve, reject) {
     wx.request({
-      url: ONLINE_BASE + withTestParam(url),
+      url: ONLINE_BASE + url,
       method: method || 'GET',
       data: cleanUndefined(data) || {},
       header: header,
@@ -239,14 +202,16 @@ function retryOnline(url, method, data, o, header) {
  * 处理业务错误码
  */
 function handleBizError(code, msg) {
-  /* 40100 / 40101：登录失效 → 清 token 重新登录 */
+  /* 40100 / 40101：需要登录
+   * ⚠️ 禁止 reLaunch 首页 —— 围观时会死循环：
+   *    401 → 首页 → ensureLogin → 登录页 → 围观 → 再 401 …
+   * 改成温柔半屏（authGate），浏览不被踢走。 */
   if (code === 40100 || code === 40101) {
-    store.remove('token');
-    store.remove('user');
-    wx.showToast({ title: msg || '请重新进入小程序', icon: 'none' });
+    const authGate = require('./authGate');
+    wx.showToast({ title: msg || '请先登录', icon: 'none', duration: 1600 });
     setTimeout(function () {
-      wx.reLaunch({ url: '/pages/index/index' });
-    }, 1200);
+      authGate.onUnauthorized();
+    }, 200);
     return;
   }
   wx.showToast({ title: msg || '操作失败', icon: 'none', duration: 2200 });
@@ -340,16 +305,6 @@ function login(profile) {
         request('/api/auth/login', 'POST', body, true)
           .then(function (res) {
             if (res && res.code === 0 && res.data) {
-              /* ⚠️【必须清掉测试账号编号】
-               *   场景：用户在登录页【选了一个测试号但没点「以此账号进入」】，
-               *   然后又点了「微信一键登录」。
-               *   这时 token 已经是【真实微信用户】的身份了，
-               *   如果测试编号还留在本地，
-               *   后续每个请求都会被后端的 testAuth 覆盖成测试号身份 ——
-               *   登录的是真人，操作的是测试号，数据全乱。
-               *   所以：走微信登录 = 放弃测试身份，这里把编号删掉。
-               *   （走测试登录那条路见 testLogin()，那里反而要把编号记下来） */
-              store.remove(store.TEST_USER_KEY);
               applyLoginResult(res);
             }
             resolve(res);
@@ -360,41 +315,6 @@ function login(profile) {
         reject(new Error('微信登录失败'));
       },
     });
-  });
-}
-
-/* ---------------------------------------------------------------------------
- * 测试账号（内测用）
- * ------------------------------------------------------------------------ */
-
-/**
- * 拉取测试账号列表（登录页的下拉面板用）
- * @returns {Promise<object>} 后端返回包，data 是账号数组
- */
-function testAccounts() {
-  return request('/api/test/accounts', 'GET', {}, true);
-}
-
-/**
- * 用测试账号登录
- *
- * 【和微信登录的区别只有一个】
- *   微信登录走 wx.login 换 openid；
- *   测试登录走「测试账号编号」参数直接指定用户。
- *   拿到 token 之后的流程【完全一样】（都走 applyLoginResult）。
- *
- * @param {string} testUserId 测试账号主键，如 usr_test_01
- */
-function testLogin(testUserId) {
-  const param = {};
-  param[TEST_PARAM] = testUserId;
-  return request('/api/test/login', 'POST', param, true).then(function (res) {
-    if (res && res.code === 0 && res.data) {
-      applyLoginResult(res);
-      /* 记住选了哪个号 —— 之后所有请求都会自动带上这个参数 */
-      store.set(store.TEST_USER_KEY, testUserId);
-    }
-    return res;
   });
 }
 
@@ -454,7 +374,7 @@ function uploadWithFallback(path, filePath, name, formData, failToast) {
     }
 
     wx.uploadFile({
-      url: BASE_URL + withTestParam(path),
+      url: BASE_URL + path,
       filePath: filePath,
       name: name,
       formData: formData,
@@ -476,7 +396,7 @@ function uploadWithFallbackOnline(path, filePath, name, formData, failToast, onS
   return new Promise(function (resolve, reject) {
     const token = store.get('token');
     wx.uploadFile({
-      url: ONLINE_BASE + withTestParam(path),
+      url: ONLINE_BASE + path,
       filePath: filePath,
       name: name,
       formData: formData,
@@ -566,7 +486,7 @@ function uploadCheckin(flagId, filePath, formData) {
         fellBackToOnline = true;
         console.warn('[api] 本地后端连不上，打卡提交自动退到线上：', err && err.errMsg);
         wx.uploadFile({
-          url: ONLINE_BASE + withTestParam('/api/flags/' + flagId + '/checkin'),
+          url: ONLINE_BASE + '/api/flags/' + flagId + '/checkin',
           filePath: filePath,
           name: 'shot',
           formData: formData,
@@ -581,7 +501,7 @@ function uploadCheckin(flagId, filePath, formData) {
     }
 
     wx.uploadFile({
-      url: BASE_URL + withTestParam('/api/flags/' + flagId + '/checkin'),
+      url: BASE_URL + '/api/flags/' + flagId + '/checkin',
       filePath: filePath,
       name: 'shot',
       formData: formData,
@@ -613,12 +533,10 @@ module.exports = {
   put,
   del,
   login,
+  applyLoginResult,
   uploadPhoto,
   uploadAvatar,
   uploadCheckin,
   logout,
-  /* 测试账号（内测用） */
-  testLogin,
-  testAccounts,
   BASE_URL,
 };

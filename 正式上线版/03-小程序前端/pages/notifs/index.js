@@ -47,17 +47,48 @@ Page({
     objections: [],
     unreadCount: 0,
     loading: true,
+    guest: false,
   },
 
   /* 触摸滑动状态（不进 data，避免每帧 setData） */
   _swipe: null,
 
   onShow() {
+    tabBadge.syncTabBar(2);
+    const authGate = require('../../utils/authGate');
+    if (!authGate.isLoggedIn()) {
+      this.setData({
+        loading: false,
+        guest: true,
+        list: [],
+        unreadCount: 0,
+        tabs: [
+          { key: 'all', label: '进展', n: 0 },
+          { key: 'action', label: '判定·邀请', n: 0 },
+        ],
+      });
+      return;
+    }
+    this.setData({ guest: false });
     this.load();
   },
 
   onPullDownRefresh() {
+    const authGate = require('../../utils/authGate');
+    if (!authGate.isLoggedIn()) {
+      wx.stopPullDownRefresh();
+      return;
+    }
     this.load().then(function () { wx.stopPullDownRefresh(); });
+  },
+
+  goLogin() {
+    const that = this;
+    const authGate = require('../../utils/authGate');
+    authGate.requireLogin(function () {
+      that.setData({ guest: false });
+      that.load();
+    });
   },
 
   load() {

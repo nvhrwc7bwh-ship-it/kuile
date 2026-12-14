@@ -3,6 +3,7 @@
  * ---------------------------------------------------------------------------
  * 【接口说明】
  *   POST /api/pay/create     创建押金支付订单，返回小程序调起支付的参数
+ *   POST /api/pay/abort      支付失败 / 取消 → 软作废未付局（不扣信用分）
  *   GET  /api/pay/order/:id 查询订单状态
  *   POST /api/pay/notify    微信支付回调（这个接口不需要登录，要验签）
  *
@@ -19,6 +20,7 @@ const { requireAuth } = require('../middleware/auth');
 const { ok, BizError, ERR, newId, newTradeNo } = require('../utils');
 const wechatPay = require('../services/wechatPay');
 const flagService = require('../services/flagService');
+const payErrorLog = require('../services/payErrorLog');
 const logger = require('../logger');
 
 const router = express.Router();
@@ -37,8 +39,10 @@ const router = express.Router();
  *   前端据此弹「内测阶段，暂不收取押金」。
  */
 router.post('/create', requireAuth, async (req, res, next) => {
+  let flagId = '';
+  let order = null;
   try {
-    const { flagId } = req.body || {};
+    flagId = (req.body && req.body.flagId) || '';
     if (!flagId) throw new BizError(ERR.PARAM, '缺少 Flag ID');
 
     const f = await db.queryOne('SELECT * FROM flag WHERE id = ?', [flagId]);
@@ -48,11 +52,7 @@ router.post('/create', requireAuth, async (req, res, next) => {
 
     const amount = Number(f.deposit_amount) || 0;
 
-    /* ---- 内测阶段：不真的收钱 ----
-     * 【口径】押金档位照常显示、照常记录（deposit_amount 保留名义押金），
-     *   但实收写 0（deposit_paid = 0）—— 因为这笔钱确实没进来过。
-     *   结算时按【实收金额】判断，所以这一局不会被扣、也不会被退。
-     */
+    /* ---- 内测阶段：不真的收钱 ---- */
     if (!config.deposit.enabled) {
       await db.execute(
         `UPDATE flag SET deposit_status = 'paid', deposit_paid = 0 WHERE id = ?`,
@@ -69,17 +69,8 @@ router.post('/create', requireAuth, async (req, res, next) => {
       return;
     }
 
-    /* ---- 正式收押金 ----
-     * 【边界】内测期建过的局，deposit_status 已经是 'paid'，但实收是 0。
-     *   所以这里不能只看 deposit_status —— 要看【实收有没有到账】。
-     *   否则内测建的局在开启押金后就再也补缴不了了。
-     *
-     * ⚠️ 2026-12-08 口径 A：deposit_status='free' 只表示用户选了【0 元档】，
-     *   不收钱。选付费档即使是第一个 Flag，也走下面微信支付。
-     */
     const paid = Number(f.deposit_paid) || 0;
 
-    /* 0 元档 → 不收钱，直接放行 */
     if (f.deposit_status === 'free') {
       logger.info('0 元押金局，无需支付', { flagId, amount });
       res.json(ok({
@@ -94,7 +85,6 @@ router.post('/create', requireAuth, async (req, res, next) => {
       throw new BizError(ERR.CONFLICT, '押金已支付过了');
     }
 
-    /* 押金为 0 → 不需要支付 */
     if (amount <= 0) {
       await db.execute(
         `UPDATE flag SET deposit_status = 'free', deposit_paid = 0 WHERE id = ?`,
@@ -104,7 +94,6 @@ router.post('/create', requireAuth, async (req, res, next) => {
       return;
     }
 
-    /* 已有未关闭的订单 → 复用，避免重复下单 */
     const exist = await db.queryOne(
       `SELECT * FROM pay_order
         WHERE flag_id = ? AND status IN ('created','paying')
@@ -112,7 +101,7 @@ router.post('/create', requireAuth, async (req, res, next) => {
       [flagId]
     );
 
-    let order = exist;
+    order = exist;
     if (!order) {
       const orderId = newId('ord');
       const outTradeNo = newTradeNo('KL');
@@ -142,6 +131,59 @@ router.post('/create', requireAuth, async (req, res, next) => {
       payParams,
     }));
   } catch (e) {
+    /* 微信支付 / 系统异常 → 记日志 + 软作废，避免空进筹备期
+     *   业务错误（缺参、状态冲突）不走作废，原样返回。 */
+    if (flagId && !(e instanceof BizError)) {
+      await payErrorLog.logPayError({
+        userId: req.userId,
+        flagId,
+        orderId: order && order.id,
+        outTradeNo: order && order.out_trade_no,
+        stage: 'create',
+        errMsg: e.message || '下单失败',
+        errDetail: e.stack || String(e),
+      });
+      try {
+        await flagService.abortUnpaidFlag(req.userId, flagId, '支付下单失败作废：' + (e.message || ''));
+      } catch (ae) {
+        logger.warn('下单失败后作废局失败', { flagId, err: ae.message });
+      }
+      return next(new BizError(ERR.SERVER, '支付暂时失败，请稍后再试'));
+    }
+    next(e);
+  }
+});
+
+/**
+ * POST /api/pay/abort
+ * body: { flagId, reason?, stage?, errMsg? }
+ *
+ * 调起支付失败 / 用户取消 → 软作废未付局（不扣信用分）
+ */
+router.post('/abort', requireAuth, async (req, res, next) => {
+  try {
+    const body = req.body || {};
+    const flagId = body.flagId;
+    if (!flagId) throw new BizError(ERR.PARAM, '缺少 Flag ID');
+
+    const stage = String(body.stage || 'requestPayment').slice(0, 32);
+    const errMsg = String(body.errMsg || body.reason || '支付未完成').slice(0, 500);
+
+    await payErrorLog.logPayError({
+      userId: req.userId,
+      flagId,
+      stage,
+      errMsg,
+      errDetail: String(body.errDetail || '').slice(0, 2000),
+    });
+
+    const r = await flagService.abortUnpaidFlag(
+      req.userId,
+      flagId,
+      '支付未完成作废：' + errMsg
+    );
+    res.json(ok(r, '已取消，请稍后再试'));
+  } catch (e) {
     next(e);
   }
 });
@@ -162,7 +204,6 @@ router.get('/order/:orderId', requireAuth, async (req, res, next) => {
     if (order.status !== 'success' && order.status !== 'refunded') {
       const q = await wechatPay.queryOrder(order.out_trade_no);
       tradeState = q.tradeState;
-      /* 主动查询也能兜住漏掉的回调 */
       if (tradeState === 'SUCCESS' && order.status !== 'success') {
         await wechatPay.onPaySuccess({
           outTradeNo: order.out_trade_no,
@@ -189,11 +230,6 @@ router.get('/order/:orderId', requireAuth, async (req, res, next) => {
  * 微信支付回调
  * ------------------------------------------------------------------------ */
 
-/**
- * POST /api/pay/notify
- * ⚠️ 这个接口【不需要登录】，因为是微信服务器调过来的。
- *    安全性靠验签保证。
- */
 router.post('/notify', async (req, res, next) => {
   try {
     const raw = req.body && req.body.__raw ? req.body.__raw : JSON.stringify(req.body || {});
@@ -210,10 +246,14 @@ router.post('/notify', async (req, res, next) => {
       logger.info('退款成功', { refundNo, refundId });
     }
 
-    /* 必须快速返回 SUCCESS，否则微信会一直重推 */
     res.json({ code: 'SUCCESS', message: '成功' });
   } catch (e) {
     logger.error('微信支付回调处理失败', { err: e.message });
+    await payErrorLog.logPayError({
+      stage: 'notify',
+      errMsg: e.message || '回调失败',
+      errDetail: e.stack || String(e),
+    });
     res.status(500).json({ code: 'FAIL', message: e.message });
   }
 });

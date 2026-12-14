@@ -1,56 +1,44 @@
 /**
  * 亏了 · 正式上线版 · 客服 / 申诉
  * ---------------------------------------------------------------------------
- * 【这个页面回答什么】
- *   「我提的东西现在到哪一步了」
- *
- * 【结构对齐 demo: PAGES.appeal】
- *   ① 正在进行的申诉（状态 + 进度步骤条）
- *   ② 我提的异议
- *   ③ 已结案
- *   ④ 「我要申诉」五个入口
- *   ⑤ 受理时限
- *
- * 【⚠️ 为什么这一页的数据来自两个接口】
- *   demo 里「申诉」和「异议」是两套 STATE（f.appeal / STATE.objections），
- *   但在正式版它们共用一张 objection 表 —— 区别只在 type。
- *   —— 所以这里拉一次 /api/me/appeals，按状态分成三组：
- *      审核中 / 异议 / 已结案。
- *
- * 【⚠️ 五个入口都是真能点的】
- *   demo 里那五行是 <div class="row tap">（没有 data-act / data-go）——
- *   点了什么都不发生，是死链。
- *   —— 正式版每一行都跳到对应的地方：
- *      · 「被判负 / 判负有异议」→ 异议页
- *      · 「押金扣收有异议」   → 异议页
- *      · 「打卡被判定无效」   → 异议页
- *      · 「信用分申诉」       → 异议页
- *      · 「异议 / 留言处理」 → 异议页
- *   —— 全部落到 /pages/objection（那儿能真填理由、真提交）。
+ * 极简：上方进行中/已结案客诉；下方一个提交表单（类型 + 说明 + 截图 + 可选关联局）。
+ * 后台可回复 / 结案 / 补退；不改局节点。
  */
 const api = require('../../utils/api');
-/* ⚠️ 2026-12-05：日期口径统一走 utils/date.js */
 const dateUtil = require('../../utils/date');
+const nav = require('../../utils/nav');
 
-/* 五个申诉入口（demo 里是静态的五个 row tap） */
-const ENTRIES = [
-  { key: 'verdict', title: '被判负 / 判负有异议' },
-  { key: 'deposit', title: '押金扣收有异议' },
-  { key: 'checkin', title: '打卡被判定无效', sub: '24 小时补交视频通道' },
-  { key: 'credit', title: '信用分申诉' },
-  { key: 'message', title: '异议 / 留言处理' },
+const CATEGORIES = [
+  { key: 'verdict', title: '判负异议' },
+  { key: 'deposit', title: '押金扣收' },
+  { key: 'checkin', title: '打卡判定' },
+  { key: 'credit', title: '信用分' },
+  { key: 'other', title: '其他' },
 ];
 
 Page({
   data: {
     loading: true,
-    reviewing: [],
-    objections: [],
-    closed: [],
-    entries: ENTRIES,
+    submitting: false,
+    openList: [],
+    closedList: [],
+    categories: CATEGORIES,
+    category: 'other',
+    content: '',
+    photos: [],
+    flagOptions: [{ id: '', title: '不关联局' }],
+    flagIndex: 0,
+    flagId: '',
+    statusBarHeight: 20,
+    pageBg: '#F7F3EE',
+    themeClass: '',
   },
 
   onLoad() {
+    try {
+      const sys = wx.getSystemInfoSync();
+      this.setData({ statusBarHeight: sys.statusBarHeight || 20 });
+    } catch (e) {}
     this.load();
   },
 
@@ -60,83 +48,139 @@ Page({
 
   load() {
     const that = this;
-    return api.get('/api/me/appeals').then(function (res) {
-      if (!res || res.code !== 0) {
-        that.setData({ loading: false });
-        return;
-      }
-      const list = (res.data.list || []).map(function (a) {
+    return Promise.all([
+      api.get('/api/me/tickets'),
+      api.get('/api/flags/my').catch(function () { return null; }),
+    ]).then(function (pair) {
+      const res = pair[0];
+      const flagsRes = pair[1];
+      const list = (res && res.code === 0 && res.data && res.data.list) || [];
+      const mapped = list.map(function (a) {
         return {
           id: a.id,
-          flagTitle: a.flagTitle,
-          typeText: typeText(a.type),
+          categoryText: a.categoryText,
+          flagTitle: a.flagTitle || '',
+          content: a.content || '',
           statusText: a.statusText,
-          statusCls: a.statusCls,
-          reasonText: reasonText(a.reasonCode),
-          content: a.content,
+          statusCls: a.statusCls || '',
+          reply: a.reply || '',
+          refundAmount: a.refundAmount || 0,
           createdText: formatDate(a.createdAt),
-          submittedText: formatDate(a.createdAt),
-          /* pending = 还在流程里 */
-          open: a.status === 'pending',
+          open: a.status !== 'closed',
         };
+      });
+
+      const flagOptions = [{ id: '', title: '不关联局' }];
+      const flags = (flagsRes && flagsRes.code === 0 && flagsRes.data
+        && (flagsRes.data.list || flagsRes.data.items || flagsRes.data)) || [];
+      (Array.isArray(flags) ? flags : []).slice(0, 20).forEach(function (f) {
+        const id = f.id || f.flagId;
+        const title = f.title || '';
+        if (id) flagOptions.push({ id: id, title: title || id });
       });
 
       that.setData({
         loading: false,
-        /* 审核中 —— 步骤条推到「人工复核」 */
-        reviewing: list.filter(function (a) { return a.open; }),
-        /* 我提的异议 —— type='doubt' 的那些 */
-        objections: list.filter(function (a) { return a.type === 'doubt'; }),
-        /* 已结案 —— 其余的 */
-        closed: list.filter(function (a) { return !a.open && a.type !== 'doubt'; }),
+        openList: mapped.filter(function (a) { return a.open; }),
+        closedList: mapped.filter(function (a) { return !a.open; }),
+        flagOptions: flagOptions,
       });
     }).catch(function () {
       that.setData({ loading: false });
     });
   },
 
-  /* ---------------- 交互 ---------------- */
+  onCategory(e) {
+    const key = e.currentTarget.dataset.key;
+    if (key) this.setData({ category: key });
+  },
 
-  goEntry() {
-    /* 五个入口都落到异议页 —— 那里能真填理由、真提交 */
-    wx.navigateTo({ url: '/pages/objection/index' });
+  onContent(e) {
+    this.setData({ content: e.detail.value || '' });
+  },
+
+  onFlagChange(e) {
+    const idx = Number(e.detail.value) || 0;
+    const opt = this.data.flagOptions[idx] || { id: '' };
+    this.setData({ flagIndex: idx, flagId: opt.id || '' });
+  },
+
+  choosePhoto() {
+    const that = this;
+    const left = 3 - (this.data.photos || []).length;
+    if (left <= 0) {
+      wx.showToast({ title: '最多 3 张', icon: 'none' });
+      return;
+    }
+    wx.chooseMedia({
+      count: left,
+      mediaType: ['image'],
+      sourceType: ['album', 'camera'],
+      success: function (r) {
+        const files = r.tempFiles || [];
+        let chain = Promise.resolve();
+        files.forEach(function (file) {
+          chain = chain.then(function () {
+            return api.uploadPhoto(file.tempFilePath).then(function (res) {
+              if (!res || !res.url) return;
+              that.setData({ photos: that.data.photos.concat([res.url]) });
+            });
+          });
+        });
+        chain.catch(function () {});
+      },
+    });
+  },
+
+  removePhoto(e) {
+    const i = Number(e.currentTarget.dataset.i);
+    const photos = (this.data.photos || []).slice();
+    if (i >= 0 && i < photos.length) {
+      photos.splice(i, 1);
+      this.setData({ photos: photos });
+    }
+  },
+
+  previewPhoto(e) {
+    const src = e.currentTarget.dataset.src;
+    wx.previewImage({ current: src, urls: this.data.photos });
+  },
+
+  submit() {
+    const that = this;
+    if (this.data.submitting) return;
+    const content = String(this.data.content || '').trim();
+    if (!content) {
+      wx.showToast({ title: '请填写说明', icon: 'none' });
+      return;
+    }
+    this.setData({ submitting: true });
+    api.post('/api/me/tickets', {
+      category: this.data.category,
+      content: content,
+      flagId: this.data.flagId || '',
+      photos: this.data.photos || [],
+    }).then(function (res) {
+      that.setData({ submitting: false });
+      if (!res || res.code !== 0) {
+        wx.showToast({ title: (res && res.msg) || '提交失败', icon: 'none' });
+        return;
+      }
+      wx.showToast({ title: '已提交', icon: 'success' });
+      that.setData({ content: '', photos: [], category: 'other', flagIndex: 0, flagId: '' });
+      that.load();
+    }).catch(function () {
+      that.setData({ submitting: false });
+    });
   },
 
   onBack() {
-    wx.navigateBack();
+    nav.safeBack('/pages/me/index');
   },
 });
 
-/* ---------------------------------------------------------------------------
- * 小工具
- * ------------------------------------------------------------------------- */
-
-/** 异议类型 → 文案 */
-function typeText(type) {
-  if (type === 'doubt') return '质疑';
-  return '举报';
-}
-
-/** 理由代码 → 文案（跟 demo 的 OBJECTION_REASONS 一致） */
-function reasonText(code) {
-  const map = {
-    weight_fake: '体重造假',
-    photo_fake: '照片造假',
-    identity_fake: '身份不符',
-    other: '其它理由',
-  };
-  return map[code] || '其它理由';
-}
-
-/** 日期 → 「11-15」
- *  ⚠️ 2026-12-05：改用 utils/date.js 的 fmtSmart 统一口径。
- *    原来这里只是把 "2026-11-15 09:30:00" 切前 10 位再切掉年份，
- *    给出 "11-15" —— 看不出是今年的还是去年的。
- *    现在按留言区的同一套口径：
- *      今天 → "09:30"   昨天 → "昨天 09:30"
- *      今年 → "11-15 09:30"   往年 → "2025-11-15 09:30"
- */
-function formatDate(t) {
-  if (!t) return '—';
-  return dateUtil.fmtSmart(t);
+function formatDate(v) {
+  if (!v) return '';
+  if (dateUtil && dateUtil.fmtSmart) return dateUtil.fmtSmart(v);
+  return String(v);
 }

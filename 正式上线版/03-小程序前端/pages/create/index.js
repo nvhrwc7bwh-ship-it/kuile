@@ -22,6 +22,7 @@
  */
 const api = require('../../utils/api');
 const store = require('../../utils/store');
+const nav = require('../../utils/nav');
 
 Page({
   data: {
@@ -371,10 +372,11 @@ Page({
    *   所以用户回到首页后再点返回，不会退回已经提交过的立 Flag 页。
    */
   onFlagCreated(flagId) {
+    this.setData({ submitting: false });
     wx.showToast({ title: '立好了', icon: 'success' });
     setTimeout(function () {
-      wx.switchTab({ url: '/pages/index/index' });
-    }, 800);
+      nav.goHome();
+    }, 500);
   },
 
   /**
@@ -384,11 +386,41 @@ Page({
    *   只弹一句「内测阶段，暂不收取押金」。
    *   服务器同时已经把这局标记成「押金已支付（内测免收）」，状态不会脏。
    */
+  /**
+   * 支付失败 / 取消 → 通知后端软作废未付局，避免空进筹备期
+   */
+  abortUnpaid(flagId, stage, errMsg) {
+    return api.post('/api/pay/abort', {
+      flagId: flagId,
+      stage: stage || 'requestPayment',
+      errMsg: errMsg || '支付未完成',
+    }, { quiet: true }).catch(function () { return null; });
+  },
+
+  /**
+   * 支付失败 / 取消：局已作废（无筹备、无待支付），提示后回首页。
+   * 表单不保留 —— 下次立 Flag 重新填。
+   */
+  exitAfterPayFail(toastTitle) {
+    this.setData({ submitting: false });
+    wx.showToast({
+      title: toastTitle || '未支付，已取消',
+      icon: 'none',
+      duration: 1500,
+    });
+    setTimeout(function () {
+      nav.goHome();
+    }, 800);
+  },
+
   payDeposit(flagId) {
     const that = this;
     api.post('/api/pay/create', { flagId: flagId }).then(function (res) {
       if (!res || res.code !== 0) {
-        that.setData({ submitting: false });
+        /* 服务端下单失败时通常已自动作废；这里再兜底一次 */
+        that.abortUnpaid(flagId, 'create', (res && res.msg) || '下单失败').then(function () {
+          that.exitAfterPayFail('支付失败，已取消');
+        });
         return;
       }
       const d = res.data;
@@ -412,29 +444,32 @@ Page({
         signType: d.payParams.signType,
         paySign: d.payParams.paySign,
         success: function () {
+          that.setData({ submitting: false });
           wx.showToast({ title: '支付成功', icon: 'success' });
           setTimeout(function () {
-            /* ⚠️ 2026-12-06：跟 onFlagCreated 一样 —— 立完跳首页，不是目标详情页 */
-            wx.switchTab({ url: '/pages/index/index' });
-          }, 800);
+            /* 支付后 switchTab 常静默失败 → reLaunch 回首页 */
+            nav.goHome();
+          }, 500);
         },
-        fail: function () {
-          that.setData({ submitting: false });
-          wx.showModal({
-            title: '支付未完成',
-            content: '押金还没付成功。可以去「我的 Flag」里重新支付。',
-            showCancel: false,
+        fail: function (err) {
+          const msg = (err && (err.errMsg || err.message)) || '支付未完成';
+          const cancelled = /cancel/i.test(msg);
+          that.abortUnpaid(flagId, 'requestPayment', msg).then(function () {
+            that.exitAfterPayFail(cancelled ? '已取消支付' : '支付失败，已取消');
           });
         },
       });
-    }).catch(function () {
-      that.setData({ submitting: false });
+    }).catch(function (err) {
+      const msg = (err && err.msg) || '';
+      that.abortUnpaid(flagId, 'create', msg || '支付暂时失败').then(function () {
+        that.exitAfterPayFail('支付失败，已取消');
+      });
     });
   },
 
   onBack() {
     if (this.data.step === 1) {
-      wx.navigateBack();
+      nav.safeBack();
       return;
     }
     const step = this.data.step - 1;

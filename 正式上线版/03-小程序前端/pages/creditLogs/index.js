@@ -9,6 +9,7 @@
  *   数据：GET /api/me/credit-logs
  */
 const api = require('../../utils/api');
+const nav = require('../../utils/nav');
 
 /* 后端未更新时的兜底文案（与 /api/me/credit-logs 对齐） */
 const EVENT_LABEL = {
@@ -68,7 +69,7 @@ Page({
   },
 
   onBack() {
-    wx.navigateBack({ fail: function () { wx.switchTab({ url: '/pages/me/index' }); } });
+    nav.safeBack('/pages/me/index');
   },
 });
 
