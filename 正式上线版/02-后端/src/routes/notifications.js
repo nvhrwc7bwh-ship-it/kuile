@@ -111,6 +111,11 @@ router.get('/record-cards/:flagId', optionalAuth, async (req, res, next) => {
       `SELECT f.*, u.nickname, u.avatar_url FROM flag f JOIN user u ON u.id = f.user_id WHERE f.id = ?`,
       [req.params.flagId]
     );
+    if (!f) throw new BizError(ERR.NOT_FOUND, 'Flag 不存在');
+    /* 取消局不开放记录卡（未付作废 / 主动取消都不做传播物） */
+    if (f.status === 'cancelled') {
+      throw new BizError(ERR.CONFLICT, '已取消的局没有记录卡');
+    }
 
     /* 互动计数（demo: rc-counts —— 点赞 / 留言 / 监督 / 见证席） */
     const likeCount = await db.queryOne(
@@ -228,7 +233,16 @@ router.get('/record-cards/:flagId', optionalAuth, async (req, res, next) => {
       tierName: R.tierNameOf(rc.tier),
       /* ⚠️ T1（轻见证）不显示档位标签 —— demo 的口径：信息量太低，不值得占一个标签位 */
       showTier: rc.tier !== 'T1',
-      witnesses: JSON.parse(rc.witness_ids || '[]'),
+      /* mysql2 对 JSON 列常直接返回对象；再 JSON.parse 会抛错 →「服务器开小差」 */
+      witnesses: (function () {
+        const raw = rc.witness_ids;
+        if (Array.isArray(raw)) return raw;
+        if (raw && typeof raw === 'object') return raw;
+        if (typeof raw === 'string' && raw) {
+          try { return JSON.parse(raw); } catch (e) { return []; }
+        }
+        return [];
+      })(),
       quote: outcome.quote || rc.quote || '',
       shareCount: rc.share_count,
       user: { id: f.user_id, name: f.nickname, avatar: f.avatar_url },

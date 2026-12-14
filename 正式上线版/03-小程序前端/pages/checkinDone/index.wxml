@@ -1,20 +1,12 @@
 <!--
   亏了 · 正式上线版 · 打卡成功
   ===========================================================================
-  【这个页面回答什么】
-    「刚才那张卡打卡成功了，我现在的数据是哪些」
-
-  【结构】
-    ① 大圆勾 + 标题 + 副文案
-    ② 三格数据（今日体重 / 累计变化 / 打卡天数）
-    ③ 「刚刚也发了的人」—— 普通日；末日完成页不显示
-    ④ 「回到首页」
-
-  【最后一天 · 2026-12-08】
-    isFinale：励志文案「说到做到」+ 全屏轻量烟花，不挂社交列表。
+  【普通日】打卡成功 + 连续天数 + 回到首页
+  【末日】按 finaleMode 三态：
+    success / fail / waiting —— 文案、烟花、按钮不同；内容与按钮居中
 -->
 <page-meta page-style="background-color:{{pageBg}};"></page-meta>
-<view class="page {{themeClass}} {{isFinale ? 'page-finale' : ''}}">
+<view class="page {{themeClass}} {{isFinale ? 'page-finale' : ''}} {{finaleMode ? 'page-finale-' + finaleMode : ''}}">
   <view class="status-bar" style="height:{{statusBarHeight}}px"></view>
 
   <view class="navbar" style="top:{{statusBarHeight}}px;height:{{navBarHeight}}px">
@@ -26,11 +18,11 @@
   <block wx:if="{{flag}}">
     <!-- ============ ① 大圆勾 ============ -->
     <view class="cd-hero {{isFinale ? 'cd-hero-finale' : ''}}">
-      <view class="cd-hero-ico {{isFinale ? 'cd-hero-ico-finale' : ''}}">
-        <k-icon name="check" color="{{isFinale ? '#FF6B00' : '#3F7A58'}}" size="68" />
+      <view class="cd-hero-ico {{isFinale ? 'cd-hero-ico-finale' : ''}} {{finaleMode === 'fail' ? 'cd-hero-ico-fail' : ''}}">
+        <k-icon name="{{heroIcon}}" color="{{heroIconColor}}" size="68" />
       </view>
       <text class="cd-hero-t">{{heroTitle}}</text>
-      <text class="cd-hero-s">{{heroSub}}{{milestoneText}}</text>
+      <text class="cd-hero-s" wx:for="{{heroLines}}" wx:key="*this">{{item}}</text>
     </view>
 
     <!-- ============ ② 三格数据 ============ -->
@@ -70,12 +62,12 @@
 
   <view class="loading-text" wx:if="{{loading}}">加载中…</view>
 
-  <!-- ============ 底部 CTA ============ -->
+  <!-- ============ 底部 CTA（居中） ============ -->
   <view class="sticky-cta">
-    <button class="btn btn-primary btn-block btn-cta-sm" bindtap="goHome">回到首页</button>
+    <button class="btn btn-primary btn-block btn-cta-sm" bindtap="onCta">{{ctaText}}</button>
   </view>
 
-  <!-- ============ 末日烟花（播完关掉） ============ -->
+  <!-- ============ 末日烟花（成功 / 等待结算；失败不播） ============ -->
   <view class="fw-layer" wx:if="{{showFireworks}}" aria-hidden="true">
     <view class="fw-burst" wx:for="{{finaleBursts}}" wx:key="i"
           style="left:{{item.x}}%; top:{{item.y}}%; animation-delay:{{item.delay}}ms;">

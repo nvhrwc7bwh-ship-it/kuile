@@ -46,7 +46,7 @@
   </view>
 </view>
 
-<view class="page {{themeClass}} {{flag.isMine ? (flag.settled ? 'page-mine-settled' : 'page-mine') : 'page-other'}}" wx:elif="{{flag}}">
+<view class="page {{themeClass}} {{flag.isMine ? ((flag.status === 'success' || flag.status === 'failed') ? 'page-mine-settled' : 'page-mine') : 'page-other'}}" wx:elif="{{flag}}">
   <view class="status-bar" style="height:{{statusBarHeight}}px"></view>
 
   <!-- ============ 导航栏（demo: navRow「目标详情」）============
@@ -426,11 +426,10 @@
        —— 本人视角【进行中】：整条底栏都不要
             · 「今日打卡」—— 首页有打卡入口，目标详情页不需要重复
             · 「进入见证席面板」—— 见证席入口在页面里已经能点到
-       —— 本人视角【已结束】：保留「分享记录卡」
-            （用户只点名了上面两个按钮，没提这个 —— 不动它）
-       —— 围观者视角【保留】底栏（监督这一局 / 点赞）：
-            这两个是围观者对这一局的唯一操作入口，不能删。 -->
-  <view class="footer-bar" wx:if="{{flag.isMine && flag.settled}}">
+       —— 本人视角【成功/失败】：保留「分享记录卡」
+       —— 取消局不分享（未付作废 / 主动取消都不必生成传播物）
+       —— 围观者视角【保留】底栏（监督这一局 / 点赞） -->
+  <view class="footer-bar" wx:if="{{flag.isMine && (flag.status === 'success' || flag.status === 'failed')}}">
     <button class="btn btn-primary" bindtap="goRecord">分享记录卡</button>
   </view>
   <!-- 围观者底栏（进行中 / 已结束）；筹备期外人走上方邀请落地页 -->

@@ -1953,21 +1953,10 @@ async function cancelFlag(userId, flagId) {
     );
   } catch (e) { /* 表未建时忽略 */ }
 
-  const witnesses = await db.query(
-    `SELECT u.id, u.nickname, u.avatar_url
-       FROM flag_witness fw JOIN user u ON u.id = fw.user_id
-      WHERE fw.flag_id = ? AND fw.status = 'accepted'`,
-    [flagId]
-  );
-  await db.execute(
-    `INSERT INTO record_card (id, flag_id, user_id, outcome, tier, witness_ids)
-     VALUES (?, ?, ?, 'failed', ?, ?)
-     ON DUPLICATE KEY UPDATE outcome = VALUES(outcome), tier = VALUES(tier)`,
-    [
-      newId('rc'), flagId, f.user_id, tier,
-      JSON.stringify((witnesses || []).map(w => ({ id: w.id, name: w.nickname, avatar: w.avatar_url }))),
-    ]
-  );
+  /* 取消不进「分享记录卡」：无 failed 终态展示，也不写 record_card */
+  try {
+    await db.execute('DELETE FROM record_card WHERE flag_id = ?', [flagId]);
+  } catch (e) { /* 表未建时忽略 */ }
 
   const betaMode = paid <= 0;
   await db.execute(

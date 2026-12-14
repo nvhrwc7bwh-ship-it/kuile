@@ -31,10 +31,20 @@
 }
 
 .page-finale .cd-hero-s {
+  display: block;
   max-width: 560rpx;
-  margin: 0 auto;
+  margin: 10rpx auto 0;
   line-height: 1.55;
   padding: 0 24rpx;
+  text-align: center;
+}
+
+.cd-hero-ico-fail {
+  background: rgba(154, 50, 54, 0.10) !important;
+}
+
+.page-finale-fail .cd-hero-t {
+  color: #1A1410;
 }
 
 /* --------------------------------------------------------------------------

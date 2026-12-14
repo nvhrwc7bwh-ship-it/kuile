@@ -81,7 +81,7 @@
  * 三、小程序特有的排版微调
  * ------------------------------------------------------------------------- */
 
-/* 断卡说明：跟在选周期下面，无图标、文案居中 */
+/* 断卡说明：跟在选周期下面，无图标、文案靠左 */
 .note-inline {
   margin-top: 24rpx;
 }
@@ -89,15 +89,29 @@
   display: flex;
   flex-direction: row;
   flex-wrap: wrap;
-  justify-content: center;
+  justify-content: flex-start;
   align-items: center;
-  text-align: center;
+  text-align: left;
 }
 
 /* 提示文字单独占一行（demo 是在 .field-hint 上写 inline style） */
 .field-hint-block {
   display: block;
   margin-top: 20rpx;
+}
+
+/* 体重规则说明：跟在两栏下方，靠左（全局 .field-hint-block 默认居中） */
+.weight-rule-hint {
+  display: block;
+  margin-top: 16rpx;
+  text-align: left;
+}
+
+/* 周期步信用说明：靠左 */
+.period-credit-hint {
+  display: block;
+  margin-top: 20rpx;
+  text-align: left;
 }
 
 /* 「元」这个单位（demo 是在 .v-amount 里写 inline style） */

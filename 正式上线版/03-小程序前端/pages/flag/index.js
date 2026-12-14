@@ -218,13 +218,17 @@ Page({
        *   —— visibleDayRows 是「当前该渲染的那几行」。 */
       d.visibleDayRows = (d.dayRows || []).slice(0, that.data.showDays);
 
-      /* 本人 + 成功：结果区改励志胜利态（押金句 / 分享按钮不动） */
+      /* 本人 + 成功：结果区改励志胜利态（押金句 / 分享按钮不动）
+       * 有断卡仍成功：不写「没有缺席」，改成承认断卡但走完了 */
       const f = d.flag || {};
       const settleVictory = !!(f.isMine && f.status === 'success');
       const total = Number(f.totalDays) || Number(f.days) || 0;
+      const breaks = Number(f.breaks) || 0;
       d.settleVictory = settleVictory;
       d.settleVictorySub = settleVictory
-        ? (total + ' 天打卡全部完成。从第一天到最后一天，你没有缺席。')
+        ? (breaks > 0
+          ? (total + ' 天说到做到。中间断过卡，但你还是把这一局走完了。')
+          : (total + ' 天打卡全部完成。从第一天到最后一天，你没有缺席。'))
         : '';
 
       /* 筹备期外人：先挂上邀请落地，避免闪一下普通详情 */

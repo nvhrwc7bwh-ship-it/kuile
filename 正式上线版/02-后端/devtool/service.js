@@ -156,7 +156,15 @@ async function listAccounts() {
             (SELECT COUNT(*) FROM checkin c WHERE c.user_id = ta.user_id AND c.status = 'ok') AS checkin_count,
             (SELECT COUNT(*) FROM flag_witness fw WHERE fw.user_id = ta.user_id AND fw.status = 'accepted') AS witness_count,
             (SELECT COUNT(*) FROM witness_pool wp WHERE wp.user_id = ta.user_id AND wp.status = 'open') AS in_pool,
-            (SELECT COUNT(*) FROM checkin c2 WHERE c2.user_id = ta.user_id AND c2.status = 'pending') AS pending_count,
+            /* 待审条数：只算「真交过作业还在 pending」的打卡
+             *   建局会预插第 1 天占位行（status=pending、photo_url 空），
+             *   取消局也不删这些行 —— 若一起计入，空闲号也会显示「待审 N 条」。
+             *   与「今天打卡」列同一口径：无照片 = 占位，不算待审。 */
+            (SELECT COUNT(*) FROM checkin c2
+              WHERE c2.user_id = ta.user_id
+                AND c2.status = 'pending'
+                AND c2.photo_url IS NOT NULL
+                AND c2.photo_url <> '') AS pending_count,
             (SELECT COUNT(*) FROM flag f2 WHERE f2.user_id = ta.user_id AND f2.status = 'running') AS running_count
        FROM test_account ta
        JOIN user u ON u.id = ta.user_id
@@ -1116,13 +1124,24 @@ async function createTestFlag(p) {
 
   const flagId = flag.id;
 
-  /* ---- ② 押金（走既有接口，规则原样生效）---- */
-  const token = (await issueToken(acc.user_id)).token;
-  try {
-    await callApi('/api/pay/create', { method: 'POST', token: token, body: { flagId: flagId } });
-  } catch (e) {
-    /* 押金没付成功不阻断建局 —— 但要让用户知道 */
-    logger.warn('开发工具面板：押金步骤未完成', { flagId, err: e.message });
+  /* ---- ② 押金：测试号【不走微信支付】----
+   * ⚠️ 2026-12-14：正式环境 deposit.enabled=true 时，若仍调 /api/pay/create，
+   *   测试 openid 会被微信打回「无效的openid」→ 支付路由软作废整局，
+   *   后台就永远进不了筹备期（用户看到「卡住了」）。
+   *   内测/后台建局口径：名义押金照记，直接标成已付，保留筹备→结束筹备→打卡链路。
+   *   0 元档 / free 已在 createFlag 里处理，这里跳过。 */
+  const fPay = await db.queryOne(
+    'SELECT deposit_amount, deposit_status, deposit_paid FROM flag WHERE id = ?',
+    [flagId]
+  );
+  const payAmt = Number(fPay && fPay.deposit_amount) || 0;
+  if (fPay && fPay.deposit_status !== 'free' && fPay.deposit_status !== 'paid' && payAmt > 0) {
+    await db.execute(
+      `UPDATE flag SET deposit_status = 'paid', deposit_paid = ?
+        WHERE id = ? AND status = 'prep'`,
+      [payAmt, flagId]
+    );
+    logger.info('开发工具面板：测试号押金记为已付（不调微信）', { flagId, amount: payAmt });
   }
 
   /* ---- ③ 见证席：邀请 → 接受 → 结束筹备期（顺序不能颠倒）---- */

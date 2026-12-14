@@ -81,6 +81,7 @@
                      value="{{targetWeight}}" bindinput="onTargetWeight" />
             </view>
           </view>
+          <text class="field-hint weight-rule-hint">结算以目标体重为准：最终体重高于目标即失败</text>
         </view>
       </view>
     </view>
@@ -125,7 +126,7 @@
           <text class="em-b">{{periodDays}} 天周期可断卡 {{currentPeriod.breakLimit}} 次</text>
           <text> = 当天没打卡，12小时内没补卡。超过上限局提前结束。</text>
         </view>
-        <view class="field-hint field-hint-block">
+        <view class="field-hint period-credit-hint">
           以你现在的信用分（{{credit.score}} 分），能立的最长周期是
           <text class="em-b">{{maxPeriodDays}} 天</text>。
           见证人越多，结算信用加减越高。
@@ -222,7 +223,7 @@
       <button class="btn btn-primary btn-block {{agreed ? '' : 'btn-disabled'}}"
               bindtap="submit"
               loading="{{submitting}}" disabled="{{submitting || !agreed}}">
-        {{submitting ? '处理中…' : (isFree ? '确认立 Flag' : '确认支付 ¥' + depositAmount + '.00')}}
+        {{submitting ? '处理中…' : '确认支付 ¥' + depositAmount + '.00'}}
       </button>
     </view>
   </block>
