@@ -168,7 +168,7 @@
       <view class="sheet-body">
         <text class="sheet-p">记录卡公开这一局的目标、过程和结果，任何人都能看到。</text>
         <text class="sheet-p">档位表示见证强度：独自打卡 / 轻见证 / 标准见证 / 强见证。轻见证不在卡上显示档位标签。</text>
-        <text class="sheet-p">押金按实收口径计算 —— 内测阶段不收押金，卡片会写「未收押金」，不会写成已退。</text>
+        <text class="sheet-p">押金按实收口径计算 —— 未收押金的局会写「未收押金」，不会写成已退。</text>
       </view>
     </view>
   </view>

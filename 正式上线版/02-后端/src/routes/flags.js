@@ -77,7 +77,7 @@ router.get('/config', requireAuth, async (req, res, next) => {
         failRate: rule.failRate,
         allowedPeriods: rule.periods,
       },
-      /* 【内测阶段】押金总开关 —— 前端据此决定「确认并支付」点下去弹什么 */
+      /* 押金总开关 —— 前端据此决定「确认并支付」点下去是否走免收提示 */
       depositEnabled: config.deposit.enabled,
       /* ⚠️ 2026-12-02：今日打卡词
        *   打卡页要显示「今天要写哪个词」。

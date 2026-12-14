@@ -73,7 +73,7 @@ app.get('/api/health', async (req, res) => {
     time: new Date().toISOString(),
     db: dbOk,
     env: config.env,
-    /* 押金总开关：false = 内测阶段暂不收取押金 */
+    /* 押金总开关：false = 暂不收取押金（应急）；正式环境应为 true */
     depositEnabled: config.deposit.enabled,
   }, dbOk ? 'ok' : '数据库不可用'));
 });

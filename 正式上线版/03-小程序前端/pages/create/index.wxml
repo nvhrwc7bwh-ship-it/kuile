@@ -41,7 +41,7 @@
         <view class="wiz-lead-ico"><k-icon name="calendar" color="#9C4308" size="30" /></view>
         <view class="wiz-lead-body">
           <text class="wl-t">周期决定这局有多重</text>
-          <text class="wl-s">周期越长，<text class="em-b">押金要求越高</text>，完成后<text class="em-b">增加的信用分越多</text>。</text>
+          <text class="wl-s wl-s-nowrap">周期越长，<text class="em-b">押金要求越高</text>，达成<text class="em-b">增加的信用分越多</text>。</text>
         </view>
       </view>
 
@@ -70,7 +70,6 @@
         <view class="field-hint period-credit-hint">
           以你现在的信用分（{{credit.score}} 分），能立的最长周期是
           <text class="em-b">{{maxPeriodDays}} 天</text>。
-          见证人越多，结算信用加减越高。
         </view>
       </view>
     </view>
@@ -190,7 +189,7 @@
       <!-- 失败实际损失 -->
       <view class="section">
         <view class="section-head">
-          <text class="section-title">{{isFree ? '0 元 · 这一局怎么算' : '失败你会损失'}}</text>
+          <text class="section-title">失败你会损失</text>
         </view>
         <view class="vault vault-center {{isFree ? 'zero-vault' : ''}}">
           <view class="v-amount loss">{{lossAmount}} <text class="v-unit">元</text></view>
@@ -222,8 +221,8 @@
           <k-icon wx:if="{{agreed}}" name="check" color="#FFFFFF" size="22" />
         </view>
         <view class="check-body">
-          <text wx:if="{{isFree}}">我已知晓<text class="em-b">本局押金 0 元</text>，并理解承诺<text class="em-b">同样公开生效、同样不能改目标、不能改周期</text>，且<text class="em-b">这一局照常产生信用分</text>；<text class="em-b">作弊认定即判负</text>。</text>
-          <text wx:else>我已知晓<text class="em-b">押金一经支付，目标任务完成前不退还</text>，并理解交押金后<text class="em-b">不能改目标、不能改周期</text>；<text class="em-b">作弊认定即判负</text>。</text>
+          <text wx:if="{{isFree}}">我已知晓<text class="em-b">本局押金 0 元（仅此一次）</text>，并理解承诺同样公开生效、同样不能改目标、不能改周期，且这一局照常产生信用分；作弊认定即判负。</text>
+          <text wx:else>我已知晓<text class="em-b">押金一经支付，目标任务完成前不退还</text>，并理解交押金后不能改目标、不能改周期；作弊认定即判负。</text>
         </view>
       </view>
     </view>

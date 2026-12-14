@@ -1746,9 +1746,9 @@ async function settleFlag(flagId, opt = {}) {
 
     /* ---- 7. 通知发起人 ---- */
     /* 【口径】按【这一局实收了多少】来说话 —— 不按全局开关。
-       内测局实收 0 → 不能说「押金已退」（那是虚假告知）；
-       正式局实收 > 0 → 写「预计 1 个工作日内原路退回」（微信退款到账有延迟）。 */
-    const betaMode = paid <= 0;
+       实收 0（0 元局 / 总开关免收）→ 不能说「押金已退」（虚假告知）；
+       实收 > 0 → 写「预计 1 个工作日内原路退回」（微信退款到账有延迟）。 */
+    const unpaidRound = paid <= 0;
     await db.execute(
       `INSERT INTO notification (id, user_id, type, title, content, flag_id)
        VALUES (?, ?, ?, ?, ?, ?)`,
@@ -1756,10 +1756,10 @@ async function settleFlag(flagId, opt = {}) {
         newId('ntf'), f.user_id,
         outcome.success ? 'flag_success' : 'flag_failed',
         outcome.success ? '你成功了' : '这次没成',
-        betaMode
+        unpaidRound
           ? (outcome.success
-            ? `达标！内测阶段不收押金，信用分 ${creditDelta >= 0 ? '+' : ''}${creditDelta}`
-            : `${outcome.reasonText}。内测阶段不扣押金，信用分 ${creditDelta >= 0 ? '+' : ''}${creditDelta}`)
+            ? `达标！本局未收押金，信用分 ${creditDelta >= 0 ? '+' : ''}${creditDelta}`
+            : `${outcome.reasonText}。本局未收押金，信用分 ${creditDelta >= 0 ? '+' : ''}${creditDelta}`)
           : (outcome.success
             ? `达标！押金 ${dep.refund} 元预计 1 个工作日内原路退回，信用分 ${creditDelta >= 0 ? '+' : ''}${creditDelta}`
             : `${outcome.reasonText}。扣收押金 ${dep.deduct} 元，信用分 ${creditDelta >= 0 ? '+' : ''}${creditDelta}`),
@@ -1958,15 +1958,15 @@ async function cancelFlag(userId, flagId) {
     await db.execute('DELETE FROM record_card WHERE flag_id = ?', [flagId]);
   } catch (e) { /* 表未建时忽略 */ }
 
-  const betaMode = paid <= 0;
+  const unpaidRound = paid <= 0;
   await db.execute(
     `INSERT INTO notification (id, user_id, type, title, content, flag_id)
      VALUES (?, ?, 'flag_failed', ?, ?, ?)`,
     [
       newId('ntf'), f.user_id,
       '你取消了这个 Flag',
-      betaMode
-        ? `${reasonText}。内测阶段不扣押金，信用分 ${creditDelta >= 0 ? '+' : ''}${creditDelta}`
+      unpaidRound
+        ? `${reasonText}。本局未收押金，信用分 ${creditDelta >= 0 ? '+' : ''}${creditDelta}`
         : `${reasonText}。扣收押金 ${dep.deduct} 元，信用分 ${creditDelta >= 0 ? '+' : ''}${creditDelta}`,
       flagId,
     ]

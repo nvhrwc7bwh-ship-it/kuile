@@ -47,6 +47,11 @@
   line-height: 1.6;
   font-weight: 400;
 }
+/* 「立多久」引导副句：整句一行，不折行 */
+.wiz-lead .wl-s-nowrap {
+  white-space: nowrap;
+  letter-spacing: -0.4rpx;
+}
 /* 图标贴标题行光学对齐（30 图标 vs 27 字） */
 .wiz-lead-ico {
   width: 30rpx;
@@ -75,6 +80,11 @@
 /* 协议勾选离「微信支付」远一点 */
 .create-agree {
   margin-top: 36rpx;
+}
+/* 勾选文案加粗：全局没有裸 .em-b，这里要单独声明 */
+.create-agree .em-b {
+  font-weight: 700;
+  color: #1C1613;
 }
 
 /* --------------------------------------------------------------------------

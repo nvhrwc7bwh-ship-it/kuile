@@ -262,12 +262,12 @@ router.get('/record-cards/:flagId', optionalAuth, async (req, res, next) => {
       checkedDays: checked,
       totalDays: total,
       breaks: f.breaks,
-      /* 名义押金（这一局「本来要押多少」）—— 内测阶段不真收钱，但它仍然是这一局的分量 */
+      /* 名义押金（这一局「本来要押多少」）—— 免收局不真收钱，但它仍然是这一局的分量 */
       depositAmount,
       depositPaid,
       lostAmount: lost,
       /* 这一局到底收没收过押金 —— 按【实收金额】判断，不按全局开关。
-         内测局实收 0 → 页面写「内测阶段未收取」，不能写「已全退」（虚假告知）。 */
+         实收 0 → 页面写「未收押金」，不能写「已全退」（虚假告知）。 */
       depositEnabled: depositPaid > 0,
       creditDelta: f.credit_delta,
       settledAt: f.settled_at,

@@ -33,10 +33,10 @@ const router = express.Router();
  * POST /api/pay/create
  * body: { flagId }
  *
- * 【内测阶段（DEPOSIT_ENABLED=false）】
- *   不创建订单、不调微信支付，直接把这一局标记成「押金已支付（内测免收）」。
+ * 【押金总开关关闭（DEPOSIT_ENABLED=false）】
+ *   不创建订单、不调微信支付，直接把这一局标记成「押金已支付（免收）」。
  *   数据库里的 deposit_amount 照常保留（名义押金），deposit_paid 记 0（实收 0）。
- *   前端据此弹「内测阶段，暂不收取押金」。
+ *   前端据此弹「当前暂不收取押金」（应急开关，正式环境应为 true）。
  */
 router.post('/create', requireAuth, async (req, res, next) => {
   let flagId = '';
@@ -52,19 +52,19 @@ router.post('/create', requireAuth, async (req, res, next) => {
 
     const amount = Number(f.deposit_amount) || 0;
 
-    /* ---- 内测阶段：不真的收钱 ---- */
+    /* ---- 总开关关闭：不真的收钱 ---- */
     if (!config.deposit.enabled) {
       await db.execute(
         `UPDATE flag SET deposit_status = 'paid', deposit_paid = 0 WHERE id = ?`,
         [flagId]
       );
-      logger.info('内测阶段免收押金', { flagId, nominalAmount: amount });
+      logger.info('押金总开关关闭，免收押金', { flagId, nominalAmount: amount });
       res.json(ok({
         free: true,
         beta: true,
         amount: 0,
         nominalAmount: amount,
-        message: '内测阶段，暂不收取押金',
+        message: '当前暂不收取押金',
       }));
       return;
     }

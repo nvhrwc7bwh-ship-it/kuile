@@ -270,7 +270,7 @@ async function main() {
       !/押金.*退回|已原路退回/.test(n.content),
       `通知里不该出现「押金已退回」，实际：${n.content}`
     );
-    assert.ok(/内测阶段/.test(n.content), `通知里应说明「内测阶段」，实际：${n.content}`);
+    assert.ok(/未收押金/.test(n.content), `通知里应说明「未收押金」，实际：${n.content}`);
   });
 
   await test('内测阶段：失败仍然照常扣信用分（承诺本身照样生效）', async () => {
@@ -354,7 +354,7 @@ async function main() {
     assert.strictEqual(payCalls.length, before, '绝不能发起从未收到过钱的退款');
   });
 
-  await test('开关翻转后：通知仍按「内测阶段不扣押金」口径', async () => {
+  await test('开关翻转后：通知仍按「本局未收押金」口径', async () => {
     const n = await memDb.queryOne(
       `SELECT content FROM notification WHERE user_id = ? AND type = 'flag_failed'`,
       ['usr_flip_a']
@@ -416,7 +416,7 @@ async function main() {
     assert.strictEqual(res.data.beta, true, '应带 beta 标记');
     assert.strictEqual(res.data.amount, 0, '实收应为 0');
     assert.strictEqual(res.data.nominalAmount, 200, '名义押金应保留并回传');
-    assert.ok(/内测阶段/.test(res.data.message), `提示语应为内测口径，实际：${res.data.message}`);
+    assert.ok(/暂不收取押金/.test(res.data.message), `提示语应为免收口径，实际：${res.data.message}`);
     assert.strictEqual(createPaymentCalls, before, '内测模式绝不能调微信支付下单');
   });
 
