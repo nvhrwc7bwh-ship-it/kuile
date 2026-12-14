@@ -124,8 +124,9 @@
   <block wx:elif="{{mode === 'pool'}}">
     <view class="status-bar" style="height:{{statusBarHeight}}px"></view>
 
-    <view class="pool-head" style="top:{{statusBarHeight}}px;height:{{navBarHeight}}px">
-      <view class="navbar pool-nav">
+    <!-- height 只给导航栏；整块吸顶容器要包住「推荐给你」+ 排序条，否则会压住首行 -->
+    <view class="pool-head" style="top:{{statusBarHeight}}px">
+      <view class="navbar pool-nav" style="height:{{navBarHeight}}px">
         <view class="navbar-back" bindtap="onBack">‹</view>
         <text class="navbar-title">见证席候选池</text>
         <view class="navbar-action" style="margin-right:{{capsuleGap}}px"></view>
