@@ -5,11 +5,23 @@
  *   —— 它是 demo 的 recordCardPoster() 直接转换过来的，是全站复用的组件。
  *   所以【这一页只补页面特有的东西】，不要在这里重定义海报样式，
  *   否则两个页面（记录卡页 / 目标详情页的分享半屏）会长得不一样。
+ *
+ * 【⚠️ 2026-12-14 · 三字标签断行】
+ *   tokens 里 .rpp-k 写死 width:60rpx —— 「目标/打卡」两字刚好，
+ *   「做到了 / 留下了 / 下一局」三字会被挤成两行。
+ *   这里放宽并禁断行；改 tokens 源需走 build:styles，页面覆盖更稳。
  */
 
 /* 海报与页面之间留白 */
 .rc-page .rc-poster {
   margin: 8rpx 36rpx 0;
+}
+
+/* 左列标签：三字一行，不挤断 */
+.rc-page .rc-proud-row .rpp-k {
+  width: auto;
+  min-width: 3.2em;
+  white-space: nowrap;
 }
 
 /* 卡脚：档位标签 + 结果标签 靠左，日期靠右 */

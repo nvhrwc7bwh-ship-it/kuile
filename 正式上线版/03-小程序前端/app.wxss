@@ -3891,7 +3891,10 @@ image.avatar {
   font-weight:700;
   color:#B3A79A;
   letter-spacing:1.2rpx;
-  width:60rpx;
+  /* ⚠️ 原 60rpx 装不下「做到了」等三字 → 断成两行；改 auto + 禁断行 */
+  width:auto;
+  min-width:3.2em;
+  white-space:nowrap;
 }
 
 .rc-proud-row .rpp-v {
