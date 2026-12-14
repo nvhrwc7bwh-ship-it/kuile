@@ -34,8 +34,56 @@
     </view>
   </view>
 
-  <!-- ============ ① 立什么 ============ -->
+  <!-- ============ ① 立多久 ============ -->
   <block wx:if="{{step === 1}}">
+    <view class="pad">
+      <view class="wiz-lead">
+        <view class="wiz-lead-ico"><k-icon name="calendar" color="#9C4308" size="30" /></view>
+        <view class="wiz-lead-body">
+          <text class="wl-t">周期决定这局有多重</text>
+          <text class="wl-s">周期越长，<text class="em-b">押金要求越高</text>，完成后<text class="em-b">增加的信用分越多</text>。</text>
+        </view>
+      </view>
+
+      <view class="section">
+        <view class="section-head">
+          <text class="section-title">选一个周期</text>
+        </view>
+        <view class="opt-grid">
+          <view class="opt-card {{periodDays === item.days ? 'opt-card-on' : ''}} {{item.allowed ? '' : 'opt-card-locked'}}"
+                wx:for="{{periods}}" wx:key="days"
+                data-days="{{item.days}}" bindtap="selectPeriod">
+            <text class="o-t">{{item.days}} 天</text>
+            <block wx:if="{{item.allowed}}">
+              <text class="o-s o-range">{{item.depositMin}}-{{item.depositMax}}</text>
+              <text class="o-s o-unit">元</text>
+            </block>
+            <text wx:else class="o-s">信用分不够</text>
+          </view>
+        </view>
+
+        <!-- 断卡次数说明 -->
+        <view class="note note-brand note-inline note-break">
+          <text class="em-b">{{periodDays}} 天周期可断卡 {{currentPeriod.breakLimit}} 次</text>
+          <text> = 当天没打卡，12小时内没补卡。超过上限局提前结束。</text>
+        </view>
+        <view class="field-hint period-credit-hint">
+          以你现在的信用分（{{credit.score}} 分），能立的最长周期是
+          <text class="em-b">{{maxPeriodDays}} 天</text>。
+          见证人越多，结算信用加减越高。
+        </view>
+      </view>
+    </view>
+
+    <view class="footer-bar">
+      <button class="btn btn-primary btn-block" bindtap="nextFromStep1">
+        下一步：立什么
+      </button>
+    </view>
+  </block>
+
+  <!-- ============ ② 立什么 ============ -->
+  <block wx:elif="{{step === 2}}">
     <view class="pad">
       <!-- 引导条（demo: wiz-lead） -->
       <view class="wiz-lead">
@@ -83,53 +131,14 @@
           </view>
           <text class="field-hint weight-rule-hint">结算以目标体重为准：最终体重高于目标即失败</text>
         </view>
-      </view>
-    </view>
-
-    <view class="footer-bar">
-      <button class="btn btn-primary btn-block" bindtap="nextFromStep1">
-        下一步：立多久
-      </button>
-    </view>
-  </block>
-
-  <!-- ============ ② 立多久 ============ -->
-  <block wx:elif="{{step === 2}}">
-    <view class="pad">
-      <view class="wiz-lead">
-        <view class="wiz-lead-ico"><k-icon name="calendar" color="#9C4308" size="30" /></view>
-        <view class="wiz-lead-body">
-          <text class="wl-t">周期决定这局有多重</text>
-          <text class="wl-s">周期越长，<text class="em-b">押金要求越高</text>，完成后<text class="em-b">增加的信用分越多</text>。</text>
-        </view>
-      </view>
-
-      <view class="section">
-        <view class="section-head">
-          <text class="section-title">选一个周期</text>
-        </view>
-        <view class="opt-grid">
-          <view class="opt-card {{periodDays === item.days ? 'opt-card-on' : ''}} {{item.allowed ? '' : 'opt-card-locked'}}"
-                wx:for="{{periods}}" wx:key="days"
-                data-days="{{item.days}}" bindtap="selectPeriod">
-            <text class="o-t">{{item.days}} 天</text>
-            <block wx:if="{{item.allowed}}">
-              <text class="o-s o-range">{{item.depositMin}}-{{item.depositMax}}</text>
-              <text class="o-s o-unit">元</text>
-            </block>
-            <text wx:else class="o-s">信用分不够</text>
+        <!-- 难度参考：放在体重白卡片下方 -->
+        <view class="weight-hint" wx:if="{{weightHint.show}}">
+          <view class="weight-hint-head">
+            <text class="weight-hint-title">难度参考</text>
+            <text class="weight-hint-tier weight-hint-tier-{{weightHint.tier}}"
+                  wx:if="{{weightHint.tierLabel}}">{{weightHint.tierLabel}}</text>
           </view>
-        </view>
-
-        <!-- 断卡次数说明 -->
-        <view class="note note-brand note-inline note-break">
-          <text class="em-b">{{periodDays}} 天周期可断卡 {{currentPeriod.breakLimit}} 次</text>
-          <text> = 当天没打卡，12小时内没补卡。超过上限局提前结束。</text>
-        </view>
-        <view class="field-hint period-credit-hint">
-          以你现在的信用分（{{credit.score}} 分），能立的最长周期是
-          <text class="em-b">{{maxPeriodDays}} 天</text>。
-          见证人越多，结算信用加减越高。
+          <text class="weight-hint-line" wx:for="{{weightHint.lines}}" wx:key="*this">{{item}}</text>
         </view>
       </view>
     </view>

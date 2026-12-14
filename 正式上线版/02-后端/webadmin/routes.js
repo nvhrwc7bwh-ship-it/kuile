@@ -370,6 +370,46 @@ api.get('/users/:id/overview', async (req, res, next) => {
 });
 
 /**
+ * POST /admin/api/users/:id/update
+ * 小程序管理员特权：改昵称 / 简介 / 信用分
+ * body: { nickname?, bio?, creditScore? }
+ */
+api.post('/users/:id/update', async (req, res, next) => {
+  try {
+    const r = await service.updateMpAdminUser(req.params.id, req.body || {});
+    res.json(ok(r, '已更新'));
+  } catch (e) {
+    next(e);
+  }
+});
+
+/**
+ * POST /admin/api/users/:id/reset
+ * 小程序管理员特权：清空业务数据（保留头像昵称与管理员身份）
+ */
+api.post('/users/:id/reset', async (req, res, next) => {
+  try {
+    const r = await service.resetMpAdminUser(req.params.id);
+    res.json(ok(r, '已清空该管理员业务数据'));
+  } catch (e) {
+    next(e);
+  }
+});
+
+/**
+ * POST /admin/api/users/:id/force-logout
+ * 小程序管理员特权：强制下线
+ */
+api.post('/users/:id/force-logout', async (req, res, next) => {
+  try {
+    const r = await service.forceLogoutMpAdminUser(req.params.id);
+    res.json(ok(r, '已强制下线'));
+  } catch (e) {
+    next(e);
+  }
+});
+
+/**
  * GET /admin/api/mp-admins —— 小程序管理员白名单
  */
 api.get('/mp-admins', async (req, res, next) => {

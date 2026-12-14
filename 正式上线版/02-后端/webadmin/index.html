@@ -218,6 +218,11 @@
              border:1px solid transparent;transition:background .12s}
   .cell-edit:hover{background:var(--card2);border-color:var(--line)}
   .cell-edit input{width:100%;padding:3px 6px;font-size:13px}
+  /* 正式用户详情 · 管理员特权表单 */
+  label.field{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--dim)}
+  label.field .lab{font-weight:600}
+  label.field input{padding:7px 9px;border:1px solid var(--line);border-radius:8px;
+                    background:var(--card2);color:inherit;font-size:13px}
   .avatar-cell{position:relative;cursor:pointer;display:inline-block}
   .avatar-cell .thumb{width:40px;height:40px}
   .avatar-cell:hover .thumb{outline:2px solid var(--acc);outline-offset:1px}
@@ -1047,7 +1052,25 @@
         + kv('简介', u.bio || '—')
         + kv('小程序管理', u.isMpAdmin ? '已开启（可切测试号）' : '未开启')
         + '</div>';
-      h += '<div class="warnbox" style="margin-bottom:12px">只读：不能在此修改资料、代打卡或结算。管理员权限仅用于小程序内切测试号。</div>';
+      if (u.isMpAdmin) {
+        h += '<div class="warnbox" style="margin-bottom:12px">已是小程序管理员：下方特权仅作用于本账号（改资料 / 清空业务数据 / 强制下线）。普通正式用户仍只读。</div>';
+        h += '<h2 style="font-size:13px;margin:12px 0 6px">管理员特权</h2>';
+        h += '<div class="grid g2" style="margin-bottom:10px">'
+          + '<label class="field"><span class="lab">昵称（≤7 字）</span>'
+          + '<input id="ruNick" value="' + esc(u.nickname || '') + '" maxlength="7" /></label>'
+          + '<label class="field"><span class="lab">信用分（45–100）</span>'
+          + '<input id="ruCredit" type="number" min="45" max="100" value="' + esc(u.creditScore) + '" /></label>'
+          + '</div>';
+        h += '<label class="field" style="display:block;margin-bottom:10px"><span class="lab">简介</span>'
+          + '<input id="ruBio" value="' + esc(u.bio || '') + '" maxlength="200" /></label>';
+        h += '<div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:12px">'
+          + '<button class="primary" id="btnRuSave">保存资料</button>'
+          + '<button class="ghost" id="btnRuLogout">强制下线</button>'
+          + '<button class="err" id="btnRuReset">清空全部业务数据</button>'
+          + '</div>';
+      } else {
+        h += '<div class="warnbox" style="margin-bottom:12px">只读：不能在此修改资料。设为小程序管理员后，详情里会出现改信用分、清空数据等特权。</div>';
+      }
       h += '<h2 style="font-size:13px;margin:12px 0 6px">名下 Flag</h2>';
       if ((u.flags || []).length) {
         h += '<div class="scroll"><table><thead><tr>'
@@ -1086,6 +1109,48 @@
         $('btnMpAdminOff').onclick = function () {
           closeModal();
           toggleMpAdmin(u.userId, false);
+        };
+      }
+      if ($('btnRuSave')) {
+        $('btnRuSave').onclick = function () {
+          var body = {
+            nickname: ($('ruNick') && $('ruNick').value) || '',
+            bio: ($('ruBio') && $('ruBio').value) || '',
+            creditScore: ($('ruCredit') && $('ruCredit').value) || '',
+          };
+          req('/users/' + encodeURIComponent(u.userId) + '/update', {
+            method: 'POST',
+            body: body,
+          }).then(function () {
+            toast('已保存', 'ok');
+            openRealUserDetail(u.userId);
+            loadRealUsers(false);
+          }).catch(fail);
+        };
+      }
+      if ($('btnRuLogout')) {
+        $('btnRuLogout').onclick = function () {
+          if (!confirm('强制下线「' + (u.nickname || '') + '」？该账号需重新登录小程序。')) return;
+          req('/users/' + encodeURIComponent(u.userId) + '/force-logout', { method: 'POST', body: {} })
+            .then(function (r) {
+              toast('已下线（会话 ' + (r && r.sessionsDeleted || 0) + '）', 'ok');
+            }).catch(fail);
+        };
+      }
+      if ($('btnRuReset')) {
+        $('btnRuReset').onclick = function () {
+          var tip = '确认清空「' + (u.nickname || '') + '」全部业务数据？\n'
+            + '将删除 Flag / 通知 / 会话 / 信用流水等，信用分重置为 60。\n'
+            + '保留：头像、昵称、微信号、小程序管理员身份。\n'
+            + 'ID: ' + u.userId;
+          if (!confirm(tip)) return;
+          if (!confirm('再确认一次：此操作不可恢复。')) return;
+          req('/users/' + encodeURIComponent(u.userId) + '/reset', { method: 'POST', body: {} })
+            .then(function () {
+              toast('已清空业务数据', 'ok');
+              openRealUserDetail(u.userId);
+              loadRealUsers(false);
+            }).catch(fail);
         };
       }
       document.querySelectorAll('[data-udp]').forEach(function (btn) {

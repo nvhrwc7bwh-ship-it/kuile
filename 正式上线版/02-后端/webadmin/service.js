@@ -2416,6 +2416,161 @@ async function getRealUserOverview(userId) {
   };
 }
 
+/**
+ * 断言：正式用户 + 已在小程序管理员白名单
+ * （特权接口统一门槛，普通正式用户不可改）
+ */
+async function requireMpAdminRealUser(userId) {
+  if (!userId) throw new BizError(ERR.PARAM, '缺少用户 ID');
+  const u = await db.queryOne(
+    `SELECT id, nickname, bio, credit_score, flags_created, user_type, avatar_url
+       FROM \`user\` WHERE id = ?`,
+    [userId]
+  );
+  if (!u) throw new BizError(ERR.NOT_FOUND, '用户不存在');
+  if (u.user_type !== 'real') {
+    throw new BizError(ERR.PARAM, '这不是正式用户（请到内测账号页操作）');
+  }
+  const ma = await db.queryOne('SELECT user_id FROM mp_admin WHERE user_id = ?', [userId]);
+  if (!ma) {
+    throw new BizError(ERR.FORBIDDEN, '仅小程序管理员可使用此特权；请先设为管理员');
+  }
+  return u;
+}
+
+/**
+ * 改小程序管理员账号资料（信用分 / 昵称 / 简介）
+ * body: { nickname?, bio?, creditScore? }
+ */
+async function updateMpAdminUser(userId, patch) {
+  const u = await requireMpAdminRealUser(userId);
+  const p = patch || {};
+  const hasNick = p.nickname !== undefined;
+  const hasBio = p.bio !== undefined;
+  const hasCredit = p.creditScore !== undefined && p.creditScore !== null && p.creditScore !== '';
+  if (!hasNick && !hasBio && !hasCredit) {
+    throw new BizError(ERR.PARAM, '没有可更新的字段');
+  }
+
+  const nickname = hasNick ? String(p.nickname).trim().slice(0, 7) : u.nickname;
+  if (hasNick && !nickname) throw new BizError(ERR.PARAM, '昵称不能为空');
+  const bio = hasBio ? String(p.bio).slice(0, 200) : (u.bio || '');
+  const oldCredit = Number(u.credit_score) || 60;
+  let newCredit = oldCredit;
+  if (hasCredit) {
+    newCredit = Math.max(R.CREDIT.min, Math.min(R.CREDIT.max, Number(p.creditScore)));
+    if (!Number.isFinite(newCredit)) throw new BizError(ERR.PARAM, '信用分不合法');
+  }
+
+  await db.transaction(async (tx) => {
+    await tx.execute(
+      `UPDATE \`user\` SET nickname = ?, bio = ?, credit_score = ? WHERE id = ?`,
+      [nickname, bio, newCredit, userId]
+    );
+    if (hasCredit && newCredit !== oldCredit) {
+      const delta = newCredit - oldCredit;
+      await tx.execute(
+        `INSERT INTO credit_log (id, user_id, flag_id, event, delta, raw_delta, tier_at, note)
+         VALUES (?, ?, NULL, 'admin_adjust', ?, ?, '', ?)`,
+        [
+          newId('cl'),
+          userId,
+          delta,
+          delta,
+          '网页后台调整小程序管理员信用分 ' + oldCredit + ' → ' + newCredit,
+        ]
+      );
+    }
+  });
+
+  logger.info('后台：已更新小程序管理员资料', {
+    userId, nickname, credit: newCredit, oldCredit,
+  });
+  return getRealUserOverview(userId);
+}
+
+/**
+ * 清空小程序管理员业务数据（保留头像/昵称/openid/mp_admin）
+ */
+async function resetMpAdminUser(userId) {
+  await requireMpAdminRealUser(userId);
+  const DEFAULT_CREDIT = 60;
+  const bag = {};
+
+  async function del(tx, sql, params, key) {
+    try {
+      const r = await tx.execute(sql, params);
+      bag[key] = Number(r.affectedRows) || 0;
+    } catch (e) {
+      if (/doesn't exist|ER_NO_SUCH_TABLE|Unknown column/i.test(String(e.message || e))) {
+        bag[key] = -1;
+        return;
+      }
+      throw e;
+    }
+  }
+
+  await db.transaction(async (tx) => {
+    await del(tx, 'DELETE FROM `flag` WHERE user_id = ?', [userId], 'flag');
+    await del(tx, 'DELETE FROM `notification` WHERE user_id = ?', [userId], 'notification');
+    await del(tx, 'DELETE FROM `credit_log` WHERE user_id = ?', [userId], 'credit_log');
+    await del(tx, 'DELETE FROM `session` WHERE user_id = ?', [userId], 'session');
+    await del(tx, 'DELETE FROM `like` WHERE user_id = ?', [userId], 'like');
+    await del(tx, 'DELETE FROM `supervise` WHERE user_id = ?', [userId], 'supervise');
+    await del(tx, 'DELETE FROM `message` WHERE user_id = ?', [userId], 'message');
+    await del(tx, 'DELETE FROM `flag_witness` WHERE user_id = ?', [userId], 'flag_witness');
+    await del(tx, 'DELETE FROM `follow` WHERE from_user = ? OR to_user = ?', [userId, userId], 'follow');
+    await del(tx, 'DELETE FROM `objection` WHERE user_id = ?', [userId], 'objection');
+    await del(tx, 'DELETE FROM `verdict` WHERE witness_id = ?', [userId], 'verdict');
+    await del(tx, 'DELETE FROM `recruit_applicant` WHERE user_id = ?', [userId], 'recruit_applicant');
+    await del(tx, 'DELETE FROM `witness_pool` WHERE user_id = ?', [userId], 'witness_pool');
+    await del(tx, 'DELETE FROM `credit_pop` WHERE user_id = ?', [userId], 'credit_pop');
+    await del(tx, 'DELETE FROM `support_ticket` WHERE user_id = ?', [userId], 'support_ticket');
+    await del(tx, 'DELETE FROM `pay_error_log` WHERE user_id = ?', [userId], 'pay_error_log');
+    await del(tx, 'DELETE FROM `record_card` WHERE user_id = ?', [userId], 'record_card');
+    await del(tx, 'DELETE FROM `pay_order` WHERE user_id = ?', [userId], 'pay_order');
+    await del(tx, 'DELETE FROM `deposit_ledger` WHERE user_id = ?', [userId], 'deposit_ledger');
+    await del(tx, 'DELETE FROM `checkin` WHERE user_id = ?', [userId], 'checkin');
+    await del(tx, 'DELETE FROM `session_switch` WHERE admin_user_id = ?', [userId], 'session_switch');
+    await del(tx, 'DELETE FROM `boost_queue` WHERE actor_user_id = ?', [userId], 'boost_queue');
+    /* ⚠️ 不删 mp_admin */
+
+    await tx.execute(
+      `UPDATE \`user\` SET bio = '', credit_score = ?, flags_created = 0 WHERE id = ?`,
+      [DEFAULT_CREDIT, userId]
+    );
+    bag.user_reset = 1;
+    try {
+      await tx.execute('DELETE FROM `user_stat` WHERE user_id = ?', [userId]);
+      bag.user_stat = 'deleted';
+    } catch (e) {
+      bag.user_stat = -1;
+    }
+  });
+
+  logger.info('后台：已清空小程序管理员业务数据', { userId, bag });
+  return { userId, deleted: bag, overview: await getRealUserOverview(userId) };
+}
+
+/**
+ * 强制下线：删掉该管理员全部会话（需重新登录）
+ */
+async function forceLogoutMpAdminUser(userId) {
+  await requireMpAdminRealUser(userId);
+  let n = 0;
+  try {
+    const r = await db.execute('DELETE FROM `session` WHERE user_id = ?', [userId]);
+    n = Number(r.affectedRows) || 0;
+  } catch (e) {
+    throw e;
+  }
+  try {
+    await db.execute('DELETE FROM `session_switch` WHERE admin_user_id = ?', [userId]);
+  } catch (e) { /* 表/列可能不存在 */ }
+  logger.info('后台：已强制下线小程序管理员', { userId, sessions: n });
+  return { userId, sessionsDeleted: n };
+}
+
 module.exports = {
   /* 审核 */
   enqueueAudit,
@@ -2460,6 +2615,9 @@ module.exports = {
   /* 小程序管理员（可切测试号） */
   listMpAdmins,
   setMpAdmin,
+  updateMpAdminUser,
+  resetMpAdminUser,
+  forceLogoutMpAdminUser,
   /* 客诉 */
   listSupportTickets,
   getSupportTicket,

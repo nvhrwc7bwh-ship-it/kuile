@@ -4,10 +4,11 @@
  * 【这个页面回答什么】
  *   「我要立什么 Flag、押多少、怎么开始」
  *
- * 【分三步（对齐 demo 的 createGoal / createPeriod / createDeposit）】
- *   ① 立什么    —— 一句话目标 + 起始/目标体重
- *   ② 立多久    —— 7 / 14 / 30 / 90 天（受信用分限制）
+ * 【分三步 · 2026-12-14 调序】
+ *   ① 立多久    —— 7 / 14 / 30 / 90 天（受信用分限制）
+ *   ② 立什么    —— 一句话目标 + 起始/目标体重
  *   ③ 确认并支付 —— 押金档位 → 「失败你会损失」卡 → 支付方式 → 打钩确认
+ *   先定天数再定目标：信用分先框住能立多久，再填承诺内容。
  *
  * 【重要】所有规则（哪些周期能选、押金能押多少、失败扣多少）都从服务器拉，
  *   前端不写死。信用分变了，前端自动跟着变。
@@ -27,20 +28,27 @@ const nav = require('../../utils/nav');
 Page({
   data: {
     step: 1,             // 1 / 2 / 3
-    stepTitle: '① 立什么',
+    stepTitle: '① 立多久',
     config: null,
     periods: [],
     credit: null,
 
-    /* 第一步 */
-    title: '',
-    startWeight: '',
-    targetWeight: '',
-
-    /* 第二步 */
+    /* 第一步：周期 */
     periodDays: 14,
     currentPeriod: {},      // 当前选中周期的完整信息（断卡次数等）
     maxPeriodDays: 7,       // 当前信用分能立的最长周期
+
+    /* 第二步：目标 */
+    title: '',
+    startWeight: '',
+    targetWeight: '',
+    /* 体重下方「难度参考」—— 结合已选天数 + 起/目标，给稳妥区间与稀有度 */
+    weightHint: {
+      show: false,
+      tier: '',
+      tierLabel: '',
+      lines: [],
+    },
 
     /* 第三步 */
     depositOptions: [],
@@ -209,17 +217,154 @@ Page({
     this.setData({ lossAmount: loss });
   },
 
-  /* ---------------- 第一步表单 ---------------- */
+  /* ---------------- 第一步：选周期 ---------------- */
+
+  selectPeriod(e) {
+    const days = Number(e.currentTarget.dataset.days);
+    const p = (this.data.periods || []).filter(function (x) { return x.days === days; })[0];
+    if (!p) return;
+    if (!p.allowed) {
+      wx.showToast({ title: p.disabledReason || '这个周期不能选', icon: 'none' });
+      return;
+    }
+    this.setData({ periodDays: days });
+    this.refreshDepositOptions();
+    this.refreshWeightHint();
+  },
+
+  nextFromStep1() {
+    const days = Number(this.data.periodDays);
+    const p = (this.data.periods || []).filter(function (x) { return x.days === days; })[0];
+    if (!p || !p.allowed) {
+      wx.showToast({ title: (p && p.disabledReason) || '请先选一个可用周期', icon: 'none' });
+      return;
+    }
+    this.refreshDepositOptions();
+    this.setData({ step: 2, stepTitle: '② 立什么', agreed: false });
+    this.refreshWeightHint();
+  },
+
+  /* ---------------- 第二步：目标 + 体重 ---------------- */
 
   onTitle(e) {
     // 一句话目标只做视觉折行，不保留用户敲的回车
     const title = String(e.detail.value || '').replace(/\n/g, '');
     this.setData({ title });
   },
-  onStartWeight(e) { this.setData({ startWeight: e.detail.value }); },
-  onTargetWeight(e) { this.setData({ targetWeight: e.detail.value }); },
+  onStartWeight(e) {
+    this.setData({ startWeight: e.detail.value });
+    this.scheduleWeightHint();
+  },
+  onTargetWeight(e) {
+    this.setData({ targetWeight: e.detail.value });
+    this.scheduleWeightHint();
+  },
 
-  nextFromStep1() {
+  /** 输入防抖：少抖一下再算难度参考 */
+  scheduleWeightHint() {
+    const that = this;
+    if (this._weightHintTimer) clearTimeout(this._weightHintTimer);
+    this._weightHintTimer = setTimeout(function () {
+      that.refreshWeightHint();
+    }, 180);
+  },
+
+  /**
+   * 体重难度参考（不展示公式）
+   * ---------------------------------------------------------------------------
+   * 周速分档（医学/体能共识）：
+   *   CDC/NIH 可持续约 0.5～1 kg/周（≈1～2 lb）→ 稳妥
+   *   1～1.25：偏紧但仍常见；1.25～1.75：挑战；1.75～2.25：极限；>2.25：劝退
+   *   （一个月约 6 kg ≈ 1.4 kg/周 → 挑战，不再误标适中）
+   * 稀有度（押金产品体感，非整条真实统计）：
+   *   stickK 有裁判≈47%、全力≈61%；无押金≈15%；减重目标整体≈25%
+   *   本产品「结算压到目标体重」比自评打卡更严，故稳妥不写到六七成
+   *   曲线：稳妥 45～55 → 适中 30～40 → 挑战 18～25 → 极限 8～12 → 劝退定性
+   */
+  refreshWeightHint() {
+    const startKg = Number(this.data.startWeight);
+    const targetKg = Number(this.data.targetWeight);
+    const days = Number(this.data.periodDays) || 0;
+    const empty = { show: false, tier: '', tierLabel: '', lines: [] };
+
+    if (!(startKg > 0) || !(days > 0)) {
+      this.setData({ weightHint: empty });
+      return;
+    }
+
+    const weeks = days / 7;
+    /* 按周累加；不跟体重百分比，避免轻体重/短周期把正常目标判难 */
+    const safeLow = 0.5 * weeks;
+    const safeHigh = 1.0 * weeks;    /* 7 天 1 kg = 稳妥上限（CDC/NIH 上沿） */
+    const modHigh = 1.25 * weeks;    /* 适中：30 天约到 5.4 kg；再上进挑战 */
+    const hardHigh = 1.75 * weeks;   /* 挑战：30 天约到 7.5 kg */
+    const extremeHigh = 2.25 * weeks; /* 极限；再上劝退 */
+
+    function fmtKg(n) {
+      if (!(n > 0)) return '0.5';
+      const r = Math.round(n * 10) / 10;
+      return (Math.abs(r - Math.round(r)) < 0.05) ? String(Math.round(r)) : String(r);
+    }
+
+    const refLine = '按你选的 ' + days + ' 天，稳妥大约减 '
+      + fmtKg(safeLow) + '～' + fmtKg(safeHigh) + ' kg';
+
+    /* 仅起始：只给参照 */
+    if (!(targetKg > 0) || !(targetKg < startKg)) {
+      this.setData({
+        weightHint: {
+          show: true,
+          tier: '',
+          tierLabel: '',
+          lines: [refLine, '仅供参考，因人而异'],
+        },
+      });
+      return;
+    }
+
+    const dropKg = startKg - targetKg;
+    let tier = 'safe';
+    let tierLabel = '稳妥';
+    /* 有押金能抬完成率，但结算要压到目标体重，稳妥也不写六七成 */
+    let rareLine = '你现在这个目标，大约 45%～55% 的人能走到';
+    let closeLine = '';
+
+    if (dropKg > extremeHigh) {
+      tier = 'discourage';
+      tierLabel = '劝退';
+      rareLine = '这个幅度很少有人能稳走到终点';
+      closeLine = '宁可选一个能交卷的目标，比立太大中途崩掉更有赚头';
+    } else if (dropKg > hardHigh) {
+      tier = 'extreme';
+      tierLabel = '极限';
+      rareLine = '你现在这个目标，大约只有 8%～12% 的人能走到；走到了很能打';
+      closeLine = '敢立没问题；失败会扣押金，量力而行更有赚头';
+    } else if (dropKg > modHigh) {
+      tier = 'challenge';
+      tierLabel = '挑战';
+      rareLine = '你现在这个目标，大约 18%～25% 的人能走到；走到了算扎实';
+      closeLine = '敢立没问题；失败会扣押金，量力而行更有赚头';
+    } else if (dropKg > safeHigh) {
+      tier = 'moderate';
+      tierLabel = '适中';
+      rareLine = '你现在这个目标，大约 30%～40% 的人能走到';
+    }
+
+    const lines = [refLine, rareLine];
+    if (closeLine) lines.push(closeLine);
+    lines.push('仅供参考，因人而异');
+
+    this.setData({
+      weightHint: {
+        show: true,
+        tier: tier,
+        tierLabel: tierLabel,
+        lines: lines,
+      },
+    });
+  },
+
+  nextFromStep2() {
     const { title, startWeight, targetWeight } = this.data;
     if (!title.trim()) {
       wx.showToast({ title: '写一个标题吧', icon: 'none' });
@@ -239,25 +384,7 @@ Page({
       wx.showToast({ title: '目标体重要小于起始体重', icon: 'none' });
       return;
     }
-    this.setData({ step: 2, stepTitle: '② 立多久', agreed: false });
-  },
-
-  /* ---------------- 第二步：选周期 ---------------- */
-
-  selectPeriod(e) {
-    const days = Number(e.currentTarget.dataset.days);
-    const that = this;
-    const p = (this.data.periods || []).filter(function (x) { return x.days === days; })[0];
-    if (!p) return;
-    if (!p.allowed) {
-      wx.showToast({ title: p.disabledReason || '这个周期不能选', icon: 'none' });
-      return;
-    }
-    this.setData({ periodDays: days });
     this.refreshDepositOptions();
-  },
-
-  nextFromStep2() {
     this.setData({ step: 3, stepTitle: '③ 确认并支付', agreed: false });
   },
 
@@ -475,7 +602,7 @@ Page({
     const step = this.data.step - 1;
     this.setData({
       step: step,
-      stepTitle: step === 1 ? '① 立什么' : '② 立多久',
+      stepTitle: step === 1 ? '① 立多久' : '② 立什么',
       agreed: false,
     });
   },

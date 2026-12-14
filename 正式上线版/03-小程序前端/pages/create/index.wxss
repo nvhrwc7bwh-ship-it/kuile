@@ -107,6 +107,61 @@
   text-align: left;
 }
 
+/* 难度参考：体重白卡片下方，次要小字 */
+.weight-hint {
+  margin-top: 16rpx;
+  padding: 18rpx 20rpx;
+  background: rgba(255, 107, 0, 0.05);
+  border-radius: 12rpx;
+  text-align: left;
+}
+.weight-hint-head {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 12rpx;
+  margin-bottom: 8rpx;
+}
+.weight-hint-title {
+  font-size: 22rpx;
+  font-weight: 650;
+  color: #857A6F;
+}
+.weight-hint-tier {
+  font-size: 20rpx;
+  padding: 2rpx 10rpx;
+  border-radius: 999rpx;
+  border: 1rpx solid #D9CFC4;
+  color: #857A6F;
+}
+.weight-hint-tier-safe {
+  border-color: #3F7A58;
+  color: #3F7A58;
+}
+.weight-hint-tier-moderate {
+  border-color: #C47A1A;
+  color: #C47A1A;
+}
+.weight-hint-tier-challenge,
+.weight-hint-tier-extreme {
+  border-color: #FF6B00;
+  color: #FF6B00;
+}
+.weight-hint-tier-discourage {
+  border-color: #9A3236;
+  color: #9A3236;
+}
+.weight-hint-line {
+  display: block;
+  font-size: 22rpx;
+  line-height: 1.55;
+  color: #857A6F;
+  text-align: left;
+}
+.weight-hint-line + .weight-hint-line {
+  margin-top: 4rpx;
+}
+
 /* 周期步信用说明：靠左 */
 .period-credit-hint {
   display: block;
