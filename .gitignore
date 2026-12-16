@@ -3,6 +3,8 @@
 .env.local
 *.env
 !.env.example
+# 部署时自动生成的 .env 备份（含密钥，绝不入库；避免 update.sh 的 git status 检查被挡住）
+.env.bak.*
 
 # ---- 证书与私钥 ----
 *.key
