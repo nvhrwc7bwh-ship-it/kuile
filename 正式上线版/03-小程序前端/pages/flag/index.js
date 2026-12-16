@@ -174,6 +174,8 @@ Page({
     joinBtnText: '接受，当见证',
     canJoinWitness: false,
     joining: false,
+    /* 邀请落地页 · 筹备倒计时（HH:MM:SS） */
+    invitePrepCountdown: '--:--:--',
   },
 
   onLoad(options) {
@@ -198,6 +200,7 @@ Page({
   onUnload() {
     if (this.tickerTimer) clearInterval(this.tickerTimer);
     if (this._victoryFwTimer) clearTimeout(this._victoryFwTimer);
+    this.clearInvitePrepTimer();
   },
 
   load() {
@@ -235,6 +238,8 @@ Page({
       const raw = res.data || {};
       d.inviteLanding = !!(raw && !raw.isMine && raw.status === 'prep');
       that.setData(Object.assign({ loading: false }, d));
+      if (d.inviteLanding) that.startInvitePrepTimer(raw);
+      else that.clearInvitePrepTimer();
       if (settleVictory) that.playVictoryFireworksOnce();
       return that.loadJoinState(raw);
     }).catch(function () {
@@ -351,6 +356,49 @@ Page({
   /** 邀请落地 / 成功态：回首页（分享进来栈可能只有一页，用 reLaunch） */
   goHomeFromInvite() {
     nav.goHome();
+  },
+
+  /**
+   * 邀请落地页 · 筹备倒计时
+   *   截止时刻优先用 prepEndAt；走完自动刷新，落地页会退回普通详情。
+   */
+  startInvitePrepTimer(flag) {
+    const that = this;
+    this.clearInvitePrepTimer();
+    if (!flag || flag.status !== 'prep') return;
+
+    let endAt = Number(flag.prepEndAt) || 0;
+    if (!endAt) {
+      const remain = Number(flag.prepRemainSec || flag.prepRemain) || 0;
+      if (remain > 0) endAt = Date.now() + remain * 1000;
+      else endAt = Date.now() + 24 * 3600 * 1000;
+    }
+
+    const pad = function (n) { return n < 10 ? '0' + n : '' + n; };
+    const tick = function () {
+      const ms = Math.max(0, endAt - Date.now());
+      if (ms <= 0) {
+        that.setData({ invitePrepCountdown: '即将开打' });
+        that.clearInvitePrepTimer();
+        that.load();
+        return;
+      }
+      const total = Math.floor(ms / 1000);
+      const h = Math.floor(total / 3600);
+      const m = Math.floor((total % 3600) / 60);
+      const s = total % 60;
+      that.setData({ invitePrepCountdown: pad(h) + ':' + pad(m) + ':' + pad(s) });
+    };
+
+    tick();
+    this._invitePrepTimer = setInterval(tick, 1000);
+  },
+
+  clearInvitePrepTimer() {
+    if (this._invitePrepTimer) {
+      clearInterval(this._invitePrepTimer);
+      this._invitePrepTimer = null;
+    }
   },
 
   /* =======================================================================

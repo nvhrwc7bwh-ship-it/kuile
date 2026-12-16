@@ -12,11 +12,38 @@
   <view class="inv-body" wx:if="{{inviteJoined}}">
     <view class="inv-ok">✓</view>
     <text class="inv-title">你已是见证席</text>
-    <text class="inv-desc">节点日到了会通知你来判定。</text>
-    <text class="inv-desc">认真判定会增加你的信用分。</text>
+    <text class="inv-desc">这一局还在筹备，暂时不用判定。</text>
+    <text class="inv-desc">到节点时会通知你来看秤面。</text>
+
+    <view class="inv-next">
+      <text class="inv-next-h">接下来</text>
+      <view class="inv-step">
+        <view class="inv-dot inv-dot-on"></view>
+        <view class="inv-step-main">
+          <text class="inv-step-t">现在 · 筹备中 · <text class="inv-count">{{invitePrepCountdown}}</text></text>
+          <text class="inv-step-s">对方还在招人，也可能提前结束筹备、马上开打。</text>
+        </view>
+      </view>
+      <view class="inv-step">
+        <view class="inv-dot"></view>
+        <view class="inv-step-main">
+          <text class="inv-step-t">第 1 天 · 起始称重</text>
+          <text class="inv-step-s">对方打卡通过后，会通知你第一次判定。</text>
+        </view>
+      </view>
+      <view class="inv-step inv-step-last">
+        <view class="inv-dot"></view>
+        <view class="inv-step-main">
+          <text class="inv-step-t">之后 · 只在节点日</text>
+          <text class="inv-step-s">不是每天都要看，有称重点才会推送。</text>
+        </view>
+      </view>
+    </view>
+
     <view class="inv-card">
       <text class="inv-card-t">{{flag.title}}</text>
       <text class="inv-card-s">{{flag.user.name}} · {{flag.days}} 天 · ¥{{flag.depositPaid}}</text>
+      <text class="inv-card-tag">筹备中</text>
     </view>
     <view class="inv-foot">
       <button class="btn btn-primary inv-btn" bindtap="goHomeFromInvite">知道了，去首页</button>
@@ -33,6 +60,32 @@
     <text class="inv-title">请你当这一局的见证席</text>
     <text class="inv-desc">帮他在称重点看秤面是否属实。</text>
     <text class="inv-desc">认真判定会增加你的信用分。</text>
+
+    <view class="inv-next">
+      <text class="inv-next-h">加入后</text>
+      <view class="inv-step">
+        <view class="inv-dot inv-dot-on"></view>
+        <view class="inv-step-main">
+          <text class="inv-step-t">先等筹备结束 · <text class="inv-count">{{invitePrepCountdown}}</text></text>
+          <text class="inv-step-s">对方也可能提前开打，不用干等满 24 小时。</text>
+        </view>
+      </view>
+      <view class="inv-step">
+        <view class="inv-dot"></view>
+        <view class="inv-step-main">
+          <text class="inv-step-t">第 1 天起始称重后</text>
+          <text class="inv-step-s">才会需要你第一次判定，到时会通知你。</text>
+        </view>
+      </view>
+      <view class="inv-step inv-step-last">
+        <view class="inv-dot"></view>
+        <view class="inv-step-main">
+          <text class="inv-step-t">只判节点，不是每天</text>
+          <text class="inv-step-s">中期 / 结束称重同样会推送。</text>
+        </view>
+      </view>
+    </view>
+
     <view class="inv-card">
       <text class="inv-card-t">{{flag.title}}</text>
       <text class="inv-card-s">押金 ¥{{flag.depositPaid}} · {{flag.days}} 天</text>

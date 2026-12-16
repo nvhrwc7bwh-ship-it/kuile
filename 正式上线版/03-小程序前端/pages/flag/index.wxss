@@ -1627,7 +1627,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 80rpx 48rpx 48rpx;
+  padding: 64rpx 48rpx 56rpx;
   box-sizing: border-box;
 }
 .inv-who {
@@ -1668,9 +1668,70 @@
   text-align: center;
   line-height: 1.55;
 }
+/* 筹备说明：接下来三步 */
+.inv-next {
+  width: 100%;
+  margin-top: 40rpx;
+  padding: 28rpx 28rpx 8rpx;
+  border-radius: 20rpx;
+  background: #FFF;
+  border: 1rpx solid var(--line, #EDE6DD);
+  box-sizing: border-box;
+  text-align: left;
+}
+.inv-next-h {
+  display: block;
+  font-size: 26rpx;
+  font-weight: 600;
+  color: #C45C26;
+  margin-bottom: 20rpx;
+}
+.inv-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 16rpx;
+  margin-bottom: 22rpx;
+}
+.inv-step-last {
+  margin-bottom: 20rpx;
+}
+.inv-dot {
+  width: 16rpx;
+  height: 16rpx;
+  border-radius: 50%;
+  background: #D9CFC3;
+  margin-top: 10rpx;
+  flex-shrink: 0;
+}
+.inv-dot-on {
+  background: #C45C26;
+}
+.inv-step-main {
+  flex: 1;
+  min-width: 0;
+}
+.inv-step-t {
+  display: block;
+  font-size: 28rpx;
+  font-weight: 600;
+  color: var(--ink, #2A241C);
+  line-height: 1.4;
+}
+.inv-step-s {
+  display: block;
+  margin-top: 4rpx;
+  font-size: 24rpx;
+  color: var(--muted, #857A6F);
+  line-height: 1.5;
+}
+.inv-count {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
 .inv-card {
   width: 100%;
-  margin-top: 48rpx;
+  margin-top: 28rpx;
   padding: 32rpx;
   border-radius: 20rpx;
   background: #FFF;
@@ -1700,7 +1761,7 @@
 }
 .inv-foot {
   width: 100%;
-  margin-top: 72rpx;
+  margin-top: 48rpx;
   display: flex;
   justify-content: center;
   align-items: center;

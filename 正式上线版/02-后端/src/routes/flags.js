@@ -22,6 +22,7 @@ const flagService = require('../services/flagService');
 const flagPhase = require('../services/flagPhase');
 const settleSchedule = require('../services/settleSchedule');
 const squareFeed = require('../services/squareFeed');
+const mpAdmin = require('../services/mpAdmin');
 
 const router = express.Router();
 
@@ -35,6 +36,10 @@ router.get('/config', requireAuth, async (req, res, next) => {
     const score = Number(user.credit_score);
     const tierName = R.creditTierOf(score);
     const rule = R.CREDIT_TIER_RULES[tierName];
+    const allowMicroDeposit = await mpAdmin.canMicroDeposit(
+      req.userId,
+      mpAdmin.tokenFromReq(req)
+    );
 
   const periods = Object.keys(R.PERIODS).map(Number).map(d => {
     const p = R.PERIODS[d];
@@ -51,12 +56,14 @@ router.get('/config', requireAuth, async (req, res, next) => {
       depositOptions: p.depositOptions,
       /* ⚠️【档位列表由后端统一算】—— 前端不再自己拼 0 元。
        *   「0 元要不要出现」是规则（看 flags_created），
-       *   前端拿不到可靠的实时值，所以由这里下发。 */
-      amountOptions: R.depositOptionsFor(user.flags_created, d, score).map(function (o) {
+       *   前端拿不到可靠的实时值，所以由这里下发。
+       *   小程序管理员额外下发 1 元测试档（测支付回调）。 */
+      amountOptions: R.depositOptionsFor(user.flags_created, d, score, allowMicroDeposit).map(function (o) {
         return {
           amount: o.amount,
           disabled: o.disabled,
           disabledReason: o.disabledReason,
+          microTest: !!o.microTest,
         };
       }),
       allowed: rule.periods.includes(d),
@@ -922,6 +929,10 @@ router.get('/my', requireAuth, async (req, res, next) => {
 router.post('/', requireAuth, async (req, res, next) => {
   try {
     const { title, reason, startWeight, targetWeight, periodDays, depositAmount } = req.body || {};
+    const allowMicroDeposit = await mpAdmin.canMicroDeposit(
+      req.userId,
+      mpAdmin.tokenFromReq(req)
+    );
     const flag = await flagService.createFlag({
       userId: req.userId,
       title, reason,
@@ -929,6 +940,7 @@ router.post('/', requireAuth, async (req, res, next) => {
       targetWeight: Number(targetWeight),
       periodDays: Number(periodDays),
       depositAmount: Number(depositAmount) || 0,
+      allowMicroDeposit: allowMicroDeposit,
     });
     res.json(ok(flag, '立好了'));
   } catch (e) {

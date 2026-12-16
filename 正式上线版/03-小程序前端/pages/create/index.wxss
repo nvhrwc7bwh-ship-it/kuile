@@ -186,6 +186,25 @@
   opacity: 0.85;
 }
 
+/* 管理员 1 元测试档：6 格时略收紧，避免挤爆 */
+.dep-grid.g6 .dep-pick {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 16rpx 6rpx;
+  gap: 6rpx;
+  justify-content: center;
+}
+.dep-grid.g6 .dep-v {
+  font-size: 24rpx;
+}
+.dep-s-micro {
+  color: #C45C26;
+  font-size: 20rpx;
+}
+.dep-pick-micro {
+  border-style: dashed;
+}
+
 /* 支付步字号收敛：别从「立多久」跳到特别大
  *   周期卡标题约 29rpx / 金额约 20rpx
  *   档位金额、损失金额跟它靠近一档，不再用 72rpx 巨号 */

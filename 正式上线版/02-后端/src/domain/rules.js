@@ -529,6 +529,9 @@ function depositRequired(flagsCreated, periodDays) {
   return { amount: p.depositMin, free: false, reason: '' };
 }
 
+/** 小程序管理员测支付回调用的微额档（真收 1 元）；普通人不可见 */
+const MICRO_DEPOSIT_YUAN = 1;
+
 /**
  * 这一局可选的押金档位（含 0 元与否）
  * ---------------------------------------------------------------------------
@@ -540,9 +543,10 @@ function depositRequired(flagsCreated, periodDays) {
  * @param {number} flagsCreated  已发起的 Flag 数
  * @param {number} periodDays    周期（7/14/30/90）
  * @param {number} creditScore   信用分（决定押金上限）
- * @returns {Array<{amount:number, free:boolean, disabled:boolean, disabledReason:string}>}
+ * @param {boolean} [allowMicroDeposit] 小程序管理员：额外下发 1 元测试档
+ * @returns {Array<{amount:number, free:boolean, disabled:boolean, disabledReason:string, microTest?:boolean}>}
  */
-function depositOptionsFor(flagsCreated, periodDays, creditScore) {
+function depositOptionsFor(flagsCreated, periodDays, creditScore, allowMicroDeposit) {
   const p = PERIODS[periodDays];
   const tierName = creditTierOf(creditScore);
   const rule = CREDIT_TIER_RULES[tierName] || CREDIT_TIER_RULES['普通'];
@@ -555,6 +559,17 @@ function depositOptionsFor(flagsCreated, periodDays, creditScore) {
   /* 新人保护：第 1 个 Flag（7 / 14 天）可以选 0 元 */
   if (depositRequired(flagsCreated, periodDays).free) {
     list.push({ amount: 0, free: true, disabled: false, disabledReason: '' });
+  }
+
+  /* 管理员测微信支付回调：真收 1 元（不改普通用户档位） */
+  if (allowMicroDeposit) {
+    list.push({
+      amount: MICRO_DEPOSIT_YUAN,
+      free: false,
+      disabled: false,
+      disabledReason: '',
+      microTest: true,
+    });
   }
 
   (p.depositOptions || []).forEach(function (a) {
@@ -582,8 +597,9 @@ function depositOptionsFor(flagsCreated, periodDays, creditScore) {
  * @param {number} periodDays
  * @param {number} amount        用户选的金额
  * @param {number} [flagsCreated] 已发起的 Flag 数（不传 = 按老手处理，最严）
+ * @param {boolean} [allowMicroDeposit] 小程序管理员：允许 1 元测试档
  */
-function validateDeposit(creditScore, periodDays, amount, flagsCreated) {
+function validateDeposit(creditScore, periodDays, amount, flagsCreated, allowMicroDeposit) {
   const tierName = creditTierOf(creditScore);
   const rule = CREDIT_TIER_RULES[tierName];
   const p = PERIODS[periodDays];
@@ -597,6 +613,14 @@ function validateDeposit(creditScore, periodDays, amount, flagsCreated) {
     const free = depositRequired(Number(flagsCreated) || 0, periodDays);
     if (free.free) {
       return { ok: true, tierName, failRate: rule.failRate, depositMax: rule.depositMax };
+    }
+    return { ok: false, reason: `${periodDays} 天的押金不能低于 ${p.depositMin} 元` };
+  }
+
+  /* ---- 1 元：仅小程序管理员测支付回调 ---- */
+  if (Number(amount) === MICRO_DEPOSIT_YUAN) {
+    if (allowMicroDeposit) {
+      return { ok: true, tierName, failRate: rule.failRate, depositMax: rule.depositMax, microTest: true };
     }
     return { ok: false, reason: `${periodDays} 天的押金不能低于 ${p.depositMin} 元` };
   }
@@ -799,6 +823,7 @@ module.exports = {
   depositOptionsFor,
   validateDeposit,
   settleDeposit,
+  MICRO_DEPOSIT_YUAN,
 
   breakState,
   breakWarning,

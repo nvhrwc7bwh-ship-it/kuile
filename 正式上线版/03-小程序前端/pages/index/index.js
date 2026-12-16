@@ -43,6 +43,8 @@ const SLOT_MAX = store.WITNESS_MAX;
 
 /* 筹备期倒计时的定时器句柄 */
 let prepTimer = null;
+/* 「我见证的 Flag」筹备中 · 按分钟刷新的倒计时 */
+let witnessPrepTimer = null;
 
 /* ---------------------------------------------------------------------------
  * 见证条轮询（2026-12-02）
@@ -84,6 +86,22 @@ const PILL_CLS = {
   cancelled: 'status-pill-done',
   broken: 'status-pill-broke',
 };
+
+/**
+ * 筹备剩余 · 精确到分钟（首页见证列表徽标下）
+ *   有截止时刻 → 「18:24」；已结束 → 「即将开打」；没有截止 → 空
+ */
+function formatPrepRemainMin(prepEndAt) {
+  const endAt = Number(prepEndAt) || 0;
+  if (!endAt) return '';
+  const ms = endAt - Date.now();
+  if (ms <= 0) return '即将开打';
+  const totalMin = Math.ceil(ms / 60000);
+  const h = Math.floor(totalMin / 60);
+  const m = totalMin % 60;
+  const pad = function (n) { return n < 10 ? '0' + n : '' + n; };
+  return pad(h) + ':' + pad(m);
+}
 
 /* ---------------------------------------------------------------------------
  * 「最近一个待判节点还剩多久」
@@ -304,6 +322,8 @@ function buildWitnessData(res) {
     const checked = Number(g.checkedDays) || 0;
     const total = Number(g.totalDays) || Number(g.days) || 0;
 
+    const isPrep = g.status === 'prep';
+    const prepEndAt = Number(g.prepEndAt) || 0;
     return {
       id: g.flagId,
       ownerName: name,
@@ -316,6 +336,10 @@ function buildWitnessData(res) {
       subPending: subPending,
       statusText: g.statusText || g.status || '',
       pillCls: PILL_CLS[g.status] || 'status-pill-done',
+      /* 筹备中：徽标下显示「还剩 HH:MM」 */
+      isPrep: isPrep,
+      prepEndAt: prepEndAt,
+      prepRemainText: isPrep ? formatPrepRemainMin(prepEndAt) : '',
     };
   });
 
@@ -504,6 +528,7 @@ Page({
     if (!authGate.isLoggedIn()) {
       /* 游客：展示空态首页，不打需登录接口（避免「请先登录」连环弹） */
       this.clearPrepTimer();
+      this.clearWitnessPrepTimer();
       this.stopWitnessPoll();
       this.setData({
         loading: false,
@@ -538,11 +563,13 @@ Page({
 
   onUnload() {
     this.clearPrepTimer();
+    this.clearWitnessPrepTimer();
     this.stopWitnessPoll();
   },
 
   onHide() {
     this.clearPrepTimer();
+    this.clearWitnessPrepTimer();
     /* ⚠️ 页面隐藏就停轮询 —— 用户不在这个页面了，没必要替他查。 */
     this.stopWitnessPoll();
   },
@@ -658,6 +685,7 @@ Page({
 
       /* 「我见证的 Flag」区块（三种状态都显示）+ 见证席待办 */
       that.setData(buildWitnessData(res[2]));
+      that.startWitnessPrepTimer();
 
       /* 见证席有人提出作弊质疑 → 转人工审核：弹一次提醒（所有局都查，含待结算的）*/
       that.maybeShowReviewPopup(list);
@@ -734,6 +762,50 @@ Page({
     if (prepTimer) {
       clearInterval(prepTimer);
       prepTimer = null;
+    }
+  },
+
+  /**
+   * 「我见证的 Flag」里筹备中局的倒计时（精确到分钟）
+   *   有筹备中条目才开表；到期自动刷新列表。
+   */
+  startWitnessPrepTimer() {
+    const that = this;
+    this.clearWitnessPrepTimer();
+    const list = this.data.witnessList || [];
+    const hasPrep = list.some(function (it) { return it && it.isPrep && it.prepEndAt; });
+    if (!hasPrep) return;
+
+    const tick = function () {
+      const cur = that.data.witnessList || [];
+      let anyEnded = false;
+      let changed = false;
+      const next = cur.map(function (it) {
+        if (!it || !it.isPrep) return it;
+        const text = formatPrepRemainMin(it.prepEndAt);
+        if (text === '即将开打') anyEnded = true;
+        if (text !== it.prepRemainText) {
+          changed = true;
+          return Object.assign({}, it, { prepRemainText: text });
+        }
+        return it;
+      });
+      if (changed) that.setData({ witnessList: next });
+      if (anyEnded) {
+        that.clearWitnessPrepTimer();
+        that.loadData();
+      }
+    };
+
+    tick();
+    /* 精确到分钟：每 30 秒刷一次，避免卡在整分边界太久 */
+    witnessPrepTimer = setInterval(tick, 30000);
+  },
+
+  clearWitnessPrepTimer() {
+    if (witnessPrepTimer) {
+      clearInterval(witnessPrepTimer);
+      witnessPrepTimer = null;
     }
   },
 

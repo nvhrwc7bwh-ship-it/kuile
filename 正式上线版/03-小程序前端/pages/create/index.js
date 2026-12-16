@@ -169,11 +169,14 @@ Page({
     let options;
     if (serverOptions && serverOptions.length) {
       options = serverOptions.map(function (o) {
+        const amt = Number(o.amount) || 0;
         return {
-          amount: Number(o.amount) || 0,
-          label: (Number(o.amount) || 0) + ' 元',
+          amount: amt,
+          label: amt + ' 元',
           disabled: !!o.disabled,
           disabledReason: o.disabledReason || '',
+          /* 管理员 1 元测支付回调档 */
+          microTest: !!o.microTest || amt === 1,
         };
       });
     } else {

@@ -122,6 +122,7 @@ async function refreshTierByWitness(flagId, tx) {
  */
 async function createFlag(p) {
   const { userId, title, reason, startWeight, targetWeight, periodDays, depositAmount } = p;
+  const allowMicroDeposit = !!p.allowMicroDeposit;
 
   /* ---- 参数校验 ---- */
   if (!title || !title.trim()) throw new BizError(ERR.PARAM, '写一个标题吧');
@@ -174,7 +175,13 @@ async function createFlag(p) {
   if (amount < 0) {
     throw new BizError(ERR.PARAM, '押金不能是负数');
   }
-  const v = R.validateDeposit(user.credit_score, periodDays, amount, user.flags_created);
+  const v = R.validateDeposit(
+    user.credit_score,
+    periodDays,
+    amount,
+    user.flags_created,
+    allowMicroDeposit
+  );
   if (!v.ok) throw new BizError(ERR.PARAM, v.reason);
 
   /* ---- 日期 ---- */

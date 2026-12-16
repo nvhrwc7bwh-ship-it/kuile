@@ -164,13 +164,14 @@
         <view class="section-head">
           <text class="section-title">选一个档位</text>
         </view>
-        <!-- ⚠️ 2026-12-06：档位数量可能是 4 / 5 个（第一个 Flag 会多一个 0 元） -->
-        <view class="dep-grid {{depositOptions.length >= 5 ? 'g5' : 'g4'}}">
-          <view class="dep-pick {{item.disabled ? 'dep-pick-lock' : ''}} {{item.amount === 0 ? 'dep-pick-zero' : ''}} {{depositIndex === index && !item.disabled ? 'dep-pick-on' : ''}}"
+        <!-- 档位：普通 4；+0 元→5；管理员再 +1 元测试→6 -->
+        <view class="dep-grid {{depositOptions.length >= 6 ? 'g6' : (depositOptions.length >= 5 ? 'g5' : 'g4')}}">
+          <view class="dep-pick {{item.disabled ? 'dep-pick-lock' : ''}} {{item.amount === 0 ? 'dep-pick-zero' : ''}} {{item.microTest ? 'dep-pick-micro' : ''}} {{depositIndex === index && !item.disabled ? 'dep-pick-on' : ''}}"
                 wx:for="{{depositOptions}}" wx:key="amount"
                 data-index="{{index}}" bindtap="selectDeposit">
             <text class="dep-v">{{item.amount}} 元</text>
             <text class="dep-s" wx:if="{{item.disabled}}">信用分不够</text>
+            <text class="dep-s dep-s-micro" wx:elif="{{item.microTest}}">测试</text>
             <view class="dep-radio"></view>
           </view>
         </view>

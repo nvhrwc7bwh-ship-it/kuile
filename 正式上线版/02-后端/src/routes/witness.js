@@ -350,6 +350,8 @@ async function buildWitnessGroup(flagId, viewerId) {
     endDate: f.end_date,
     status: f.status,
     statusText,
+    /* 筹备截止（毫秒）—— 首页「我见证的」筹备中徽标下倒计时用 */
+    prepEndAt: f.prep_end_at ? new Date(f.prep_end_at).getTime() : 0,
     waitingSettle,
     tier: f.tier,
     tierName: R.tierNameOf(f.tier),

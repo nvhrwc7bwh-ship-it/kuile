@@ -84,6 +84,18 @@ async function canSwitchTest(userId, token) {
   return !!(sw && sw.admin_user_id);
 }
 
+/**
+ * 能否使用 1 元测试押金（测微信支付回调）
+ *   · 本人是 mp_admin
+ *   · 或当前会话是「管理员切到测试号」（按管理员身份放行）
+ */
+async function canMicroDeposit(userId, token) {
+  if (await isMpAdmin(userId)) return true;
+  const sw = await getSwitchMeta(token);
+  if (sw && sw.admin_user_id && (await isMpAdmin(sw.admin_user_id))) return true;
+  return false;
+}
+
 /** 可切换的测试号列表（精简） */
 async function listSwitchableAccounts() {
   const rows = await db.query(
@@ -213,6 +225,7 @@ module.exports = {
   setMpAdmin,
   getSwitchMeta,
   canSwitchTest,
+  canMicroDeposit,
   listSwitchableAccounts,
   switchToTest,
   switchBack,

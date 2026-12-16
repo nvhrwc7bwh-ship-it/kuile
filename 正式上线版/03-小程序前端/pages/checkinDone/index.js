@@ -216,9 +216,13 @@ Page({
       });
 
       const others = list.slice(0, 3).map(function (f) {
+        const name = (f.user && f.user.name) || '有人';
         return {
           id: f.id,
-          name: (f.user && f.user.name) || '有人',
+          name: name,
+          initial: name ? name[0] : '?',
+          /* 用对方真实头像；没有再退回首字 */
+          avatar: (f.user && f.user.avatar) || '',
           day: f.checkedDays || 1,
           weight: f.curWeight || '',
         };

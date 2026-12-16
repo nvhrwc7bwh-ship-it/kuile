@@ -382,7 +382,10 @@
           <text class="row-title wrow-title">{{item.ownerName}} · {{item.title}}</text>
           <text class="row-sub {{item.subPending ? 'wrow-sub-pending' : ''}}">{{item.progText}} · {{item.sub}}</text>
         </view>
-        <text class="status-pill {{item.pillCls}}">{{item.statusText}}</text>
+        <view class="wrow-status">
+          <text class="status-pill {{item.pillCls}}">{{item.statusText}}</text>
+          <text class="wrow-prep-cd" wx:if="{{item.isPrep && item.prepRemainText}}">{{item.prepRemainText}}</text>
+        </view>
       </view>
     </view>
   </view>

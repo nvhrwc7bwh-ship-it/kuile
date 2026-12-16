@@ -343,6 +343,20 @@ test('押金校验：30 天档押金不能低于 500', () => {
   assert.strictEqual(R.validateDeposit(90, 30, 300).ok, false);
 });
 
+test('押金校验：普通人不能选 1 元', () => {
+  assert.strictEqual(R.validateDeposit(60, 7, 1, 1, false).ok, false);
+  const opts = R.depositOptionsFor(1, 7, 60, false);
+  assert.ok(!opts.some((o) => o.amount === 1), '普通人档位不应出现 1 元');
+});
+
+test('押金校验：管理员可开 1 元测试档', () => {
+  const r = R.validateDeposit(60, 7, 1, 1, true);
+  assert.strictEqual(r.ok, true);
+  assert.strictEqual(r.microTest, true);
+  const opts = R.depositOptionsFor(1, 7, 60, true);
+  assert.ok(opts.some((o) => o.amount === 1 && o.microTest), '管理员应下发 1 元测试档');
+});
+
 test('押金结算：达标全额退还', () => {
   const r = R.settleDeposit(1000, '卓越', true);
   assert.strictEqual(r.refund, 1000);

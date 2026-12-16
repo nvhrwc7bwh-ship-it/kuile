@@ -44,12 +44,13 @@
     <!-- ============ ③ 刚刚也发了的人（末日不显示） ============ -->
     <view class="section" wx:if="{{!isFinale && others.length > 0}}">
       <view class="section-head">
-        <text class="section-title">刚刚也发了的人</text>
+        <text class="section-title">{{others.length}} 人和你一起打卡</text>
       </view>
       <view class="list">
         <view class="row tap" wx:for="{{others}}" wx:key="id"
               data-id="{{item.id}}" bindtap="goFlag">
-          <view class="avatar avatar-sm">{{item.name[0]}}</view>
+          <image wx:if="{{item.avatar}}" class="avatar avatar-sm" src="{{item.avatar}}" mode="aspectFill" />
+          <view wx:else class="avatar avatar-sm">{{item.initial}}</view>
           <view class="row-main">
             <text class="row-title">{{item.name}} 刚打卡</text>
             <text class="row-sub">第 {{item.day}} 天{{item.weight ? ' · ' + item.weight + 'kg' : ''}}</text>
