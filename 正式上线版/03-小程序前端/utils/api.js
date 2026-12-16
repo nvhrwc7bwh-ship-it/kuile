@@ -133,6 +133,21 @@ function request(url, method, data, opt) {
           reject(body);
           return;
         }
+        /* ⚠️ 2026-12-16：网关错误（502/504）时 nginx 返回的是 HTML 页面，
+           body 是个字符串，没有 code 字段 —— 原逻辑会把它【当成成功】，
+           页面拿到字符串当 data 用 → 白屏。这里把「形状不对」统一当失败。 */
+        if (!body || typeof body.code !== 'number') {
+          if (isLocal && !fellBackToOnline) {
+            fellBackToOnline = true;
+            console.warn('[api] 本地后端返回了非 JSON（可能被代理拦了），自动退到线上');
+            retryOnline(url, method, data, o, header).then(resolve, reject);
+            return;
+          }
+          const bad = { code: -1, msg: '服务暂时不可用（' + res.statusCode + '），请稍后再试' };
+          if (!o.quiet) handleBizError(-1, bad.msg);
+          reject(bad);
+          return;
+        }
         resolve(body);
       },
       fail: function (err) {
@@ -180,6 +195,13 @@ function retryOnline(url, method, data, o, header) {
         if (body && typeof body.code === 'number' && body.code !== 0) {
           if (!o.quiet) handleBizError(body.code, body.msg);
           reject(body);
+          return;
+        }
+        /* 同 request()：网关错误页（HTML）不能当成功 */
+        if (!body || typeof body.code !== 'number') {
+          const bad = { code: -1, msg: '服务暂时不可用（' + res.statusCode + '），请稍后再试' };
+          if (!o.quiet) handleBizError(-1, bad.msg);
+          reject(bad);
           return;
         }
         resolve(body);

@@ -681,13 +681,60 @@ async function syncLifecycles() {
       && Number(f.deposit_paid) <= 0
       && f.deposit_status !== 'paid';
     if (unpaid) {
-      logger.warn('筹备到期但押金未付，跳过转正并作废', { flagId: f.id, depositStatus: f.deposit_status });
+      /* ⚠️ 2026-12-16：作废前先问微信 —— 本地 deposit_paid=0 只代表
+       *   「我们的回调还没到 / 丢了」，不代表用户没付钱。
+       *   用户已付但回调没到时，直接作废 = 押金进了商户号却把这局关掉，
+       *   KL20261213 那单就是这么出的事。
+       *   查微信失败（超时/凭证异常）→ 本轮跳过，下分钟再来，
+       *   绝不拿「查不到」当「没付」。 */
       try {
-        await abortUnpaidFlag(f.user_id, f.id, '筹备到期仍未支付，自动作废');
+        const wechatPay = require('./wechatPay');
+        const order = await db.queryOne(
+          `SELECT * FROM pay_order
+            WHERE flag_id = ? AND status IN ('created','paying')
+            ORDER BY created_at DESC LIMIT 1`,
+          [f.id]
+        );
+        if (order) {
+          const q = await wechatPay.queryOrder(order.out_trade_no);
+          if (q.tradeState === 'SUCCESS') {
+            logger.warn('筹备到期查微信发现已支付，先入账转正', { flagId: f.id, outTradeNo: order.out_trade_no });
+            await wechatPay.onPaySuccess({
+              outTradeNo: order.out_trade_no,
+              transactionId: q.transactionId,
+              attach: '',
+            });
+            /* 入账后重新读这局 —— 已付就按正常流程转正，不作废 */
+            const fresh = await db.queryOne('SELECT deposit_paid, deposit_status FROM flag WHERE id = ?', [f.id]);
+            if (Number(fresh.deposit_paid) > 0 || fresh.deposit_status === 'paid') {
+              /* 入账完成，继续走下面「→ 进行中」的逻辑 */
+            } else {
+              continue;
+            }
+          } else {
+            await wechatPay.closeOrder(order.out_trade_no);
+            logger.warn('筹备到期但押金未付，跳过转正并作废', { flagId: f.id, depositStatus: f.deposit_status });
+            try {
+              await abortUnpaidFlag(f.user_id, f.id, '筹备到期仍未支付，自动作废');
+            } catch (e) {
+              logger.warn('自动作废未付局失败', { flagId: f.id, err: e.message });
+            }
+            continue;
+          }
+        } else {
+          /* 没有进行中的订单（比如从没用微信下单）→ 按原逻辑作废 */
+          logger.warn('筹备到期但押金未付，跳过转正并作废', { flagId: f.id, depositStatus: f.deposit_status });
+          try {
+            await abortUnpaidFlag(f.user_id, f.id, '筹备到期仍未支付，自动作废');
+          } catch (e) {
+            logger.warn('自动作废未付局失败', { flagId: f.id, err: e.message });
+          }
+          continue;
+        }
       } catch (e) {
-        logger.warn('自动作废未付局失败', { flagId: f.id, err: e.message });
+        logger.warn('筹备到期查微信失败，本轮跳过这局（不下废）', { flagId: f.id, err: e.message });
+        continue;
       }
-      continue;
     }
     await db.transaction(async (tx) => {
       /* 冻结名单：仍在「已邀请」未响应的，视为未接受 */

@@ -146,31 +146,67 @@ function fmtMdShort(raw) {
  * @param {string|Date|number} raw 后端给的时间
  * @returns {string} 解析不出来就原样返回（宁可丑也不要空白）
  */
+/**
+ * 「后端给的时间」→ Date（2026-12-16 修正时区）
+ * ---------------------------------------------------------------------------
+ * 【bug】后端所有接口返回的时间都是【UTC ISO 字符串】，形如
+ *   "2026-12-16T07:10:51.505Z"（MySQL DATETIME 经 JSON 序列化而来）。
+ *   老逻辑用正则拆年月日时分后按【本地时间】拼 Date，把结尾的 "Z" 扔掉了 ——
+ *   结果：北京时间 15:10 留的言显示成 07:10；每天 0:00~8:00，「今天/昨天」
+ *   会整体早一天。
+ *
+ * 【口径】
+ *   · 带时区标记（末尾 Z / +08:00 / -0500）→ 按真实时刻解析（时区转换正确）
+ *   · 裸的 "YYYY-MM-DD HH:mm:ss"（没有任何时区信息）→ 按 UTC 解析 ——
+ *     因为 MySQL DATETIME 列存的就是 UTC，库里有的字段会以这种形态透出
+ *     （JSON.stringify 会把 Date 列序列化成 ISO；自己手拼的 SELECT 结果则是裸格式）
+ *   · 纯日期 "YYYY-MM-DD" → 按本地日期处理（Date 类型的字段不涉及时刻）
+ *   · 时间戳数字 → 直接当毫秒时刻
+ *
+ * @param {string|Date|number} raw
+ * @returns {Date|null} 解析不出来返回 null
+ */
+function parseServerTime(raw) {
+  if (raw === null || raw === undefined || raw === '') return null;
+  if (raw instanceof Date) return isNaN(raw.getTime()) ? null : raw;
+  if (typeof raw === 'number') {
+    const d = new Date(raw);
+    return isNaN(d.getTime()) ? null : d;
+  }
+
+  const s = String(raw).trim();
+
+  /* ① 带时区标记的 ISO（"...Z" / "...+08:00" / "...-0500"）→ 按真实时刻 */
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?(\.\d+)?(Z|[+-]\d{2}:?\d{2})$/.test(s)) {
+    const d = new Date(s);
+    return isNaN(d.getTime()) ? null : d;
+  }
+
+  /* ② 裸 "YYYY-MM-DD HH:mm:ss" → 按 UTC（后端 MySQL DATETIME 就是 UTC） */
+  let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})[ T](\d{1,2}):(\d{2})(?::(\d{2}))?/);
+  if (m) {
+    return new Date(Date.UTC(
+      Number(m[1]), Number(m[2]) - 1, Number(m[3]),
+      Number(m[4] || 0), Number(m[5] || 0), Number(m[6] || 0)
+    ));
+  }
+
+  /* ③ 纯日期 "YYYY-MM-DD" → 本地日期（DATE 类型，不含时刻） */
+  m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if (m) {
+    return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  }
+
+  /* ④ 兜底：让 JS 引擎自己试 */
+  const d = new Date(s);
+  return isNaN(d.getTime()) ? null : d;
+}
+
 function fmtSmart(raw) {
   if (!raw) return '';
 
-  let d;
-  if (raw instanceof Date) {
-    if (isNaN(raw.getTime())) return String(raw);
-    d = raw;
-  } else {
-    const s = String(raw);
-    /* MySQL DATETIME 是 "2026-12-05 09:30:00" ——
-       直接 new Date(s) 在 iOS/Safari 上会解析失败（要 ISO 格式），
-       所以这里先把字符串拆开，数字自己拼成 Date。 */
-    const m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:[ T](\d{1,2}):(\d{2}))?/);
-    if (m) {
-      d = new Date(
-        Number(m[1]), Number(m[2]) - 1, Number(m[3]),
-        Number(m[4] || 0), Number(m[5] || 0), 0, 0
-      );
-    } else {
-      const t = new Date(s).getTime();
-      if (isNaN(t)) return s;
-      d = new Date(t);
-    }
-  }
-  if (isNaN(d.getTime())) return String(raw);
+  const d = parseServerTime(raw);
+  if (!d) return String(raw);
 
   const hh = pad2(d.getHours());
   const mm = pad2(d.getMinutes());
@@ -308,6 +344,7 @@ function fmtDurationHours(deadlineAt, now) {
 }
 
 module.exports = {
+  parseServerTime,
   pad2,
   fmtMd,
   /* ⚠️ 2026-12-06：日历用「12-03」（只月日，不写年） */

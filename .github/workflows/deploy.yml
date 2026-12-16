@@ -48,6 +48,7 @@ jobs:
           node tests/rules.test.js
           node tests/objection-guard.test.js
           node tests/aigc-guard.test.js
+          node tests/prep-expire-paid.test.js
 
   deploy:
     needs: test

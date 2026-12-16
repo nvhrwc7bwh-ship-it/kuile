@@ -104,11 +104,13 @@ function formatTime(t) {
   return dateUtil.fmtSmart(t);
 }
 
-/** 是不是本周（周一为一周之始） */
+/** 是不是本周（周一为一周之始）
+ *  ⚠️ 2026-12-16：后端时间都是 UTC ISO 串，parseServerTime 会转成正确时刻；
+ *    老写法把「T07:10:51Z」截成 07:10 直接当本地时间 → 早 8 小时。 */
 function isThisWeek(t) {
   if (!t) return false;
-  const d = new Date(String(t).replace(/-/g, '/').replace('T', ' ').replace(/\..*$/, ''));
-  if (isNaN(d.getTime())) return false;
+  const d = dateUtil.parseServerTime(t);
+  if (!d) return false;
   const now = new Date();
   const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const wd = (start.getDay() + 6) % 7;

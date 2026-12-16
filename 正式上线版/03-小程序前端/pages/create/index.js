@@ -541,6 +541,30 @@ Page({
     }, 800);
   },
 
+  /**
+   * 支付成功后核对订单（2026-12-16）
+   *   最多查 3 次、间隔 1.5 秒；任何一次 tradeState=SUCCESS 就结束。
+   *   ⚠️ 永远 resolve —— 这一步只是「尽量让首页一回来就是已付状态」，
+   *      查不到不代表没付（用户已经在微信里付完了），不能把用户卡在这里。
+   */
+  confirmPaid(orderId) {
+    if (!orderId) return Promise.resolve(false);
+    let left = 3;
+    function once() {
+      return api.get('/api/pay/order/' + orderId, null, { quiet: true })
+        .then(function (res) {
+          return !!(res && res.data && res.data.tradeState === 'SUCCESS');
+        })
+        .catch(function () { return false; })
+        .then(function (paid) {
+          left -= 1;
+          if (paid || left <= 0) return paid;
+          return new Promise(function (r) { setTimeout(r, 1500); }).then(once);
+        });
+    }
+    return once();
+  },
+
   payDeposit(flagId) {
     const that = this;
     api.post('/api/pay/create', { flagId: flagId }).then(function (res) {
@@ -572,17 +596,34 @@ Page({
         signType: d.payParams.signType,
         paySign: d.payParams.paySign,
         success: function () {
-          that.setData({ submitting: false });
-          wx.showToast({ title: '支付成功', icon: 'success' });
-          setTimeout(function () {
-            /* 支付后 switchTab 常静默失败 → reLaunch 回首页 */
-            nav.goHome();
-          }, 500);
+          /* ⚠️ 2026-12-16：requestPayment 的 success 只代表「用户付了」，
+           *   服务端入账要等微信回调。回调慢 / 丢了的时候，直接回首页会看到「未付款」。
+           *   所以先查一次单（/api/pay/order 查不到成功会主动问微信并补入账），
+           *   再回首页。查单失败也照样回首页 —— 钱已付，后端对账任务会补上。 */
+          wx.showLoading({ title: '确认支付结果', mask: true });
+          that.confirmPaid(d.orderId).then(function () {
+            wx.hideLoading();
+            that.setData({ submitting: false });
+            wx.showToast({ title: '支付成功', icon: 'success' });
+            setTimeout(function () {
+              /* 支付后 switchTab 常静默失败 → reLaunch 回首页 */
+              nav.goHome();
+            }, 500);
+          });
         },
         fail: function (err) {
           const msg = (err && (err.errMsg || err.message)) || '支付未完成';
           const cancelled = /cancel/i.test(msg);
-          that.abortUnpaid(flagId, 'requestPayment', msg).then(function () {
+          that.abortUnpaid(flagId, 'requestPayment', msg).then(function (r) {
+            /* ⚠️ 2026-12-16：后端作废前会先问微信 —— 钱其实已经扣了
+             *   （回调先到 / 前端误报失败）时返回 paid:true，这局没有被作废。
+             *   这时不能再说「支付失败，已取消」，要按支付成功走。 */
+            if (r && r.code === 0 && r.data && r.data.paid) {
+              that.setData({ submitting: false });
+              wx.showToast({ title: '支付成功', icon: 'success' });
+              setTimeout(function () { nav.goHome(); }, 500);
+              return;
+            }
             that.exitAfterPayFail(cancelled ? '已取消支付' : '支付失败，已取消');
           });
         },
