@@ -581,7 +581,7 @@ function makeMemDb() {
      *     偶尔用字面量（status='accepted' 这种）就悄悄失灵。
      *     —— 见证席的档位测试就是被这个绊住的。
      */
-    const re = /`?([\w.]+)`?\s*(=|>=|<=|>|<|!=|<>)\s*(\?|'[^']*'|"[^"]*"|\d+)/gi;
+    const re = /`?([\w.]+)`?\s*(>=|<=|<>|!=|=|>|<)\s*(\?|'[^']*'|"[^"]*"|\d+)/gi;
     let m;
     while ((m = re.exec(wherePart)) !== null) {
       /* ⚠️ 表别名要剥掉 ——
@@ -673,7 +673,7 @@ function makeMemDb() {
       }
 
       if (c.op === '=' && String(rv) !== String(v)) return false;
-      if (c.op === '!=' && String(rv) === String(v)) return false;
+      if ((c.op === '!=' || c.op === '<>') && String(rv) === String(v)) return false;
       /* 日期/数值比较：把两边都转成可比较的数值 */
       const nv = toComparable(rv);
       const mv = toComparable(v);

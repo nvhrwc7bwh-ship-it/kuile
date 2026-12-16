@@ -31,16 +31,15 @@ app.disable('x-powered-by');
 /* CORS：小程序开发工具和 Web 调试需要，正式版小程序不受影响 */
 app.use(cors());
 
-/* 解析 JSON 请求体，限制 2MB */
-app.use(express.json({ limit: '2mb' }));
-
-/* 微信支付回调需要原始报文，这里把原文挂到 req.body.__raw */
-app.use((req, res, next) => {
-  if (req.originalUrl === '/api/pay/notify' && req.body) {
-    req.body.__raw = JSON.stringify(req.body);
-  }
-  next();
-});
+/* 解析 JSON 请求体，限制 2MB
+ *   ⚠️ 微信支付回调必须用【原始字节】验签 —— 解析后再 JSON.stringify 回去，
+ *   空格 / 转义只要差一个字节，验签就失败。所以在解析前把原文留在 req.rawBody。 */
+app.use(express.json({
+  limit: '2mb',
+  verify: (req, res, buf) => {
+    if (req.originalUrl === '/api/pay/notify') req.rawBody = buf.toString('utf8');
+  },
+}));
 
 /* 访问日志 */
 app.use((req, res, next) => {
@@ -168,6 +167,25 @@ async function tick() {
     await witnessCredit.settleClosedWindows();
   } catch (e) {
     logger.error('见证信用扫窗失败', { err: e.message, stack: e.stack });
+  }
+
+  /* 退款对账：把还处于「处理中」的退款单拉到微信查一遍，落终态。
+     退款受理成功但到账回调丢失时，靠这个补偿，不然用户的钱会卡在「退款中」。 */
+  try {
+    const db = require('./db');
+    const wechatPay = require('./services/wechatPay');
+    const pending = await db.query(
+      `SELECT id FROM refund_order
+        WHERE status IN ('pending','processing')
+          AND updated_at <= (NOW() - INTERVAL 1 MINUTE)
+        ORDER BY updated_at LIMIT 20`
+    );
+    for (const ro of pending) {
+      try { await wechatPay.reconcileRefund(ro.id); }
+      catch (e) { logger.warn('退款对账单笔失败', { refundOrderId: ro.id, err: e.message }); }
+    }
+  } catch (e) {
+    logger.error('退款对账任务失败', { err: e.message, stack: e.stack });
   }
 }
 

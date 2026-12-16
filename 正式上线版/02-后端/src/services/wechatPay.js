@@ -81,7 +81,7 @@ function buildAuthHeader(method, urlPath, timestamp, nonceStr, body, privateKey)
 /**
  * 通用 HTTPS 请求
  */
-function request({ method, urlPath, body, headers = {} }) {
+function httpRequest({ method, urlPath, body, headers = {} }) {
   return new Promise((resolve, reject) => {
     const url = new URL(`https://api.mch.weixin.qq.com${urlPath}`);
     const timestamp = Math.floor(Date.now() / 1000).toString();
@@ -105,10 +105,12 @@ function request({ method, urlPath, body, headers = {} }) {
     /* ⚠️ 私钥可能配在【文件路径】上（WECHAT_PAY_PRIVATE_KEY_PATH），
      *   此时 config.pay.privateKey 是空串。所以这里必须用 getPrivateKey() 判断，
      *   不能只看 config.pay.privateKey —— 否则整个 Authorization 头会被跳过，
-     *   微信支付接口必然返回「未签名」。 */
+     *   微信支付接口必然返回「未签名」。
+     *   ⚠️ 签名串用 url.pathname + url.search（含查询串）——
+     *   GET 查单带 ?mchid=，少了 search 就会「签名错误」。 */
     const privateKey = getPrivateKey();
     if (config.pay.serialNo && privateKey) {
-      opts.headers['Authorization'] = buildAuthHeader(method, url.pathname, timestamp, nonceStr, payload, privateKey);
+      opts.headers['Authorization'] = buildAuthHeader(method, url.pathname + url.search, timestamp, nonceStr, payload, privateKey);
     } else {
       logger.warn('微信支付请求未带签名', {
         hasSerial: !!config.pay.serialNo,
@@ -122,18 +124,61 @@ function request({ method, urlPath, body, headers = {} }) {
       res.on('end', () => {
         let parsed = null;
         try { parsed = data ? JSON.parse(data) : null; } catch (e) { parsed = { raw: data }; }
-        if (res.statusCode >= 200 && res.statusCode < 300) {
-          resolve(parsed);
-        } else {
-          const msg = parsed && parsed.message ? parsed.message : data.slice(0, 300);
-          reject(new Error(`微信支付接口 ${res.statusCode}：${msg}`));
-        }
+        resolve({
+          httpStatus: res.statusCode,
+          body: parsed,
+          raw: data,
+          wxRequestId: res.headers['request-id'] || '',
+        });
       });
     });
-    req.on('error', reject);
+    req.on('error', (e) => resolve({ httpStatus: 0, body: null, raw: '', wxRequestId: '', netError: e.message }));
     if (payload) req.write(payload);
     req.end();
   });
+}
+
+/**
+ * 调微信支付接口 + 留痕（成功失败都记 pay_api_log）
+ *   非 2xx 一律抛错，并带上 wxCode / wxRequestId，便于定位。
+ * @param {object} p
+ * @param {string} p.api 业务名（jsapi/query/close/refund/query_refund），仅用于留痕
+ */
+async function request({ method, urlPath, body, headers = {}, api = '', outTradeNo = '', outRefundNo = '' }) {
+  const started = Date.now();
+  const res = await httpRequest({ method, urlPath, body, headers });
+  const costMs = Date.now() - started;
+  const b = res.body || {};
+  const wxCode = b.code || (res.netError ? 'NET_ERROR' : '');
+
+  /* 留痕：请求体去掉可能的敏感字段后记下（押金场景本就没有敏感字段，这里从简） */
+  try {
+    await db.execute(
+      `INSERT INTO pay_api_log
+         (id, direction, api, method, url_path, out_trade_no, out_refund_no,
+          http_status, wx_code, wx_request_id, req_body, resp_body, cost_ms)
+       VALUES (?, 'out', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        'pal_' + crypto.randomBytes(12).toString('hex'),
+        String(api || '').slice(0, 64), method, String(urlPath).slice(0, 255),
+        String(outTradeNo || '').slice(0, 64), String(outRefundNo || '').slice(0, 64),
+        res.httpStatus || 0, String(wxCode).slice(0, 64), String(res.wxRequestId || '').slice(0, 128),
+        body ? JSON.stringify(body).slice(0, 4000) : null,
+        (res.raw || '').slice(0, 4000), costMs,
+      ]
+    );
+  } catch (e) {
+    logger.warn('支付接口留痕失败', { api, err: e.message });
+  }
+
+  if (res.httpStatus >= 200 && res.httpStatus < 300) return res.body;
+
+  const msg = b.message || res.netError || (res.raw || '').slice(0, 300);
+  const err = new Error(`微信支付接口 ${res.httpStatus || 'NET'}：${msg}`);
+  err.httpStatus = res.httpStatus;
+  err.wxCode = wxCode;
+  err.wxRequestId = res.wxRequestId;
+  throw err;
 }
 
 /* ---------------------------------------------------------------------------
@@ -169,7 +214,7 @@ async function createPayment({ outTradeNo, description, amountYuan, openid, atta
     attach: attach || '',
   };
 
-  const resp = await request({ method: 'POST', urlPath: '/v3/pay/transactions/jsapi', body });
+  const resp = await request({ method: 'POST', urlPath: '/v3/pay/transactions/jsapi', body, api: 'jsapi', outTradeNo });
 
   /* 调起支付所需的 5 个参数 */
   const nonceStr = crypto.randomBytes(16).toString('hex');
@@ -205,27 +250,39 @@ async function createPayment({ outTradeNo, description, amountYuan, openid, atta
  * @param {string} p.reason      退款原因
  * @returns {Promise<object>}
  */
-async function refund({ outTradeNo, refundNo, amountYuan, reason }) {
+async function refund({ outTradeNo, refundNo, amountYuan, totalYuan, reason }) {
+  /* ⚠️ amount.total 是【原订单总金额】，不是本次退款额，且必填 ——
+   *   官方：填错或填 0 会被判定参数非法而拒绝退款。 */
+  const total = toCents(totalYuan);
+  const refundCents = toCents(amountYuan);
+  if (!Number.isInteger(total) || total <= 0) throw new Error(`退款缺少原订单金额：${totalYuan}`);
+  if (!Number.isInteger(refundCents) || refundCents <= 0 || refundCents > total) {
+    throw new Error(`退款金额非法：${amountYuan} / 原单 ${totalYuan}`);
+  }
   const body = {
     out_trade_no: outTradeNo,
     out_refund_no: refundNo,
     reason: (reason || '押金退还').slice(0, 80),
     notify_url: config.pay.notifyUrl,
     amount: {
-      refund: toCents(amountYuan),
-      /* total 填 0 表示不校验原订单总额（按 refund 金额退） */
-      total: 0,
+      refund: refundCents,
+      total,
       currency: 'CNY',
     },
   };
-  return request({ method: 'POST', urlPath: '/v3/refund/domestic/refunds', body });
+  return request({ method: 'POST', urlPath: '/v3/refund/domestic/refunds', body, api: 'refund', outTradeNo, outRefundNo: refundNo });
 }
 
 /**
- * 查询退款状态
+ * 查询退款状态（按商户退款单号）
  */
 async function queryRefund(refundNo) {
-  return request({ method: 'GET', urlPath: `/v3/refund/domestic/refunds/${refundNo}` });
+  return request({
+    method: 'GET',
+    urlPath: `/v3/refund/domestic/refunds/${encodeURIComponent(refundNo)}`,
+    api: 'query_refund',
+    outRefundNo: refundNo,
+  });
 }
 
 /* ---------------------------------------------------------------------------
@@ -241,6 +298,20 @@ async function queryRefund(refundNo) {
  * @param {string} rawBody 原始请求体（不能先 JSON.parse，要用原文验签）
  * @returns {object} 解密后的业务数据
  */
+/** 验签用的微信支付公钥：优先 WECHAT_PAY_PLATFORM_CERT，其次读公钥文件 */
+function getVerifyKey() {
+  if (config.pay.platformCert) return config.pay.platformCert;
+  if (config.pay.publicKeyPath) {
+    const fs = require('fs');
+    const path = require('path');
+    const p = path.isAbsolute(config.pay.publicKeyPath)
+      ? config.pay.publicKeyPath
+      : path.resolve(process.cwd(), config.pay.publicKeyPath);
+    if (fs.existsSync(p)) return fs.readFileSync(p, 'utf8');
+  }
+  return '';
+}
+
 function verifyAndDecryptNotify(headers, rawBody) {
   const timestamp = headers['wechatpay-timestamp'];
   const nonce = headers['wechatpay-nonce'];
@@ -250,6 +321,11 @@ function verifyAndDecryptNotify(headers, rawBody) {
   if (!timestamp || !nonce || !signature) {
     throw new Error('回调缺少验签请求头');
   }
+  if (!rawBody) {
+    /* 没拿到原始字节一定验不过（解析后重拼的字节和原文不一致）—— 直接判错，
+       而不是用重拼的字节蒙混。 */
+    throw new Error('回调缺少原始报文，无法验签');
+  }
 
   /* 时间戳防重放：超过 5 分钟的回调直接拒 */
   const ts = Number(timestamp);
@@ -257,34 +333,44 @@ function verifyAndDecryptNotify(headers, rawBody) {
     throw new Error('回调时间戳超出有效范围');
   }
 
+  /* 验签公钥的编号必须和回调头一致（配了公钥 ID 才校验）——
+     防止用错证书时「验签居然通过」的假阳性。 */
+  if (config.pay.publicKeyId && serial && serial !== config.pay.publicKeyId) {
+    throw new Error(`回调证书序列号不匹配：${serial}`);
+  }
+
   const message = `${timestamp}\n${nonce}\n${rawBody}\n`;
-  const cert = config.pay.platformCert;
-  if (!cert) {
-    throw new Error('缺少平台证书，无法验签');
+  const key = getVerifyKey();
+  if (!key) {
+    throw new Error('缺少微信支付公钥/平台证书，无法验签');
   }
   const verifier = crypto.createVerify('RSA-SHA256');
   verifier.update(message, 'utf8');
-  const ok = verifier.verify(cert, signature, 'base64');
+  const ok = verifier.verify(key, signature, 'base64');
   if (!ok) {
     throw new Error('回调验签失败');
   }
 
   const payload = JSON.parse(rawBody);
   if (!payload.resource) {
-    /* 明文通知（如支付成功）直接返回 */
+    /* 没有加密资源的通知直接返回原文 */
     return payload;
   }
 
-  /* AEAD 解密 */
+  /* AEAD 解密：ciphertext 是 base64，要先解成字节再切出末尾 16 字节的 authTag。
+     ⚠️ 不能对 base64 字符串直接 slice —— 那样切的是字符不是字节，必然解密失败。 */
   const { ciphertext, nonce: cNonce, associated_data: aad } = payload.resource;
-  const authTag = ciphertext.slice(-16);
-  const encData = Buffer.from(ciphertext.slice(0, -16), 'base64');
-  const key = Buffer.from(config.pay.apiV3Key, 'utf8');
-  const decipher = crypto.createDecipheriv('aes-256-gcm', key, Buffer.from(cNonce, 'utf8'));
+  const cipherBuf = Buffer.from(ciphertext, 'base64');
+  const authTag = cipherBuf.slice(cipherBuf.length - 16);
+  const encData = cipherBuf.slice(0, cipherBuf.length - 16);
+  const key3 = Buffer.from(config.pay.apiV3Key, 'utf8');
+  const decipher = crypto.createDecipheriv('aes-256-gcm', key3, Buffer.from(cNonce, 'utf8'));
   decipher.setAuthTag(authTag);
   if (aad) decipher.setAAD(Buffer.from(aad, 'utf8'));
   const decrypted = Buffer.concat([decipher.update(encData), decipher.final()]);
-  return JSON.parse(decrypted.toString('utf8'));
+  const resource = JSON.parse(decrypted.toString('utf8'));
+  /* 把外层的 event_type / resource_type 一并带出，供路由区分支付成功 / 退款 */
+  return Object.assign({ event_type: payload.event_type, resource_type: payload.resource_type }, resource);
 }
 
 /* ---------------------------------------------------------------------------
@@ -314,7 +400,7 @@ async function onPaySuccess({ outTradeNo, transactionId, attach }) {
 
     await tx.execute(
       `UPDATE pay_order
-          SET status = 'success', transaction_id = ?, paid_at = NOW()
+          SET status = 'success', wx_trade_state = 'SUCCESS', transaction_id = ?, paid_at = NOW()
         WHERE id = ?`,
       [transactionId, order.id]
     );
@@ -348,56 +434,150 @@ async function onPaySuccess({ outTradeNo, transactionId, attach }) {
  * @param {string} p.reason
  * @returns {Promise<object>}
  */
-async function refundDeposit({ flagId, refundAmount, reason }) {
-  /* 结算后常为 partial_refunded —— 客诉补退也要能打到同一笔单上 */
-  const order = await db.queryOne(
-    `SELECT * FROM pay_order
-      WHERE flag_id = ? AND type = 'deposit'
-        AND status IN ('success', 'partial_refunded')
-      ORDER BY paid_at DESC LIMIT 1`,
-    [flagId]
-  );
-  if (!order) {
-    logger.warn('押金退还：找不到可退订单', { flagId });
-    return { skipped: true, reason: '没有可退的押金订单' };
-  }
-  const already = Number(order.refund_amount || 0);
-  const remain = Number(order.amount) - already;
-  if (refundAmount > remain + 0.001) {
-    throw new Error(`退还金额 ${refundAmount} 超过可退余额 ${remain}`);
-  }
-  if (refundAmount <= 0) return { skipped: true, reason: '无需退还' };
+async function refundDeposit({ flagId, refundAmount, reason, source = 'settle', sourceRef = '', operator = 'system' }) {
+  const amount = Math.round(Number(refundAmount) * 100) / 100;
+  if (!(amount > 0)) return { skipped: true, reason: '无需退还' };
 
-  const refundNo = 'rf_' + crypto.randomBytes(12).toString('hex');
-  const res = await refund({
-    outTradeNo: order.out_trade_no,
-    refundNo,
-    amountYuan: refundAmount,
-    reason,
+  /* 1. 选单 + 落库退款单：加行锁，避免结算与客诉补退并发时都通过余额检查、重复退款。
+   *     已退金额用 refund_order 里【非失败】的退款单汇总，不看 pay_order.refund_amount
+   *     （后者只在退款成功回调后才加）。 */
+  const prepared = await db.transaction(async (tx) => {
+    /* success（从没退过）或 partial_refunded（退过一部分，客诉补退要继续打到同一单） */
+    const order = await tx.queryOne(
+      `SELECT * FROM pay_order
+        WHERE flag_id = ? AND type = 'deposit' AND status IN ('success','partial_refunded')
+        ORDER BY paid_at DESC LIMIT 1
+        FOR UPDATE`,
+      [flagId]
+    );
+    if (!order) return { skipped: true, reason: '没有可退的押金订单' };
+
+    const agg = await tx.queryOne(
+      `SELECT COALESCE(SUM(amount), 0) AS s FROM refund_order
+        WHERE order_id = ? AND status <> 'failed'`,
+      [order.id]
+    );
+    const already = Math.round(Number(agg.s || 0) * 100) / 100;
+    const remain = Math.round((Number(order.amount) - already) * 100) / 100;
+    if (amount > remain + 0.001) {
+      throw new Error(`退还金额 ${amount} 超过可退余额 ${remain}`);
+    }
+
+    const refundNo = 'rf' + Date.now().toString(36) + crypto.randomBytes(4).toString('hex');
+    const refundOrderId = 'rfo_' + crypto.randomBytes(12).toString('hex');
+    await tx.execute(
+      `INSERT INTO refund_order
+         (id, order_id, flag_id, user_id, out_trade_no, out_refund_no, amount, reason, source, source_ref, operator, status)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')`,
+      [refundOrderId, order.id, flagId, order.user_id, order.out_trade_no, refundNo,
+        amount, String(reason || '押金退还').slice(0, 80), source, String(sourceRef || '').slice(0, 64), operator]
+    );
+    await tx.execute(`UPDATE flag SET deposit_status = 'refunding' WHERE id = ?`, [flagId]);
+    return { order, refundNo, refundOrderId };
   });
 
-  const totalRefunded = Math.round((already + refundAmount) * 100) / 100;
-  const fullyRefunded = totalRefunded >= Number(order.amount) - 0.001;
-  await db.transaction(async (tx) => {
+  if (prepared.skipped) {
+    logger.warn('押金退还：找不到可退订单', { flagId });
+    return prepared;
+  }
+
+  /* 2. 调微信申请退款。amount.total 传【原订单金额】。 */
+  let res;
+  try {
+    await db.execute(`UPDATE refund_order SET attempts = attempts + 1 WHERE id = ?`, [prepared.refundOrderId]);
+    res = await refund({
+      outTradeNo: prepared.order.out_trade_no,
+      refundNo: prepared.refundNo,
+      amountYuan: amount,
+      totalYuan: Number(prepared.order.amount),
+      reason,
+    });
+  } catch (e) {
+    /* 申请被拒：标记退款单 failed，Flag 退回 paid（钱还在，等人工/补偿重试）。
+       不抛错中断结算 —— 结算要照常写信用分、生成记录卡。 */
+    await db.execute(
+      `UPDATE refund_order SET status = 'failed', last_error = ? WHERE id = ?`,
+      [String(e.message || '').slice(0, 500), prepared.refundOrderId]
+    );
+    await db.execute(`UPDATE flag SET deposit_status = 'paid' WHERE id = ?`, [flagId]);
+    throw e;
+  }
+
+  /* 3. 受理成功：按微信返回的 status 落状态（PROCESSING 还没真退到，不写 pay_order.refund_amount）。
+   *     真正到账 / 失败以退款回调或查单为准（reconcileRefund）。 */
+  const wxStatus = (res && res.status) || 'PROCESSING';
+  await db.execute(
+    `UPDATE refund_order SET status = ?, refund_id = ? WHERE id = ?`,
+    [wxStatus === 'SUCCESS' ? 'success' : 'processing', (res && res.refund_id) || '', prepared.refundOrderId]
+  );
+  if (wxStatus === 'SUCCESS') {
+    await applyRefundSuccess(prepared.refundOrderId);
+  }
+
+  logger.info('押金退还已受理', { flagId, refundAmount: amount, refundNo: prepared.refundNo, wxStatus });
+  return { refundNo: prepared.refundNo, status: wxStatus, amount };
+}
+
+/**
+ * 退款成功后落账（退款回调 / 查单确认到账后调，幂等）
+ *   只有这里才写 pay_order.refund_amount 和出账流水 —— 以「真的退到了」为准。
+ */
+async function applyRefundSuccess(refundOrderId, notifyRaw) {
+  return db.transaction(async (tx) => {
+    const ro = await tx.queryOne('SELECT * FROM refund_order WHERE id = ? FOR UPDATE', [refundOrderId]);
+    if (!ro) throw new Error(`退款单不存在：${refundOrderId}`);
+    if (ro.status === 'success' && ro.success_at) {
+      return { duplicated: true };
+    }
     await tx.execute(
-      `UPDATE pay_order
-          SET refund_amount = refund_amount + ?, status = ?, refunded_at = NOW()
-        WHERE id = ?`,
-      [refundAmount, fullyRefunded ? 'refunded' : 'partial_refunded', order.id]
+      `UPDATE refund_order SET status = 'success', success_at = NOW(), notify_raw = ? WHERE id = ?`,
+      [notifyRaw ? JSON.stringify(notifyRaw).slice(0, 4000) : ro.notify_raw || null, refundOrderId]
+    );
+    const order = await tx.queryOne('SELECT * FROM pay_order WHERE id = ? FOR UPDATE', [ro.order_id]);
+    const newRefunded = Math.round((Number(order.refund_amount || 0) + Number(ro.amount)) * 100) / 100;
+    const fully = newRefunded >= Number(order.amount) - 0.001;
+    await tx.execute(
+      `UPDATE pay_order SET refund_amount = ?, status = ?, refunded_at = NOW() WHERE id = ?`,
+      [newRefunded, fully ? 'refunded' : 'partial_refunded', order.id]
     );
     await tx.execute(
       `INSERT INTO deposit_ledger (id, flag_id, user_id, type, amount, reason, order_id)
        VALUES (?, ?, ?, 'out', ?, ?, ?)`,
-      ['led_' + crypto.randomBytes(12).toString('hex'), flagId, order.user_id, refundAmount, reason, order.id]
+      ['led_' + crypto.randomBytes(12).toString('hex'), ro.flag_id, ro.user_id, ro.amount,
+        String(ro.reason || '押金退还').slice(0, 100), order.id]
     );
-    await tx.execute(
-      `UPDATE flag SET deposit_status = ? WHERE id = ?`,
-      [fullyRefunded ? 'refunded' : 'part_refunded', flagId]
-    );
+    if (ro.flag_id) {
+      await tx.execute(
+        `UPDATE flag SET deposit_status = ? WHERE id = ?`,
+        [fully ? 'refunded' : 'part_refunded', ro.flag_id]
+      );
+    }
+    logger.info('退款到账已落账', { refundOrderId, flagId: ro.flag_id, amount: ro.amount, fully });
+    return { duplicated: false, fully };
   });
+}
 
-  logger.info('押金退还已发起', { flagId, refundAmount, refundNo, status: res.status });
-  return { refundNo, status: res.status, amount: refundAmount };
+/**
+ * 对账单笔退款：查微信实际状态并落账。供退款回调和定时补偿调用。
+ */
+async function reconcileRefund(refundOrderId) {
+  const ro = await db.queryOne('SELECT * FROM refund_order WHERE id = ?', [refundOrderId]);
+  if (!ro) return { skipped: true };
+  if (ro.status === 'success') return { status: 'success' };
+  const q = await queryRefund(ro.out_refund_no);
+  const st = q && q.status;
+  if (st === 'SUCCESS') {
+    await applyRefundSuccess(refundOrderId);
+    return { status: 'success' };
+  }
+  const map = { PROCESSING: 'processing', CLOSED: 'closed', ABNORMAL: 'abnormal' };
+  const next = map[st] || ro.status;
+  await db.execute(`UPDATE refund_order SET status = ? WHERE id = ?`, [next, refundOrderId]);
+  if (next === 'closed' || next === 'abnormal') {
+    /* 没退成，Flag 退回 paid，等人工处理 */
+    await db.execute(`UPDATE flag SET deposit_status = 'paid' WHERE id = ?`, [ro.flag_id]);
+  }
+  return { status: next };
 }
 
 /**
@@ -405,7 +585,12 @@ async function refundDeposit({ flagId, refundAmount, reason }) {
  */
 async function queryOrder(outTradeNo) {
   try {
-    const res = await request({ method: 'GET', urlPath: `/v3/pay/transactions/out-trade-no/${outTradeNo}?mchid=${config.pay.mchId}` });
+    const res = await request({
+      method: 'GET',
+      urlPath: `/v3/pay/transactions/out-trade-no/${encodeURIComponent(outTradeNo)}?mchid=${config.pay.mchId}`,
+      api: 'query',
+      outTradeNo,
+    });
     return { tradeState: res.trade_state, transactionId: res.transaction_id || '' };
   } catch (e) {
     logger.error('查询订单失败', { outTradeNo, err: e.message });
@@ -413,12 +598,35 @@ async function queryOrder(outTradeNo) {
   }
 }
 
+/**
+ * 关闭订单（作废未付局前调用，防止用户事后又付上）
+ *   已关 / 已支付 / 不存在都当幂等成功，不抛错阻断业务。
+ */
+async function closeOrder(outTradeNo) {
+  try {
+    await request({
+      method: 'POST',
+      urlPath: `/v3/pay/transactions/out-trade-no/${encodeURIComponent(outTradeNo)}/close`,
+      body: { mchid: config.pay.mchId },
+      api: 'close',
+      outTradeNo,
+    });
+    return { closed: true };
+  } catch (e) {
+    logger.warn('关单失败（忽略）', { outTradeNo, err: e.message, wxCode: e.wxCode });
+    return { closed: false, error: e.message };
+  }
+}
+
 module.exports = {
   createPayment,
   refund,
   refundDeposit,
+  applyRefundSuccess,
+  reconcileRefund,
   queryRefund,
   queryOrder,
+  closeOrder,
   onPaySuccess,
   verifyAndDecryptNotify,
   toCents,

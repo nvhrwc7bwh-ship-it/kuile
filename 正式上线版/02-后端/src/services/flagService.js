@@ -1683,6 +1683,7 @@ async function settleFlag(flagId, opt = {}) {
         await refundDeposit({
           flagId,
           refundAmount: dep.refund,
+          source: 'settle',
           reason: outcome.success
             ? '达标全额退还'
             : `失败扣收 ${dep.deduct} 元，退还余额`,
@@ -1897,6 +1898,7 @@ async function cancelFlag(userId, flagId) {
       await refundDeposit({
         flagId,
         refundAmount: dep.refund,
+        source: 'cancel',
         reason: `发起人取消，扣收 ${dep.deduct} 元，退还余额`,
       });
     } catch (e) {

@@ -111,6 +111,11 @@ async function callArk(messages) {
     messages,
     temperature: 0.1,        // 判定类任务要稳定，不要发挥
     max_tokens: 800,
+    /* ⚠️ 2026-12-15：关闭深度思考 ——
+     *   豆包 Seed 系列默认会先「思考」再回答，线上实测每次生成 1000+ 推理 token，
+     *   真正的 JSON 答案只有 ~50 token，判定耗时 15~19 秒，1/3 撞上 20 秒超时。
+     *   读秤面数字、读手写字不需要推理，关掉后只生成答案本身。 */
+    thinking: { type: 'disabled' },
   };
 
   const controller = new AbortController();

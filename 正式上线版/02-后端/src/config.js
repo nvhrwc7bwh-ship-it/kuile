@@ -98,6 +98,11 @@ const config = {
     apiV3Key: req('WECHAT_PAY_API_V3_KEY', ''),
     notifyUrl: req('WECHAT_PAY_NOTIFY_URL', ''),
     platformCert: req('WECHAT_PAY_PLATFORM_CERT', ''),
+    /* 微信支付公钥（商户平台 → API 安全 → 微信支付公钥）—— 验回调签名用。
+     *   WECHAT_PAY_PLATFORM_CERT 为空时读这个文件。 */
+    publicKeyPath: req('WECHAT_PAY_PUBLIC_KEY_PATH', './certs/wechat_pay_api_public.pem'),
+    /* 公钥 ID（PUB_KEY_ID_ 开头）。填了就校验回调头 Wechatpay-Serial 必须等于它。 */
+    publicKeyId: req('WECHAT_PAY_PUBLIC_KEY_ID', ''),
   },
 
   /* ---------------------------------------------------------------------------

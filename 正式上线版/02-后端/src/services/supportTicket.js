@@ -324,6 +324,9 @@ async function refundTicket(id, p) {
     flagId: t.flag_id,
     refundAmount: amount,
     reason: reason,
+    source: 'support',
+    sourceRef: id,
+    operator: handler,
   });
   if (r && r.skipped) {
     throw new BizError(ERR.CONFLICT, r.reason || '无法退款');

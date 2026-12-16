@@ -177,6 +177,31 @@ router.post('/abort', requireAuth, async (req, res, next) => {
       errDetail: String(body.errDetail || '').slice(0, 2000),
     });
 
+    /* ⚠️ 作废前先查微信：用户可能已经付了钱但回调还没到 / 前端误报失败。
+       查到已支付 → 先入账，再按「已付不能作废」的既有逻辑让前端走成功路径，
+       绝不作废一个已付款的局（那会让钱凭空消失）。 */
+    const order = await db.queryOne(
+      `SELECT * FROM pay_order
+        WHERE flag_id = ? AND user_id = ? AND status IN ('created','paying')
+        ORDER BY created_at DESC LIMIT 1`,
+      [flagId, req.userId]
+    );
+    if (order) {
+      const q = await wechatPay.queryOrder(order.out_trade_no);
+      if (q.tradeState === 'SUCCESS') {
+        await wechatPay.onPaySuccess({
+          outTradeNo: order.out_trade_no,
+          transactionId: q.transactionId,
+          attach: '',
+        });
+        logger.warn('作废时发现已支付，已入账，不作废', { flagId, outTradeNo: order.out_trade_no });
+        res.json(ok({ paid: true, flagId }, '支付已完成'));
+        return;
+      }
+      /* 确未支付 → 关单，防止用户事后又付上造成悬空订单 */
+      await wechatPay.closeOrder(order.out_trade_no);
+    }
+
     const r = await flagService.abortUnpaidFlag(
       req.userId,
       flagId,
@@ -200,8 +225,9 @@ router.get('/order/:orderId', requireAuth, async (req, res, next) => {
     );
     if (!order) throw new BizError(ERR.NOT_FOUND, '订单不存在');
 
+    const settledStatuses = ['success', 'refunded', 'partial_refunded', 'closed'];
     let tradeState = order.status === 'success' ? 'SUCCESS' : 'NOTPAY';
-    if (order.status !== 'success' && order.status !== 'refunded') {
+    if (!settledStatuses.includes(order.status)) {
       const q = await wechatPay.queryOrder(order.out_trade_no);
       tradeState = q.tradeState;
       if (tradeState === 'SUCCESS' && order.status !== 'success') {
@@ -232,18 +258,41 @@ router.get('/order/:orderId', requireAuth, async (req, res, next) => {
 
 router.post('/notify', async (req, res, next) => {
   try {
-    const raw = req.body && req.body.__raw ? req.body.__raw : JSON.stringify(req.body || {});
+    /* ⚠️ 必须用原始字节验签（server.js 的 express.json verify 钩子存在 req.rawBody）。
+       解析后再 JSON.stringify 回去，字节会变，验签必失败。 */
+    const raw = req.rawBody || '';
     const data = wechatPay.verifyAndDecryptNotify(req.headers, raw);
 
-    const eventType = data.event_type || (data.id ? 'TRANSACTION.SUCCESS' : '');
-    logger.info('收到微信支付回调', { eventType });
+    /* 支付成功：event_type=TRANSACTION.SUCCESS，解密资源里带 trade_state。
+       退款：event_type=REFUND.SUCCESS / REFUND.ABNORMAL / REFUND.CLOSED。 */
+    const eventType = data.event_type || '';
+    const isPaySuccess = eventType === 'TRANSACTION.SUCCESS'
+      || (data.trade_state === 'SUCCESS' && data.out_trade_no);
+    logger.info('收到微信支付回调', { eventType, tradeState: data.trade_state, refundStatus: data.refund_status });
 
-    if (eventType === 'TRANSACTION.SUCCESS') {
-      const { out_trade_no: outTradeNo, transaction_id: transactionId } = data;
-      await wechatPay.onPaySuccess({ outTradeNo, transactionId, attach: data.attach || '' });
-    } else if (eventType === 'REFUND.SUCCESS') {
-      const { out_refund_no: refundNo, refund_id: refundId } = data;
-      logger.info('退款成功', { refundNo, refundId });
+    if (isPaySuccess) {
+      if (data.trade_state && data.trade_state !== 'SUCCESS') {
+        logger.warn('支付回调非 SUCCESS，不入账', { outTradeNo: data.out_trade_no, tradeState: data.trade_state });
+      } else {
+        await wechatPay.onPaySuccess({
+          outTradeNo: data.out_trade_no,
+          transactionId: data.transaction_id,
+          attach: data.attach || '',
+        });
+      }
+    } else if (eventType.startsWith('REFUND.')) {
+      const refundNo = data.out_refund_no;
+      const ro = refundNo
+        ? await db.queryOne('SELECT id FROM refund_order WHERE out_refund_no = ?', [refundNo])
+        : null;
+      if (!ro) {
+        logger.warn('退款回调找不到退款单', { refundNo, status: data.refund_status });
+      } else if (data.refund_status === 'SUCCESS') {
+        await wechatPay.applyRefundSuccess(ro.id, data);
+      } else {
+        /* ABNORMAL / CLOSED：查单核实并落状态（钱没退成会把 Flag 退回 paid） */
+        await wechatPay.reconcileRefund(ro.id);
+      }
     }
 
     res.json({ code: 'SUCCESS', message: '成功' });
@@ -254,6 +303,7 @@ router.post('/notify', async (req, res, next) => {
       errMsg: e.message || '回调失败',
       errDetail: e.stack || String(e),
     });
+    /* 验签/业务失败返回 5xx，微信会重试（最多 15 次 / 24h），不会把钱弄丢 */
     res.status(500).json({ code: 'FAIL', message: e.message });
   }
 });
