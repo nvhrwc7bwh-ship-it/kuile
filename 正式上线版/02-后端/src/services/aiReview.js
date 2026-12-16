@@ -43,16 +43,26 @@ const db = require('../db');
  *   改了之后，老记录还是按老标准判的 —— 留个版本号，将来复核时能说清楚
  *   「这一条是按 v1 标准判的」，不会出现「明明当时合规现在说违规」的争议。
  * ------------------------------------------------------------------------ */
-const PROMPT_VERSION = 'v2';
+/* ⚠️ 2026-12-16 v3：新增「水印/标识文字」读取项（watermark_text），
+ *   并把「AI 生成 / 合成图」明确写进 photo_suspicious 的口径。
+ *   起因：带「豆包 AI 生成」水印的图被判 photo_suspicious=false 放行。 */
+const PROMPT_VERSION = 'v3';
 
 const CHECKIN_PROMPT = `你是一个严谨的打卡照片审核员。用户提交了一张减肥打卡照片，你要【如实描述】照片里的内容。
 
-请严格检查以下 5 项：
+请严格检查以下 7 项：
 1. 秤面读数：照片里有没有体重秤？秤面显示的数字是多少（单位千克）？读不出来就填 null。
 2. 手写内容是否存在：照片里有没有一张手写的纸条/卡片？有没有则填 true，没有则填 false。
 3. 手写内容是否看得清：能不能看清上面写的是什么字？看不清填 false。
 4. 手写内容是什么：把纸上的字【如实读出来】（比如"日出"）。读不出来填 null。
-5. 照片质量：照片是否清晰（不模糊）？是否像是翻拍屏幕或翻拍照片、或者与打卡场景无关？
+5. 照片清晰度：照片是否清晰（不模糊）？清晰则 photo_clear 填 true。
+6. 照片真实性：这张图是不是【用相机在现场实拍】的？下面任何一种情况，photo_suspicious 都填 true：
+   - 翻拍屏幕、翻拍照片
+   - AI 生成或 AI 合成的图片（画面过于完美、光影不自然、文字或数字扭曲、带 AI 生成水印等）
+   - 与打卡场景无关的图片
+7. 水印/标识文字：画面里（尤其是四个角落）有没有水印、角标、平台或软件标识文字？
+   有的话把这些文字【原样读出来】填到 watermark_text（比如"豆包AI生成"），没有就填 null。
+   注意：手写纸条上的字【不算】水印，不要填进 watermark_text；体重秤上的品牌字样也不要填。
 
 ⚠️【绝对不要做的事】
 - **不要判断手写的内容跟目标词是不是一样的** —— 你只负责"读出写的是什么"，比对由服务器做。
@@ -60,7 +70,7 @@ const CHECKIN_PROMPT = `你是一个严谨的打卡照片审核员。用户提�
 - **不要输出 markdown 代码块、不要输出 JSON 以外的任何文字**。
 
 只输出 JSON，格式：
-{"scale_reading":数字或null,"scale_readable":true或false,"handwrite_present":true或false,"handwrite_legible":true或false,"handwrite_text":"词或null","photo_clear":true或false,"photo_suspicious":true或false}`;
+{"scale_reading":数字或null,"scale_readable":true或false,"handwrite_present":true或false,"handwrite_legible":true或false,"handwrite_text":"词或null","photo_clear":true或false,"photo_suspicious":true或false,"watermark_text":"文字或null"}`;
 
 /* ---------------------------------------------------------------------------
  * 豆包 / 火山方舟 调用
@@ -224,7 +234,7 @@ function parseJsonLoose(text) {
  *                    handwriteLegible:boolean, handwriteText:string,
  *                    photoClear:boolean, photoSuspicious:boolean, aiEnabled:boolean}>}
  */
-async function reviewCheckin({ photoUrl, photoDataUri, userWeight, userHandwrite, randomWord, checkinId }) {
+async function reviewCheckin({ photoUrl, photoDataUri, userWeight, userHandwrite, randomWord, checkinId, photoHash }) {
   /* 图片来源：优先 data URI（不落 COS、不暴露公网地址）*/
   const imageRef = photoDataUri || photoUrl || '';
   if (!imageRef) {
@@ -276,6 +286,8 @@ async function reviewCheckin({ photoUrl, photoDataUri, userWeight, userHandwrite
              * ⚠️ 模型不输出任何面向用户的文字 —— 用户看到的是固定文案。 */
             + '体重以【秤面上显示的数字】为准，请如实读出你看到的读数（读不出来就是 null）。\n'
             + '请如实读出手写纸上的字，并在 handwrite_text 里填上你读到的内容。\n'
+            /* ⚠️ 2026-12-16 v3：水印只让模型【读】，是不是 AI 标识由服务器判（checkinIssues.isAiWatermark） */
+            + '请检查画面四个角落有没有水印或标识文字，如实读出填进 watermark_text（没有就是 null）。\n'
             + '只输出 JSON，不要任何解释文字。',
         },
         { type: 'image_url', image_url: { url: imageRef } },
@@ -320,6 +332,7 @@ async function reviewCheckin({ photoUrl, photoDataUri, userWeight, userHandwrite
     handwriteText: '',
     photoClear: true,
     photoSuspicious: false,
+    watermarkText: '',
   };
 
   let rawVerdict = 'pass';
@@ -362,6 +375,10 @@ async function reviewCheckin({ photoUrl, photoDataUri, userWeight, userHandwrite
     }
     result.photoClear = asBool(parsed.photo_clear, true);
     result.photoSuspicious = asBool(parsed.photo_suspicious, false);
+    /* 水印文字：模型可能填字符串 "null"，归一成空串 */
+    if (parsed.watermark_text && String(parsed.watermark_text).trim().toLowerCase() !== 'null') {
+      result.watermarkText = String(parsed.watermark_text).trim().slice(0, 100);
+    }
 
     if (typeof parsed.confidence === 'number') {
       score = Math.max(0, Math.min(1, parsed.confidence));
@@ -397,6 +414,10 @@ async function reviewCheckin({ photoUrl, photoDataUri, userWeight, userHandwrite
       handwriteText: result.handwriteText,
       photoClear: result.photoClear,
       photoSuspicious: result.photoSuspicious,
+      /* ⚠️ 2026-12-16：下面两项是 flagService「同一次打卡的历史判定」的依据，
+       *   改字段名要同步改 flagService.loadJudgeHistory */
+      watermarkText: result.watermarkText,
+      photoHash: photoHash || '',
     }),
     costMs,
   });
@@ -406,6 +427,7 @@ async function reviewCheckin({ photoUrl, photoDataUri, userWeight, userHandwrite
     scaleReadable: result.scaleReadable, scaleReading: result.scaleReading,
     handwritePresent: result.handwritePresent, handwriteText: result.handwriteText,
     photoClear: result.photoClear, photoSuspicious: result.photoSuspicious,
+    watermarkText: result.watermarkText,
   });
 
   result.aiEnabled = true;
@@ -439,6 +461,7 @@ function aiFailure(err, checkinId, kind) {
     handwriteText: '',
     photoClear: true,
     photoSuspicious: false,
+    watermarkText: '',
     aiEnabled: true,
   };
 }

@@ -66,6 +66,13 @@ const CHECKIN_ISSUES = {
     title: '照片真实性存疑',
     text: () => '这张照片看起来像是翻拍屏幕或照片。请直接对着体重秤拍，不要拍屏幕。',
   },
+
+  /* 图片带 AI 生成标识（文件里的隐式标识 / 画面上的「AI 生成」水印）
+   * ⚠️ 2026-12-16 新增。文案只陈述「检测到标识」这个事实，不替用户定性。 */
+  AI_GENERATED: {
+    title: '需要现场实拍',
+    text: (w) => `这张图片带有 AI 生成的标识，打卡需要用相机现场实拍。请把体重秤和手写的「${w}」放在一起，直接拍一张。`,
+  },
 };
 
 /* ---------------------------------------------------------------------------
@@ -133,6 +140,46 @@ function sameWord(a, b) {
 }
 
 /* ---------------------------------------------------------------------------
+ * 三之二、画面里的水印文字是不是「AI 生成」标识
+ * -------------------------------------------------------------------------
+ * 【为什么在服务器判，不让模型判】
+ *   跟手写词一个道理 —— 模型只负责【如实读出】画面里的水印 / 角标文字
+ *   （watermark_text），「这算不算 AI 生成标识」由这里的关键词表决定。
+ *   读字是模型最稳的能力；让它主观判断「像不像 AI 图」，同一张图会反复横跳
+ *   （2026-12-16 同一批豆包图，photo_suspicious 前 4 次 true、第 5 次 false）。
+ *
+ * 【关键词怎么选的】
+ *   · 只收【明确表示 AI 生成】的词和【生成工具的名字】
+ *   · ⚠️ 不收单独的「AI」—— 老手机相机水印有「AI DUAL CAMERA」「AI 四摄」，
+ *     单独一个 AI 会误伤实拍照片
+ *   · 比对前去掉空白、转小写，「豆包 AI 生成」「AI生成」「ai 生成」都能认
+ * ------------------------------------------------------------------------- */
+const AI_WATERMARK_KEYWORDS = [
+  'ai生成', 'ai合成', 'ai创作', 'ai制作', 'ai作图', 'ai绘', 'aigc',
+  '人工智能生成', '人工智能合成', '生成式人工智能',
+  'aigenerated', 'generatedbyai', 'generatedwithai', 'madewithai', 'createdwithai',
+  /* 生成工具 / 平台名
+   *   ⚠️ 不收「星火」「元宝」「天工」「通义」「文心」「海螺」这类本身就是普通词的名字 ——
+   *      打卡词也是两个字的普通词，模型偶尔会把手写纸条的字也填进水印字段，
+   *      收了它们，用户写对了打卡词反而会被拦。 */
+  '豆包', '即梦', '可灵', '智谱', '秒画', '剪映ai',
+  'doubao', 'jimeng', 'midjourney', 'dall-e', 'dalle', 'stablediffusion', 'firefly',
+  'gemini', 'imagen', 'leonardo.ai', 'ideogram', 'chatgpt', 'openai',
+];
+
+/**
+ * 模型读出来的水印文字里，有没有 AI 生成标识
+ * @param {string} text 模型读到的水印 / 角标文字（没有则为空）
+ * @returns {boolean}
+ */
+function isAiWatermark(text) {
+  if (!text) return false;
+  const t = String(text).toLowerCase().replace(/\s+/g, '');
+  if (!t || t === 'null') return false;
+  return AI_WATERMARK_KEYWORDS.some(function (k) { return t.indexOf(k) >= 0; });
+}
+
+/* ---------------------------------------------------------------------------
  * 四、把 AI 的判定翻译成给用户看的问题清单
  * -------------------------------------------------------------------------
  * 【输入】AI 判定服务返回的结构化结果
@@ -189,6 +236,16 @@ function describeIssues(r, targetWord) {
     issues.push(mk('SUSPICIOUS', word));
   }
 
+  /* ---- ⑤ AI 生成标识（2026-12-16）----
+   *   两个来源任一命中都算：
+   *     aigcLabel      —— 图片文件里有 AI 生成隐式标识（aigcLabel.js，确定性）
+   *     watermarkText  —— 模型读出的画面水印里有 AI 生成字样（isAiWatermark）
+   *   ⚠️ 判定口径在这里，flagService 只负责把事实填进来
+   *   （「同一天之前已命中过」的粘滞判定在 flagService.judgeCheckinPhoto，不经过这里） */
+  if (r.aigcLabel === true || isAiWatermark(r.watermarkText)) {
+    issues.push(mk('AI_GENERATED', word));
+  }
+
   return issues;
 }
 
@@ -220,6 +277,8 @@ function mk(code, w, got) {
 function blockingIssues(issues) {
   if (!Array.isArray(issues)) return [];
   return issues.filter(function (it) {
+    /* ⚠️ AI_GENERATED【永远阻塞】，不受 SUSPICIOUS_BLOCKS 开关影响 ——
+     *   它来自确定性的标识（文件元数据 / 可见水印文字），不是模型的主观猜测 */
     if (it.code === 'SUSPICIOUS') return SUSPICIOUS_BLOCKS;
     return true;
   });
@@ -254,6 +313,8 @@ function blockingIssues(issues) {
  *   用户把第一条改好重新提交，如果那条还不行，下一次就会轮到它。
  * ------------------------------------------------------------------------- */
 const ISSUE_PRIORITY = [
+  /* ⓪ AI_GENERATED —— 不是实拍，其它问题都无从谈起（2026-12-16） */
+  'AI_GENERATED',
   'SUSPICIOUS',
   'BLUR',
   'NO_HANDWRITE',
@@ -293,6 +354,9 @@ module.exports = {
   ISSUE_PRIORITY,
   normalizeWord,
   sameWord,
+  isAiWatermark,
+  AI_WATERMARK_KEYWORDS,
+  makeIssue: mk,
   describeIssues,
   blockingIssues,
   pickPrimaryIssue,

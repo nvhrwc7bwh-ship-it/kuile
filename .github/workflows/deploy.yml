@@ -40,13 +40,14 @@ jobs:
           cache-dependency-path: 正式上线版/02-后端/package-lock.json
       - name: Install
         run: npm ci --omit=dev || npm install --omit=dev
-      - name: 支付与规则核心测试
+      - name: 支付、规则与打卡判定核心测试
         run: |
           node tests/refund-flow.test.js
           node tests/beta-deposit.test.js
           node tests/cancel-settle.test.js
           node tests/rules.test.js
           node tests/objection-guard.test.js
+          node tests/aigc-guard.test.js
 
   deploy:
     needs: test

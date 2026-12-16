@@ -14,6 +14,8 @@ const db = require('../db');
 const logger = require('../logger');
 const R = require('../domain/rules');
 const checkinIssues = require('../domain/checkinIssues');
+const aigcLabel = require('../domain/aigcLabel');
+const crypto = require('crypto');
 const cos = require('./cos');
 const { newId, BizError, ERR, todayStr, addDays, normalizeWeight } = require('../utils');
 const aiReview = require('./aiReview');
@@ -1351,9 +1353,46 @@ async function notifyWitnessesToJudge({ flagId, flagTitle, day, ownerId }) {
  */
 async function judgeCheckinPhoto({ photoBuffer, photoUrl, photoExt, targetWord, checkinId, userWeight, handwrite }) {
   let photoDataUri = '';
-  if (Buffer.isBuffer(photoBuffer) && photoBuffer.length > 0) {
+  let photoHash = '';
+  const hasBuffer = Buffer.isBuffer(photoBuffer) && photoBuffer.length > 0;
+  if (hasBuffer) {
     const mime = guessMime(photoExt);
     photoDataUri = `data:${mime};base64,${photoBuffer.toString('base64')}`;
+    photoHash = crypto.createHash('sha256').update(photoBuffer).digest('hex');
+  }
+
+  /* ======================================================================
+   * 【2026-12-16】AI 生成图拦截 —— 在调模型【之前】做
+   * ---------------------------------------------------------------------
+   *   起因：带「豆包 AI 生成」水印、文件里还带 TC260 AIGC 标识的图，
+   *   同一天提交 5 次，模型前 4 次判存疑、第 5 次判不存疑 → 放行了。
+   *
+   *   ① 文件元数据里有 AI 生成隐式标识 → 直接拒（确定性，不调模型）
+   *   ② 这次打卡【之前】已经被认定过 AI 生成 → 直接拒（堵「换张图 / 裁掉水印再试」）
+   *      ⚠️ 只对 AI_GENERATED 做「整天粘滞」—— 它来自确定性标识，实拍照片不会命中；
+   *         SUSPICIOUS 是模型的主观判断、会误判实拍，只按【同一张图】粘滞（见下方），
+   *         否则一次误判就让用户整天打不了卡、白白断卡扣押金。
+   * ====================================================================== */
+  if (hasBuffer) {
+    const label = aigcLabel.detectAigcLabel(photoBuffer);
+    if (label.found) {
+      logger.warn('打卡照片带 AI 生成隐式标识，直接拒绝', {
+        checkinId, source: label.source, producer: label.producer, photoHash,
+      });
+      /* ⚠️ 必须留痕 —— 既是合规证据，也是 ② 的粘滞依据 */
+      await aiReview.writeAudit({
+        checkinId, requestId: '', raw: null, verdict: 'reject_aigc', score: null,
+        reason: JSON.stringify({ aigcLabel: true, source: label.source, producer: label.producer, photoHash }),
+        costMs: 0,
+      });
+      return aiGeneratedRejection(targetWord);
+    }
+  }
+
+  const history = await loadJudgeHistory(checkinId);
+  if (history.some(function (h) { return h.aiGenerated; })) {
+    logger.warn('本次打卡此前已命中 AI 生成标识，继续拒绝', { checkinId, photoHash });
+    return aiGeneratedRejection(targetWord);
   }
 
   let r;
@@ -1365,6 +1404,7 @@ async function judgeCheckinPhoto({ photoBuffer, photoUrl, photoExt, targetWord, 
       userHandwrite: handwrite,
       randomWord: targetWord,
       checkinId,
+      photoHash,
     });
   } catch (e) {
     logger.error('AI 判定异常', { checkinId, err: e.message });
@@ -1394,6 +1434,18 @@ async function judgeCheckinPhoto({ photoBuffer, photoUrl, photoExt, targetWord, 
       scaleReading: null,
       issues: [],
     };
+  }
+
+  /* ---- 同一张图【按哈希】粘滞「存疑」（2026-12-16）----
+   *   模型对同一张图的 photo_suspicious 会反复横跳（实测前 3 次 true 第 4 次 false），
+   *   不粘滞的话，同一张图多点几次提交总能「抽中」不存疑。
+   *   ⚠️ 只看【完全相同的文件】—— 用户重拍一张新照片就是新的判定，不受之前影响，
+   *      所以实拍照片被误判一次，重拍就能过，不会整天卡死。 */
+  if (photoHash && !r.photoSuspicious && history.some(function (h) {
+    return h.photoHash === photoHash && h.photoSuspicious;
+  })) {
+    logger.info('同一张照片此前判过存疑，沿用存疑结论', { checkinId, photoHash });
+    r.photoSuspicious = true;
   }
 
   /* ---- 照片不合格 → 翻译成给用户看的固定文案 ---- */
@@ -1435,6 +1487,57 @@ async function judgeCheckinPhoto({ photoBuffer, photoUrl, photoExt, targetWord, 
     issues: [],
     warnings: issues,
   };
+}
+
+/**
+ * 「图片带 AI 生成标识」的统一拒绝结果
+ * ---------------------------------------------------------------------------
+ *   形状跟 judgeCheckinPhoto「照片不合格」分支一致：ok=true（判定本身成功）+ 一条 issue，
+ *   submitCheckin 会按 PHOTO_REJECTED 处理 —— 不落库、不进 COS、用户可以重拍。
+ */
+function aiGeneratedRejection(targetWord) {
+  return {
+    ok: true,
+    aiError: '',
+    scaleReading: null,
+    issues: [checkinIssues.makeIssue('AI_GENERATED', String(targetWord || ''))],
+    allIssues: ['AI_GENERATED'],
+  };
+}
+
+/**
+ * 读出这次打卡【之前】的每一次 AI 判定（2026-12-16）
+ * ---------------------------------------------------------------------------
+ *   数据来源：ai_review.reason（aiReview.writeAudit 写进去的 JSON）
+ *   返回每条记录的三个事实：
+ *     aiGenerated     —— 文件标识命中（verdict='reject_aigc'）或水印文字命中
+ *     photoSuspicious —— 模型判了存疑
+ *     photoHash       —— 当时那张图的 sha256（v3 之前的老记录没有，是空串）
+ *
+ *   ⚠️ 读失败【不拦截】—— 返回空数组，等于「没有历史」，照常走模型判定。
+ *      这里只是加固，不能因为它出错把正常打卡卡死。
+ */
+async function loadJudgeHistory(checkinId) {
+  if (!checkinId) return [];
+  try {
+    const rows = await db.query(
+      `SELECT verdict, reason FROM ai_review
+        WHERE biz_type = 'checkin' AND biz_id = ?`,
+      [checkinId]
+    );
+    return (rows || []).map(function (row) {
+      let p = {};
+      try { p = JSON.parse(row.reason || '{}') || {}; } catch (e) { p = {}; }
+      return {
+        aiGenerated: row.verdict === 'reject_aigc' || checkinIssues.isAiWatermark(p.watermarkText),
+        photoSuspicious: p.photoSuspicious === true,
+        photoHash: String(p.photoHash || ''),
+      };
+    });
+  } catch (e) {
+    logger.warn('读取打卡历史判定失败（不影响本次判定）', { checkinId, err: e.message });
+    return [];
+  }
 }
 
 /**
@@ -2080,4 +2183,6 @@ module.exports = {
   currentTierOf,
   /* ⚠️ 2026-12-03：通知见证席去判定（打卡通过后推送） */
   notifyWitnessesToJudge,
+  /* ⚠️ 2026-12-16：导出给 tests/aigc-guard.test.js 直接测判定分支，业务代码不要直接调 */
+  judgeCheckinPhoto,
 };
