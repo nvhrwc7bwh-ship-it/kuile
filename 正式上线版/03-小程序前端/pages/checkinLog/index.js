@@ -108,7 +108,10 @@ Page({
 
     const settled = flag.status === 'success' || flag.status === 'failed'
       || flag.status === 'broken' || flag.status === 'cancelled';
-    const today = todayDate();
+    /* ⚠️ 2026-12-16：今天是第几天直接用后端的 dayNow（北京时间口径），
+     *   不再自己按本地时区推 —— 本地和服务器不一致时，
+     *   「今天」会标到错的格子上。 */
+    const dayNow = Number(flag.dayNow) || 0;
 
     const cells = [];
     for (let i = 0; i < firstDowOf(start); i++) {
@@ -116,13 +119,12 @@ Page({
     }
 
     for (let d = 1; d <= total; d++) {
-      const dt = addDays(start, d - 1);
       let st = 'future';
       if (d <= checked) st = 'done';
       if (hist[d]) st = hist[d];
       if (settled) {
         if (st === 'future') st = 'miss';
-      } else if (isAfter(dt, today) && st !== 'miss' && st !== 'makeup') {
+      } else if (dayNow && d > dayNow && st !== 'miss' && st !== 'makeup') {
         st = 'future';
       }
       cells.push({
@@ -130,7 +132,7 @@ Page({
         pad: false,
         day: d,
         state: st,
-        today: !settled && isSameDay(dt, today),
+        today: !settled && dayNow === d,
       });
     }
     return cells;
@@ -214,31 +216,8 @@ function parseDate(d) {
   return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
 }
 
-/** 今天（本地时区，零点） */
-function todayDate() {
-  const now = new Date();
-  return new Date(now.getFullYear(), now.getMonth(), now.getDate());
-}
-
-/** 加 n 天 */
-function addDays(date, n) {
-  return new Date(date.getFullYear(), date.getMonth(), date.getDate() + n);
-}
-
 /** 星期几（0 = 周日） */
 function firstDowOf(date) {
   const dow = date.getDay();
   return dow < FIRST_DOW ? dow + 7 : dow;
-}
-
-/** a 在 b 之后？ */
-function isAfter(a, b) {
-  return a.getTime() > b.getTime();
-}
-
-/** 同一天？ */
-function isSameDay(a, b) {
-  return a.getFullYear() === b.getFullYear()
-    && a.getMonth() === b.getMonth()
-    && a.getDate() === b.getDate();
 }
