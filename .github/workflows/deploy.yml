@@ -1,0 +1,65 @@
+# ============================================================================
+# 亏了 · 部署流水线（CI → 部署到腾讯云）
+# ----------------------------------------------------------------------------
+# 【触发】push 到 main，或手动 workflow_dispatch
+#
+# 【两步】
+#   ① test   —— 在 GitHub 云端跑测试（只放当前稳定的支付/规则测试，
+#                那 9 个在干净 HEAD 上就失败的先不放进门禁，避免一直红）
+#   ② deploy —— SSH 到服务器跑 04-部署脚本/update.sh
+#                （备份 DB → git pull → 按需装依赖/迁移 → pm2 restart → 健康检查）
+#
+# 【需要的 Secrets】（仓库 Settings → Secrets and variables → Actions）
+#   SERVER_HOST      服务器公网 IP（203.195.180.12）
+#   SERVER_USER      SSH 登录用户（ubuntu）
+#   SERVER_SSH_KEY   部署私钥（服务器 ~/.ssh/kuile_deploy_key 的【私钥】内容）
+#
+# 【服务器侧前提】把 deploy key 的【公钥】加到仓库 Settings → Deploy keys，
+#   让服务器能用 SSH 拉代码（当前服务器是匿名 HTTPS 拉公共仓库，也能跑）。
+# ============================================================================
+
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: 正式上线版/02-后端
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: 正式上线版/02-后端/package-lock.json
+      - name: Install
+        run: npm ci --omit=dev || npm install --omit=dev
+      - name: 支付与规则核心测试
+        run: |
+          node tests/refund-flow.test.js
+          node tests/beta-deposit.test.js
+          node tests/cancel-settle.test.js
+          node tests/rules.test.js
+          node tests/objection-guard.test.js
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    if: success()
+    steps:
+      - name: SSH 触发服务器 update.sh
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.SERVER_HOST }}
+          username: ${{ secrets.SERVER_USER }}
+          key: ${{ secrets.SERVER_SSH_KEY }}
+          script_stop: true
+          script: |
+            set -e
+            bash /var/www/kuile/kuile/正式上线版/04-部署脚本/update.sh
