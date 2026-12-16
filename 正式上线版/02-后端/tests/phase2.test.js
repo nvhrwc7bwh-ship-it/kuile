@@ -152,8 +152,8 @@ async function main() {
     const loginWxss = readFile(path.join(frontRoot, 'pages', 'login', 'index.wxss'));
 
     /* ① 页面级 wxss 存在，且含这两条覆盖 */
-    assert.ok(/\.login-page\s*\{[^}]*padding-top\s*:\s*200rpx/.test(loginWxss),
-      'pages/login/index.wxss 里缺 .login-page { padding-top: 200rpx }');
+    assert.ok(/\.login-page\s*\{[^}]*padding-top\s*:\s*340rpx/.test(loginWxss),
+      'pages/login/index.wxss 里缺 .login-page { padding-top: 340rpx }');
     assert.ok(/\.login-card\s*\{[^}]*height\s*:\s*280rpx/.test(loginWxss),
       'pages/login/index.wxss 里缺 .login-card { height: 280rpx }');
 
@@ -197,8 +197,8 @@ async function main() {
     /* .login-page 只覆盖 padding-top，左右和底部必须保持 tokens 原值 */
     const pagePage = loginWxss.match(/\.login-page\s*\{([^}]*)\}/);
     assert.ok(pagePage, 'pages/login/index.wxss 里找不到 .login-page');
-    assert.ok(/padding-top\s*:\s*200rpx/.test(pagePage[1]),
-      'pages/login/index.wxss 里 .login-page 缺 padding-top: 200rpx');
+    assert.ok(/padding-top\s*:\s*340rpx/.test(pagePage[1]),
+      'pages/login/index.wxss 里 .login-page 缺 padding-top: 340rpx');
     assert.ok(!/padding\s*:/.test(pagePage[1]),
       'pages/login/index.wxss 里 .login-page 写了 padding 简写 —— '
       + '会把 tokens 的左右 / 底部留白一起覆盖掉（应该只覆盖 padding-top）');

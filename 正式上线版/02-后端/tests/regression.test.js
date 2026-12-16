@@ -644,11 +644,14 @@ async function main() {
   /* ---- applyVerdict 幂等：并发提交不能把打卡天数 +2 ---- */
   await test('同一天并发提交两次 → 打卡天数只 +1（不能 +2）', async () => {
     aiMode = 'pass';
-    await setTodayIsDay(14);
+    /* ⚠️ 用第 3 天而不是第 14 天：第 14 天是末日，
+     *   2026-12-08 起末日打卡通过会立刻结算（0 见证席当场结），
+     *   这局一结算，后面「按需补生成」那几条就全打在已结束的局上了。 */
+    await setTodayIsDay(3);
     await memDb.execute(
       `INSERT INTO checkin (id, flag_id, user_id, day_index, check_date, weight, handwrite, status, is_node_day)
        VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', 0)`,
-      ['cki_reg14', flagId, 'usr_reg', 14, '2026-12-10', 68.0, 'x', 0]
+      ['cki_reg3', flagId, 'usr_reg', 3, '2026-11-30', 68.0, 'x', 0]
     );
 
     /* ⚠️ 两个请求【同时】打（同一天）——
@@ -656,12 +659,12 @@ async function main() {
      *   如果 applyVerdict 没有幂等保护，checked_days 会变成 +2。 */
     await Promise.all([
       flagService.submitCheckin({
-        userId: 'usr_reg', flagId, dayIndex: 14,
-        weight: 68.0, handwrite: 'x', photoUrl: 'https://x/14a.jpg',
+        userId: 'usr_reg', flagId, dayIndex: 3,
+        weight: 68.0, handwrite: 'x', photoUrl: 'https://x/3a.jpg',
       }),
       flagService.submitCheckin({
-        userId: 'usr_reg', flagId, dayIndex: 14,
-        weight: 68.0, handwrite: 'x', photoUrl: 'https://x/14b.jpg',
+        userId: 'usr_reg', flagId, dayIndex: 3,
+        weight: 68.0, handwrite: 'x', photoUrl: 'https://x/3b.jpg',
       }),
     ]);
     await new Promise((r) => setTimeout(r, 50));

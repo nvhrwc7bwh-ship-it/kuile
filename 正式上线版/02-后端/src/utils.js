@@ -28,9 +28,25 @@ function sha256(str) {
   return crypto.createHash('sha256').update(str, 'utf8').digest('hex');
 }
 
-/** 生成 UTC 日期字符串 */
+/* ⚠️ 2026-12-16：业务上的「一天」统一按【北京时间】切换。
+ *   服务器跑在 UTC，原来 toISOString().slice(0,10) 拿到的是 UTC 日期 ——
+ *   北京时间 00:00 ~ 08:00 这段，后端还认为是「昨天」，
+ *   打卡词、第几天、补卡判定全都差一天。 */
+const CN_OFFSET_MS = 8 * 3600 * 1000;
+
+/** 某一时刻在北京时间是哪一天（YYYY-MM-DD） */
+function chinaDateStr(d = new Date()) {
+  return new Date(new Date(d).getTime() + CN_OFFSET_MS).toISOString().slice(0, 10);
+}
+
+/** 今天的日期字符串（北京时间） */
 function todayStr(d = new Date()) {
-  return d.toISOString().slice(0, 10);
+  return chinaDateStr(d);
+}
+
+/** 某一天北京时间 00:00 的毫秒时间戳 */
+function chinaDayStartMs(dateStr) {
+  return Date.parse(String(dateStr).slice(0, 10) + 'T00:00:00+08:00');
 }
 
 /** 给日期加天数 */
@@ -110,6 +126,9 @@ module.exports = {
   newTradeNo,
   sha256,
   todayStr,
+  chinaDateStr,
+  chinaDayStartMs,
+  CN_OFFSET_MS,
   addDays,
   diffDays,
   normalizeWeight,

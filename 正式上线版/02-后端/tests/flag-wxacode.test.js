@@ -22,6 +22,12 @@ function makeMemDb() {
     let i = 0;
     const parts = String(where || '').split(/\s+AND\s+/i);
     for (const p of parts) {
+      /* 字面量：status = 'accepted' */
+      const lit = /^\s*(\w+)\s*=\s*'([^']*)'\s*$/i.exec(p.trim());
+      if (lit) {
+        if (String(row[lit[1]]) !== lit[2]) return false;
+        continue;
+      }
       const m = /^\s*(\w+)\s*=\s*\?\s*$/i.exec(p.trim());
       if (!m) continue;
       const col = m[1];
@@ -37,6 +43,9 @@ function makeMemDb() {
       const rows = tables[m[1]] || [];
       const where = /WHERE\s+(.+?)(?:\s+ORDER|\s*$)/is.exec(sql);
       const w = where ? where[1] : '';
+      /* ⚠️ 2026-12-16：joinFlagAsWitness / currentTierOf 会查 COUNT(*) AS c */
+      const cnt = /COUNT\(\*\)\s+AS\s+(\w+)/i.exec(sql);
+      if (cnt) return { [cnt[1]]: rows.filter(r => match(r, w, params || [])).length };
       return rows.find(r => match(r, w, params || [])) || null;
     },
     async query(sql, params) {
@@ -66,9 +75,21 @@ function makeMemDb() {
           deadline_at: params[4],
           status: 'open',
         });
+      } else if (/^INSERT INTO\s+`?flag_witness`?/i.test(sql)) {
+        /* 2026-12-08 方案 A：分享进来点同意 → 直接 accepted */
+        tables.flag_witness.push({
+          id: params[0],
+          flag_id: params[1],
+          user_id: params[2],
+          status: 'accepted',
+          invited_by: params[3],
+        });
       } else if (/UPDATE\s+`?flag`?\s+SET\s+wxacode_url/i.test(sql)) {
         const f = tables.flag.find(x => x.id === params[1]);
         if (f) f.wxacode_url = params[0];
+      } else if (/UPDATE\s+`?flag`?\s+SET\s+tier\s*=/i.test(sql)) {
+        const f = tables.flag.find(x => x.id === params[1]);
+        if (f) f.tier = params[0];
       }
       return { affectedRows: 1 };
     },
@@ -197,7 +218,8 @@ async function run() {
     try {
       await svc.joinFlagAsWitness(OTHER, FL);
     } catch (e) {
-      hit = /已经报名/.test(e.message);
+      /* 方案 A 起报名即 accepted，再点一次的提示是「你已经是这个局的见证席了」 */
+      hit = /已经/.test(e.message);
     }
     assert.ok(hit);
   });

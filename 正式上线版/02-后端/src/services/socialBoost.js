@@ -16,7 +16,11 @@
 const db = require('../db');
 const logger = require('../logger');
 const { newId } = require('../utils');
-const testUserService = require('./testUserService');
+
+/* ⚠️ 2026-12-16：testUserService.js 已在 55cb5de 删除，这里原来 require 它 →
+ *   每分钟 drainDue 都抛 MODULE_NOT_FOUND。只用到两个前缀，直接内联。 */
+const TEST_ID_PREFIX = 'usr_test_';
+const TEST_OPENID_PREFIX = 'test_openid_';
 
 const ACTIVE_STATUSES = ['prep', 'running', 'settling'];
 
@@ -176,8 +180,8 @@ async function listBoostableFlags() {
       WHERE f.status IN ('prep', 'running', 'settling')
         AND NOT (u.id LIKE ? AND u.openid LIKE ?)`,
     [
-      testUserService.TEST_ID_PREFIX + '%',
-      testUserService.TEST_OPENID_PREFIX + '%',
+      TEST_ID_PREFIX + '%',
+      TEST_OPENID_PREFIX + '%',
     ]
   );
 }
@@ -233,8 +237,8 @@ async function planFlagForDate(flag, planDate, now) {
             SELECT s.user_id FROM supervise s WHERE s.flag_id = ?
           )`,
       [
-        testUserService.TEST_ID_PREFIX + '%',
-        testUserService.TEST_OPENID_PREFIX + '%',
+        TEST_ID_PREFIX + '%',
+        TEST_OPENID_PREFIX + '%',
         flag.id,
       ]
     );

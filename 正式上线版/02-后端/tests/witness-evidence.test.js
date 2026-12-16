@@ -297,7 +297,8 @@ async function main() {
    *   里面能拿到 type='verdict_todo' 的那些。 */
   async function todoNotifs(uid) {
     const d = await notificationService.buildNotifs(uid);
-    return d.all.filter(x => x.type === 'verdict_todo');
+    /* 两栏互斥后待判定在 action 栏，这里两栏一起看 */
+    return d.action.concat(d.all).filter(x => x.type === 'verdict_todo');
   }
 
   await test('没打卡 → 不生成「待你判定」通知', async function () {

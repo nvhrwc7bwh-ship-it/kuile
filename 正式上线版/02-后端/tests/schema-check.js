@@ -133,12 +133,15 @@ function columnsIn(sql) {
  * 主流程
  * ------------------------------------------------------------------------ */
 function main() {
-  /* ⚠️ 2026-12-07：除了 001 的建表，还要认 011 的 audit 表
-   *   （src/services/auditQueue.js 是业务侧入队，用到了 audit）。 */
-  const sql = fs.readFileSync(SQL_FILE, 'utf8') + '\n' +
-    fs.readFileSync(path.join(ROOT, 'migrations', '011_audit.sql'), 'utf8') + '\n' +
-    /* 2026-12-15：021 新增退款单 / 支付接口留痕表，以及 pay_order 的对账字段 */
-    fs.readFileSync(path.join(ROOT, 'migrations', '021_pay_audit.sql'), 'utf8');
+  /* ⚠️ 2026-12-16：按编号顺序读全部迁移，不再手工挑文件
+   *   之前只读 001/011/021，016–020 新建的表（boost_plan、pay_error_log 等）
+   *   全被误报成「表未定义」。 */
+  const migDir = path.dirname(SQL_FILE);
+  const sql = fs.readdirSync(migDir)
+    .filter((f) => f.endsWith('.sql'))
+    .sort()
+    .map((f) => fs.readFileSync(path.join(migDir, f), 'utf8'))
+    .join('\n');
   const tables = parseTables(sql);
 
   console.log('══════ 亏了 · 数据层一致性检查 ══════\n');
@@ -182,6 +185,8 @@ function main() {
       const t = ts[0];
       const cols = tables.get(t);
       for (const c of columnsIn(s)) {
+        /* FROM `user` 这种被反引号包住的表名本身不是字段 */
+        if (c === t) continue;
         if (!cols.has(c)) {
           const key = `${t}.${c}`;
           if (!missingCols.has(key)) missingCols.set(key, []);

@@ -283,11 +283,12 @@ function relTime(ts) {
   if (diff < 3600000) return Math.floor(diff / 60000) + ' 分钟前';
   if (diff < 86400000) return Math.floor(diff / 3600000) + ' 小时前';
   if (diff < 86400000 * 2) return '昨天';
-  const d = new Date(t);
-  const mm = String(d.getMonth() + 1).padStart(2, '0');
-  const dd = String(d.getDate()).padStart(2, '0');
-  const hh = String(d.getHours()).padStart(2, '0');
-  const mi = String(d.getMinutes()).padStart(2, '0');
+  /* ⚠️ 2026-12-16：服务器是 UTC，getHours() 会比北京时间早 8 小时 —— 平移后用 UTC 取值 */
+  const d = new Date(t + 8 * 3600000);
+  const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
+  const dd = String(d.getUTCDate()).padStart(2, '0');
+  const hh = String(d.getUTCHours()).padStart(2, '0');
+  const mi = String(d.getUTCMinutes()).padStart(2, '0');
   return `${mm}-${dd} ${hh}:${mi}`;
 }
 

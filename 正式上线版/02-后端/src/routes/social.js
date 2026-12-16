@@ -17,7 +17,7 @@ const express = require('express');
 const db = require('../db');
 const logger = require('../logger');
 const { requireAuth } = require('../middleware/auth');
-const { ok, BizError, ERR, newId } = require('../utils');
+const { ok, BizError, ERR, newId, todayStr, diffDays } = require('../utils');
 /* ⚠️ 2026-12-07：异议的「今天」口径要用 R.dayIndexOf（见下面 POST /objections 的注释） */
 const R = require('../domain/rules');
 /* ⚠️ 2026-12-07：人工审核以「单条打卡」为单元（见 services/auditQueue.js） */
@@ -515,16 +515,16 @@ router.get('/subscribed', requireAuth, async (req, res, next) => {
       [req.userId]
     );
 
-    const today = new Date();
+    /* ⚠️ 2026-12-16：按北京日历日算（原来 new Date(end+'T00:00:00') 是服务器本地 = UTC） */
+    const todayCn = todayStr();
     const list = rows.map(function (f) {
       const total = f.period_days || 0;
       const checked = f.checked_days || 0;
       /* 终态：挣了 / 亏了 / 已取消 —— 前端会沉底展示 */
       const done = f.status === 'success' || f.status === 'failed' || f.status === 'cancelled';
       /* 还剩几天 —— 结束日当天算 1 天 */
-      const end = f.end_date ? new Date(String(f.end_date).slice(0, 10) + 'T00:00:00') : null;
-      const left = end
-        ? Math.max(0, Math.floor((end - today) / 86400000) + 1)
+      const left = f.end_date
+        ? Math.max(0, diffDays(todayCn, String(f.end_date).slice(0, 10)) + 1)
         : 0;
       return {
         id: f.id,

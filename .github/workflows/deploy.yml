@@ -4,8 +4,7 @@
 # 【触发】push 到 main，或手动 workflow_dispatch
 #
 # 【两步】
-#   ① test   —— 在 GitHub 云端跑测试（只放当前稳定的支付/规则测试，
-#                那 9 个在干净 HEAD 上就失败的先不放进门禁，避免一直红）
+#   ① test   —— 在 GitHub 云端跑完整 npm test（2026-12-16 起全绿，全部进门禁）
 #   ② deploy —— SSH 到服务器跑 04-部署脚本/update.sh
 #                （备份 DB → git pull → 按需装依赖/迁移 → pm2 restart → 健康检查）
 #
@@ -40,15 +39,9 @@ jobs:
           cache-dependency-path: 正式上线版/02-后端/package-lock.json
       - name: Install
         run: npm ci --omit=dev || npm install --omit=dev
-      - name: 支付、规则与打卡判定核心测试
-        run: |
-          node tests/refund-flow.test.js
-          node tests/beta-deposit.test.js
-          node tests/cancel-settle.test.js
-          node tests/rules.test.js
-          node tests/objection-guard.test.js
-          node tests/aigc-guard.test.js
-          node tests/prep-expire-paid.test.js
+      # 2026-12-16：原来失败的 9 个测试已全部修绿，门禁改为跑完整 npm test
+      - name: 全量后端测试
+        run: npm test
 
   deploy:
     needs: test

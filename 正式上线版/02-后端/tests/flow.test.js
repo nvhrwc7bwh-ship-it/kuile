@@ -237,12 +237,21 @@ async function main() {
      *    只改 prep_end_at 会造成「状态已 running 但生效日在未来」，
      *    于是 dayNow=0，任何打卡都会被「不能提前打卡」拦下。 */
     const startedAt = new Date(Date.now() - 1000).toISOString();
+    /* ⚠️ 押金也要标成已付 —— 55cb5de 起筹备到期未付会被自动作废（status=cancelled），
+     *    这里测的是「已付 → 转正」的正常路径。 */
+    await memDb.execute(
+      "UPDATE flag SET deposit_paid = deposit_amount, deposit_status = 'paid' WHERE id = ?",
+      [flagId]
+    );
     await memDb.execute(
       'UPDATE flag SET prep_end_at = ?, start_date = ?, end_date = ? WHERE id = ?',
       [
         startedAt,
-        startedAt.slice(0, 10),
-        new Date(new Date(startedAt).getTime() + 6 * 86400000).toISOString().slice(0, 10),
+        /* ⚠️ 2026-12-16：生效日按【北京时间】算（跟 calcDates 同口径）——
+         *   用 UTC 日期的话，UTC 16:00~24:00 跑测试会差一天，
+         *   dayNow 变成 2、第 1 天被判断卡，7 天档直接判负。 */
+        require('../src/utils').chinaDateStr(new Date(startedAt)),
+        require('../src/utils').addDays(require('../src/utils').chinaDateStr(new Date(startedAt)), 6),
         flagId,
       ]
     );

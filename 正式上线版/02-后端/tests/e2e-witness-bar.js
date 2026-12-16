@@ -27,7 +27,9 @@ const { spawn } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '..');
 const PORT = Number(process.env.E2E_PORT || 3978);
-const PARAM = '测试账号编号';
+/* 预置 token 见 mockdb-inject.js：e2e_tok_<用户id> */
+const ACCOUNTS = ['usr_test_01', 'usr_test_06', 'usr_real_01'];
+const tokenOf = acc => 'e2e_tok_' + acc;
 
 function call(method, p, body, token) {
   return new Promise(function (resolve) {
@@ -93,21 +95,19 @@ waitUpAsync().then(async function (up) {
   }
 
   console.log('\n══════ 见证条 · 真实接口验证 ══════\n');
-  const enc = encodeURIComponent(PARAM);
 
   /* -------------------------------------------------------------------------
    * 一、GET /api/flags/my 不能 500
    * ---------------------------------------------------------------------- */
   console.log('--- 一、GET /api/flags/my 不再 500 ---');
 
-  /* 把 10 个测试账号全打一遍 —— 原来只要有一个人的局「今天是节点日」就崩 */
+  /* 把预置账号全打一遍 —— 原来只要有一个人的局「今天是节点日」就崩 */
   let any500 = false;
   let crashedLog = '';
   const results = [];
 
-  for (let i = 1; i <= 10; i += 1) {
-    const acc = 'usr_test_' + String(i).padStart(2, '0');
-    const res = await call('GET', '/api/flags/my?' + enc + '=' + acc);
+  for (const acc of ACCOUNTS) {
+    const res = await call('GET', '/api/flags/my', null, tokenOf(acc));
     results.push({ acc, status: res.status, body: res.body });
     if (res.status >= 500) {
       any500 = true;
@@ -116,7 +116,7 @@ waitUpAsync().then(async function (up) {
     }
   }
 
-  ok('① 10 个测试账号的 /api/flags/my 全部不是 5xx', !any500,
+  ok('① 所有预置账号的 /api/flags/my 全部不是 5xx', !any500,
     any500 ? '崩了：' + crashedLog : '');
 
   ok('② 至少有一个账号返回 200', results.some(r => r.status === 200),
@@ -215,14 +215,16 @@ waitUpAsync().then(async function (up) {
    * ---------------------------------------------------------------------- */
   console.log('\n--- 四、见证席相关接口 ---');
 
-  const tasks = await call('GET', '/api/witness/tasks?' + enc + '=usr_test_06');
+  const token = tokenOf('usr_test_06');
+  const tasks = await call('GET', '/api/witness/tasks', null, token);
   ok('⑦ GET /api/witness/tasks 不是 5xx', tasks.status < 500, String(tasks.status));
+  ok('⑦ 预置 token 能通过鉴权（不是 401）', tasks.status !== 401, JSON.stringify(tasks.body));
 
-  const login = await call('POST', '/api/test/login?' + enc + '=usr_test_06');
-  const token = login.body && login.body.data && login.body.data.token;
-  ok('⑦ 测试账号能登录拿到 token', !!token, JSON.stringify(login.body));
+  /* 没带 token 必须被拦 —— 确认鉴权没被测试通道绕开 */
+  const anon = await call('GET', '/api/flags/my');
+  ok('⑦ 不带 token 的 /api/flags/my 被拒', anon.body && anon.body.code !== 0, JSON.stringify(anon.body));
 
-  if (token) {
+  {
     const mine = await call('GET', '/api/flags/my', null, token);
     ok('⑧ 带 token 的 /api/flags/my 不是 5xx', mine.status < 500, String(mine.status));
 

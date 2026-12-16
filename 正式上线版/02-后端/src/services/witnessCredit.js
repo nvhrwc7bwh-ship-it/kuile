@@ -11,7 +11,7 @@
 const db = require('../db');
 const R = require('../domain/rules');
 const logger = require('../logger');
-const { newId, addDays } = require('../utils');
+const { newId, addDays, chinaDateStr } = require('../utils');
 
 const WITNESS_POP_EVENTS = {
   witness_pass: {
@@ -66,7 +66,8 @@ function asDateStr(d) {
   if (!d) return '';
   if (typeof d === 'string') return d.slice(0, 10);
   if (d instanceof Date && !Number.isNaN(d.getTime())) {
-    return d.toISOString().slice(0, 10);
+    /* 2026-12-16：时刻 → 北京日历日 */
+    return chinaDateStr(d);
   }
   return String(d).slice(0, 10);
 }

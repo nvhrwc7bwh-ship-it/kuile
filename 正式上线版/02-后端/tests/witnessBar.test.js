@@ -89,10 +89,11 @@ test('R.isJudgeWindowClosed 存在', function () {
  * ======================================================================== */
 group('二、判定窗口 = 节点日 + 48 小时');
 
-test('judgeDeadlineMs：节点日当天 00:00 起算 48 小时', function () {
+test('judgeDeadlineMs：节点日当天【北京时间】00:00 起算 48 小时', function () {
+  /* 2026-12-16 起按北京时间：12-03 00:00 北京 = 12-02 16:00 UTC */
   assert.strictEqual(
     R.judgeDeadlineMs('2026-12-01'),
-    Date.parse('2026-12-03T00:00:00Z')
+    Date.parse('2026-12-03T00:00:00+08:00')
   );
 });
 
@@ -117,10 +118,17 @@ test('窗口未关：第 2 天中午（还剩不到 24 小时）→ closed = fal
   );
 });
 
-test('窗口已关：第 3 天 00:00 → closed = true', function () {
+test('窗口已关：第 3 天 00:00（北京）→ closed = true', function () {
   assert.strictEqual(
-    R.isJudgeWindowClosed('2026-12-01', Date.parse('2026-12-03T00:00:00Z')),
+    R.isJudgeWindowClosed('2026-12-01', Date.parse('2026-12-03T00:00:00+08:00')),
     true
+  );
+});
+
+test('窗口未关：第 3 天 00:00（北京）前 1 分钟 → closed = false', function () {
+  assert.strictEqual(
+    R.isJudgeWindowClosed('2026-12-01', Date.parse('2026-12-02T23:59:00+08:00')),
+    false
   );
 });
 
@@ -171,10 +179,10 @@ test('【关键场景】晚上 23:00 打卡 → 窗口满 48 小时，不是只�
   const nodeDate = '2026-12-01';
   const passed = Date.parse('2026-12-01T23:00:00Z');
 
-  /* 老口径：第 3 天 00:00 就关了 */
+  /* 老口径：第 3 天 00:00（北京）就关了 */
   assert.strictEqual(
     R.judgeDeadlineMs(nodeDate),
-    Date.parse('2026-12-03T00:00:00Z')
+    Date.parse('2026-12-03T00:00:00+08:00')
   );
   /* 新口径：第 3 天 23:00 才关 */
   assert.strictEqual(

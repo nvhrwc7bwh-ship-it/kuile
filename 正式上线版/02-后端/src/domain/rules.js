@@ -83,6 +83,8 @@ const PERIODS = {
  *   也会让「词的序号」和「打卡日期」错位。
  * ========================================================================= */
 const { DAILY_WORDS, WORD_EPOCH } = require('./dailyWords');
+/* ⚠️ 2026-12-16：「今天是哪天」统一按北京时间（见 utils.js chinaDateStr） */
+const { chinaDateStr, chinaDayStartMs, addDays } = require('../utils');
 
 /**
  * 某一天该用哪个打卡词
@@ -126,7 +128,7 @@ function wordIndexOfDay(dateStr) {
  * @returns {string}
  */
 function dailyCheckinWord(now = new Date()) {
-  return wordOfDay(now.toISOString().slice(0, 10));
+  return wordOfDay(chinaDateStr(now));
 }
 
 /**
@@ -217,17 +219,15 @@ function nodeNames(periodDays) {
  *   结束日 = 生效日 + (周期 - 1) 天
  */
 function calcDates(periodDays, prepEndAt) {
-  const start = new Date(prepEndAt);
-  const end = new Date(start);
-  end.setUTCDate(end.getUTCDate() + (periodDays - 1));
-  const toDateStr = (d) => d.toISOString().slice(0, 10);
-  return { startDate: toDateStr(start), endDate: toDateStr(end) };
+  /* 生效日 = prepEndAt 这一刻在【北京时间】是哪一天 */
+  const startDate = chinaDateStr(new Date(prepEndAt));
+  return { startDate, endDate: addDays(startDate, periodDays - 1) };
 }
 
 /** 今天是第几天（1 ~ 周期） */
 function dayIndexOf(periodDays, startDate, now = new Date()) {
   const s = new Date(startDate + 'T00:00:00Z').getTime();
-  const n = new Date(now.toISOString().slice(0, 10) + 'T00:00:00Z').getTime();
+  const n = new Date(chinaDateStr(now) + 'T00:00:00Z').getTime();
   const diff = Math.floor((n - s) / 86400000) + 1;
   if (diff < 1) return 0;
   if (diff > periodDays) return periodDays + 1;
@@ -283,9 +283,7 @@ const JUDGE_WINDOW_HOURS = 48;
  * @returns {string} ISO 时间
  */
 function judgeDeadline(nodeDate) {
-  const d = new Date(nodeDate + 'T00:00:00Z');
-  d.setUTCHours(d.getUTCHours() + JUDGE_WINDOW_HOURS);
-  return d.toISOString();
+  return new Date(judgeDeadlineMs(nodeDate)).toISOString();
 }
 
 /**
@@ -295,9 +293,8 @@ function judgeDeadline(nodeDate) {
  * @returns {number} 毫秒时间戳
  */
 function judgeDeadlineMs(nodeDate) {
-  const d = new Date(nodeDate + 'T00:00:00Z');
-  d.setUTCHours(d.getUTCHours() + JUDGE_WINDOW_HOURS);
-  return d.getTime();
+  /* ⚠️ 2026-12-16：从节点日【北京时间】00:00 起算（原来是 UTC 00:00，晚 8 小时） */
+  return chinaDayStartMs(nodeDate) + JUDGE_WINDOW_HOURS * 3600000;
 }
 
 /**

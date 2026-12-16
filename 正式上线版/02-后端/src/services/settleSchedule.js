@@ -31,7 +31,7 @@
  */
 const db = require('../db');
 const R = require('../domain/rules');
-const { addDays } = require('../utils');
+const { addDays, chinaDayStartMs } = require('../utils');
 
 /** 人工审核最多拦住结算多久（小时） */
 const REVIEW_HOLD_HOURS = 24;
@@ -142,7 +142,8 @@ async function loadContext(flags, exec) {
  */
 function plan(f, ctx, now) {
   const t = now === undefined ? Date.now() : now;
-  const nextDayAt = Date.parse(addDays(String(f.end_date), 1) + 'T00:00:00Z');
+  /* ⚠️ 2026-12-16：「末日过完」= 次日【北京时间】00:00（原来是 UTC 00:00，晚 8 小时） */
+  const nextDayAt = chinaDayStartMs(addDays(String(f.end_date), 1));
 
   /* 人工审核拦住的时间：每条待审最多拦 24 小时 */
   const pend = ctx.pendingAudits.get(f.id) || [];

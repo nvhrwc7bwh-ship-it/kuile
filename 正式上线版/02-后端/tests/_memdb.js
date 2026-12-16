@@ -113,6 +113,14 @@ function makeMemDb() {
       if (table === 'objection' && (obj.status === null || obj.status === undefined)) {
         obj.status = 'pending';
       }
+      /* ⚠️ 2026-12-16：notification 的 is_read / dismissed 默认 0、read_key 默认 ''
+       *   （001_init / 002 / 007 迁移）—— 标已读时插的 read_mark 行不写这几列，
+       *   不补默认值的话 readKeysOf 的 `dismissed = 0` 永远匹配不上。 */
+      if (table === 'notification') {
+        if (obj.is_read === null || obj.is_read === undefined) obj.is_read = 0;
+        if (obj.dismissed === null || obj.dismissed === undefined) obj.dismissed = 0;
+        if (obj.read_key === null || obj.read_key === undefined) obj.read_key = '';
+      }
 
       /* ON DUPLICATE KEY UPDATE 分支 */
       if (/ON\s+DUPLICATE\s+KEY\s+UPDATE/i.test(s)) {
