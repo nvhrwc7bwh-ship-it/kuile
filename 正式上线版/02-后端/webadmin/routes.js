@@ -323,6 +323,19 @@ api.get('/flags/options', async (req, res, next) => {
 });
 
 /**
+ * GET /admin/api/flags/by-account?accountNo=01
+ * 某个测试号名下全部 Flag（含已取消）—— 立 FLAG 弹窗清理列表
+ * ⚠️ 只认测试号
+ */
+api.get('/flags/by-account', async (req, res, next) => {
+  try {
+    res.json(ok(await service.listAccountFlags(req.query.accountNo)));
+  } catch (e) {
+    next(e);
+  }
+});
+
+/**
  * GET /admin/api/deposits
  * 押金流水列表（对账）：scope / status / q / limit / offset
  */
@@ -455,6 +468,18 @@ api.get('/flags/:id/deposit', async (req, res, next) => {
 api.post('/flags/:id/end-prep', async (req, res, next) => {
   try {
     res.json(ok(await service.endPrep(req.params.id), '筹备期已结束'));
+  } catch (e) {
+    next(e);
+  }
+});
+
+/**
+ * POST /admin/api/flags/:id/hard-delete
+ * 硬删一局（仅测试号发起的局；正式号一律拒绝）
+ */
+api.post('/flags/:id/hard-delete', async (req, res, next) => {
+  try {
+    res.json(ok(await service.hardDeleteTestFlag(req.params.id), '已删除'));
   } catch (e) {
     next(e);
   }

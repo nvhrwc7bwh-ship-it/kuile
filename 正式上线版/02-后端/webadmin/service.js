@@ -1864,6 +1864,180 @@ async function listTestFlags() {
 }
 
 /**
+ * 列出某个测试号名下的全部 Flag（含已取消）—— 立 FLAG 弹窗清理用
+ * ⚠️ 只认测试号；正式号直接拒绝
+ */
+async function listAccountFlags(accountNo) {
+  const devtoolService = require('../devtool/service');
+  const acc = await devtoolService.findAccountByNo(accountNo);
+  if (!acc) throw new BizError(ERR.NOT_FOUND, '找不到这个测试账号：' + accountNo);
+  if (!devtoolService.isTestUser(acc)) {
+    throw new BizError(ERR.FORBIDDEN, '严禁操作正式账号的 Flag');
+  }
+
+  const rows = await db.query(
+    `SELECT f.id, f.title, f.status, f.period_days, f.checked_days,
+            f.deposit_amount, f.deposit_paid, f.deposit_status,
+            f.tier, f.start_date, f.end_date, f.created_at, f.settled_at
+       FROM flag f
+      WHERE f.user_id = ?
+      ORDER BY f.created_at DESC`,
+    [acc.user_id]
+  );
+
+  const STATUS_TEXT = {
+    prep: '筹备中',
+    running: '进行中',
+    settling: '结算中',
+    success: '挣了',
+    failed: '亏了',
+    cancelled: '已取消',
+  };
+
+  return {
+    accountNo: acc.account_no,
+    userId: acc.user_id,
+    nickname: acc.user_nickname || acc.nickname || '',
+    list: (rows || []).map(function (f) {
+      return {
+        id: f.id,
+        title: f.title || '',
+        status: f.status,
+        statusText: STATUS_TEXT[f.status] || f.status,
+        periodDays: Number(f.period_days) || 0,
+        checkedDays: Number(f.checked_days) || 0,
+        depositAmount: Number(f.deposit_amount) || 0,
+        depositPaid: Number(f.deposit_paid) || 0,
+        depositStatus: f.deposit_status || '',
+        tier: f.tier || 'T0',
+        startDate: f.start_date,
+        endDate: f.end_date,
+        createdAt: f.created_at,
+        settledAt: f.settled_at,
+      };
+    }),
+  };
+}
+
+/**
+ * 硬删一局 Flag（仅测试号）
+ * ---------------------------------------------------------------------------
+ * 【安全】
+ *   · 发起人必须是测试账号（user_type=test + usr_test_ + test_openid_）
+ *   · 正式用户的局一律拒绝
+ *
+ * 【删什么】
+ *   · 先清无 CASCADE 的旁路表（audit / boost / pay_order 等）
+ *   · 再 DELETE flag —— 有外键 CASCADE 的 checkin / 见证 / 留言等跟走
+ *   · 重算该用户 flags_created = 剩余局数
+ */
+async function hardDeleteTestFlag(flagId) {
+  if (!flagId) throw new BizError(ERR.PARAM, '缺少 Flag ID');
+
+  const f = await db.queryOne(
+    `SELECT f.id, f.user_id, f.title, f.status,
+            u.user_type, u.openid, u.nickname
+       FROM flag f
+       JOIN \`user\` u ON u.id = f.user_id
+      WHERE f.id = ?`,
+    [flagId]
+  );
+  if (!f) throw new BizError(ERR.NOT_FOUND, 'Flag 不存在');
+
+  const devtoolService = require('../devtool/service');
+  if (!devtoolService.isTestUser(f)) {
+    throw new BizError(ERR.FORBIDDEN, '严禁删除正式账号的 Flag');
+  }
+
+  const bag = {};
+  async function safeDel(tx, sql, params, key) {
+    try {
+      const r = await tx.execute(sql, params);
+      bag[key] = Number(r.affectedRows) || 0;
+    } catch (err) {
+      if (/doesn't exist|ER_NO_SUCH_TABLE|Unknown column/i.test(String(err.message || err))) {
+        bag[key] = -1;
+        return;
+      }
+      throw err;
+    }
+  }
+
+  await db.transaction(async function (tx) {
+    /* 旁路：AI / 审核指向本局打卡 */
+    await safeDel(
+      tx,
+      `DELETE FROM ai_review
+        WHERE biz_type = 'checkin'
+          AND biz_id IN (SELECT id FROM checkin WHERE flag_id = ?)`,
+      [flagId],
+      'ai_review_checkin'
+    );
+    await safeDel(
+      tx,
+      `DELETE FROM audit
+        WHERE biz_type = 'checkin'
+          AND biz_id IN (SELECT id FROM checkin WHERE flag_id = ?)`,
+      [flagId],
+      'audit_checkin'
+    );
+    await safeDel(
+      tx,
+      `DELETE FROM audit WHERE biz_type = 'objection'
+          AND biz_id IN (SELECT id FROM objection WHERE flag_id = ?)`,
+      [flagId],
+      'audit_objection'
+    );
+
+    /* 无 CASCADE / 外键已摘掉的旁路表（缺表或缺列时 safeDel 记 -1） */
+    const sideByFlag = [
+      'boost_plan',
+      'boost_queue',
+      'support_ticket',
+      'pay_error_log',
+      'credit_log',
+      'notification',
+      'pay_order',
+      'refund_order',
+      'deposit_ledger',
+    ];
+    for (let i = 0; i < sideByFlag.length; i++) {
+      const t = sideByFlag[i];
+      await safeDel(tx, 'DELETE FROM `' + t + '` WHERE flag_id = ?', [flagId], t);
+    }
+
+    /* 主表：CASCADE 清 checkin / photo / witness / verdict / recruit / like 等 */
+    await safeDel(tx, 'DELETE FROM `flag` WHERE id = ?', [flagId], 'flag');
+
+    /* 重算累计立局数（按剩余局数，方便测试号重新走新人 0 元） */
+    const left = await tx.queryOne(
+      'SELECT COUNT(*) AS c FROM `flag` WHERE user_id = ?',
+      [f.user_id]
+    );
+    const n = Number(left && left.c) || 0;
+    await tx.execute(
+      'UPDATE `user` SET flags_created = ? WHERE id = ?',
+      [n, f.user_id]
+    );
+    bag.flags_created = n;
+  });
+
+  logger.info('后台：已硬删测试号 Flag', {
+    flagId: flagId,
+    userId: f.user_id,
+    title: f.title,
+    bag: bag,
+  });
+
+  return {
+    flagId: flagId,
+    userId: f.user_id,
+    title: f.title || '',
+    deleted: bag,
+  };
+}
+
+/**
  * 后台总览
  *
  * ⚠️ 2026-12-06：这个后台正式上线后也要用，
@@ -2605,6 +2779,8 @@ module.exports = {
   /* 上传 */
   uploadToCos,
   listTestFlags,
+  listAccountFlags,
+  hardDeleteTestFlag,
   /* 押金对账 */
   getFlagDeposit,
   listDeposits,
