@@ -1917,41 +1917,38 @@ async function doCheckinByUrl(p) {
 
   const extra = Array.isArray(p.photoUrls) ? p.photoUrls.filter(Boolean).slice(0, 3) : [];
 
-  const r = await flagService.submitCheckin({
-    userId: acc.user_id,
-    flagId: p.flagId,
-    dayIndex: day,
-    weight: weight,
-    handwrite: p.handwrite || '',
-    photoUrl: p.photoUrl,
-    note: p.note || '',
-    photos: extra,
-  });
+  /* ⚠️ 网页后台测号打卡：不走 AI，直接记通过。
+   *   只影响本入口（/admin/api/checkin/by-url）。
+   *   小程序打卡仍走 flagService.submitCheckin，必须实拍 + 完整判定。 */
+  if (f.status !== 'running') {
+    throw new BizError(ERR.CONFLICT, '当前状态不能打卡');
+  }
+  const w = (Number.isFinite(weight) && weight > 0)
+    ? weight
+    : (Number(f.cur_weight) || Number(f.start_weight) || 0);
 
-  if (!r.ok) {
-    const isTimeout = r.code === 'AI_TIMEOUT';
-    const isUnavailable = r.code === 'AI_UNAVAILABLE';
-    return {
-      checkinId: r.checkinId || '',
-      day: day,
-      status: isTimeout ? 'ai_error' : (isUnavailable ? 'ai_unavailable' : 'rejected'),
-      statusText: isTimeout
-        ? 'AI 判定超时（再试一次即可放行）'
-        : (isUnavailable
-          ? 'AI 服务不可用（不会自动放行，请检查 API Key）'
-          : ((r.issues && r.issues[0] && r.issues[0].title) || '照片不合格')),
-      issues: r.issues || [],
-      canForce: !!r.checkinId && !isUnavailable,
-    };
+  const pass = await passDayForTest(f, day, w, String(p.photoUrl));
+  if (!pass.skipped) {
+    await db.execute(
+      `UPDATE checkin SET note = ?, handwrite = ?, updated_at = NOW() WHERE id = ?`,
+      [String(p.note || ''), String(p.handwrite || ''), pass.checkinId]
+    );
+    for (let i = 0; i < extra.length; i++) {
+      await db.execute(
+        `INSERT INTO checkin_photo (id, checkin_id, slot, photo_url, is_cover)
+         VALUES (?, ?, ?, ?, 0)`,
+        [newId('pho'), pass.checkinId, i + 1, extra[i]]
+      );
+    }
   }
 
   return {
-    checkinId: r.checkinId || '',
+    checkinId: pass.checkinId || '',
     day: day,
     status: 'ok',
     statusText: CHECKIN_STATUS_TEXT.ok || '通过（已计入打卡天数）',
     aiVerdict: 'pass',
-    aiReason: 'AI 判定通过',
+    aiReason: '网页后台测号打卡：跳过 AI 判定',
     issues: [],
     canForce: false,
   };
