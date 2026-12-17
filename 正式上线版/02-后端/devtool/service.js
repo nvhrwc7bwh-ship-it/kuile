@@ -1400,13 +1400,9 @@ async function fillHistory(flagId, userId, backdateDays, assetIds) {
       ]
     );
 
-    /* 补充照片（生活照）：主图 + 素材图 */
+    /* 生活照表清空：物证只写 checkin.photo_url，不进 checkin_photo
+     * （与正式 submitCheckin 一致；否则小程序会把物证当生活照排第一） */
     await db.execute('DELETE FROM checkin_photo WHERE checkin_id = ?', [ck.id]);
-    await db.execute(
-      `INSERT INTO checkin_photo (id, checkin_id, slot, photo_url, is_cover)
-       VALUES (?, ?, 0, ?, 1)`,
-      [newId('pho'), ck.id, asset.photo_url]
-    );
 
     await db.execute('UPDATE flag SET cur_weight = ? WHERE id = ?', [weight, flagId]);
 
@@ -1509,14 +1505,8 @@ async function passDayForTest(f, day, weight, photoUrl) {
     ]
   );
 
+  /* 物证只在 photo_url；清空生活照表，勿把物证再塞进 checkin_photo */
   await db.execute('DELETE FROM checkin_photo WHERE checkin_id = ?', [ck.id]);
-  if (photo) {
-    await db.execute(
-      `INSERT INTO checkin_photo (id, checkin_id, slot, photo_url, is_cover)
-       VALUES (?, ?, 0, ?, 1)`,
-      [newId('pho'), ck.id, photo]
-    );
-  }
   await db.execute('UPDATE flag SET cur_weight = ? WHERE id = ?', [w, f.id]);
 
   await flagService.applyVerdict({
@@ -1933,11 +1923,12 @@ async function doCheckinByUrl(p) {
       `UPDATE checkin SET note = ?, handwrite = ?, updated_at = NOW() WHERE id = ?`,
       [String(p.note || ''), String(p.handwrite || ''), pass.checkinId]
     );
+    /* 生活照从 slot 0 起写（物证不在本表）；第 1 张标封面 */
     for (let i = 0; i < extra.length; i++) {
       await db.execute(
         `INSERT INTO checkin_photo (id, checkin_id, slot, photo_url, is_cover)
-         VALUES (?, ?, ?, ?, 0)`,
-        [newId('pho'), pass.checkinId, i + 1, extra[i]]
+         VALUES (?, ?, ?, ?, ?)`,
+        [newId('pho'), pass.checkinId, i, extra[i], i === 0 ? 1 : 0]
       );
     }
   }
